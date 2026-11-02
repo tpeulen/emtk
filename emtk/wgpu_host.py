@@ -512,6 +512,10 @@ class WgpuRenderer:
         wgpu = _wgpu()
         cache = self.atlas.cache
         version = cache.version if cache is not None else -1
+        if self._atlas_texture is not None and int(self.atlas.texture_height) != self._atlas_size[1]:
+            # The glyph cache grew (rather than evict a glyph in use): a taller texture, all of it
+            # written again; the bind group follows the texture, the uniforms its size.
+            self._atlas_texture = None
         if self._atlas_texture is None:
             pixels = atlas_pixels(self.atlas)
             height, width = int(pixels.shape[0]), int(pixels.shape[1])

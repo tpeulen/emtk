@@ -34,6 +34,7 @@ import functools
 import logging
 import os
 import pathlib
+from collections import OrderedDict
 
 import numpy as np
 
@@ -141,6 +142,12 @@ def _candidate_paths() -> tuple[str, ...]:
     return tuple(found)
 
 
+#: Rows the runtime glyph cache may grow to (16 cells each): 1024 glyphs. Beyond it the glyph used
+#: longest ago is evicted -- a frame showing more different runtime glyphs than that at once would
+#: still trade cells, which no screen of text does.
+MAX_ROWS = 64
+
+
 class GlyphCache:
     """Glyphs rasterised at runtime, in rows appended below the baked atlas.
 
@@ -193,8 +200,8 @@ class GlyphCache:
         )
         #: char -> (x, y, w, h) in the cache's own coordinates.
         self._cells: dict[str, tuple[int, int, int, int]] = {}
-        #: Insertion order, for the eviction that a full cache needs.
-        self._order: list[str] = []
+        #: Least recently used first, for the eviction a cache at :data:`MAX_ROWS` needs.
+        self._order: OrderedDict[str, None] = OrderedDict()
         self.dirty: list[tuple[int, int, int, int]] = []
         #: Bumped by every glyph stored. A *consumed* dirty list cannot serve
         #: two textures -- the second one gets nothing, which is how the
@@ -226,6 +233,7 @@ class GlyphCache:
         """
         found = self._cells.get(char)
         if found is not None:
+            self._order.move_to_end(char)  # recently used: evicted last
             return found
         if self._unavailable:
             return None
@@ -433,14 +441,17 @@ class GlyphCache:
         return cell
 
     def _store(self, char: str, cell) -> tuple[int, int, int, int]:
-        """Put a rasterised cell in the cache and return where it went."""
-        if len(self._order) >= self.capacity:
-            # Oldest out. A cache that refused new glyphs once full would make
-            # the *next* language the user types invisible, which is the bug.
-            evicted = self._order.pop(0)
+        """Put a rasterised cell in the cache and return where it went.
+
+        A full cache **grows** (twice the rows, up to :data:`MAX_ROWS`) before it evicts, and then
+        evicts the glyph used longest ago. It evicted the oldest *stored* glyph before, at 256: a
+        glyph the same frame had already placed then had its cell overwritten by the new one --
+        that text showed the wrong glyph for a frame, and once more than 256 runtime glyphs were in
+        use (units, Greek, arrows, file names) it did so frame after frame: flicker.
+        """
+        if len(self._order) >= self.capacity and not self._grow():
+            evicted, _ = self._order.popitem(last=False)
             self._cells.pop(evicted, None)
-        index = len(self._order)
-        # Reuse the freed slot when one was evicted, so the cache stays packed.
         used = {c[1] // self.cell_h * self.columns + c[0] // self.cell_w
                 for c in self._cells.values()}
         index = next(i for i in range(self.capacity) if i not in used)
@@ -450,7 +461,22 @@ class GlyphCache:
         self.image[y:y + self.cell_h, x:x + self.cell_w] = cell
         rect = (x, y, self.cell_w, self.cell_h)
         self._cells[char] = rect
-        self._order.append(char)
+        self._order[char] = None
         self.dirty.append(rect)
         self.version += 1
         return rect
+
+    def _grow(self) -> bool:
+        """Twice the rows (the cells keep their places); whether it grew.
+
+        The image is taller afterwards: a host that holds the glyphs in a texture of its own makes
+        it again at :attr:`Atlas.texture_height <emtk.font.Atlas.texture_height>`.
+        """
+        if self.rows >= MAX_ROWS:
+            return False
+        rows = min(MAX_ROWS, self.rows * 2)
+        grown = np.zeros((rows * self.cell_h, self.columns * self.cell_w, 4), dtype=np.uint8)
+        grown[: self.image.shape[0]] = self.image
+        self.image, self.rows = grown, rows
+        self.version += 1
+        return True
