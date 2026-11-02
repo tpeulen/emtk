@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import threading
 
 __all__ = ["ATLAS_DIR", "DEFAULT_FONT_PT", "MISSING_GLYPH", "PX_PER_PT",
            "Atlas", "available_fonts", "load_atlas"]
@@ -39,6 +40,10 @@ DEFAULT_FONT_PT = 8.0
 ATLAS_DIR = pathlib.Path(__file__).resolve().parent / "atlas"
 
 _CACHE: dict[str, "Atlas"] = {}
+#: One atlas per name, also when two threads ask at once: glyphs rasterised at run time go into
+#: the atlas object, so a second object -- made by a start-up thread while the first frame made its
+#: own -- drew those glyphs from the other one's cells (misplaced, flickering text).
+_CACHE_LOCK = threading.Lock()
 
 
 def available_fonts(monospaced: bool = False) -> tuple[str, ...]:
@@ -281,12 +286,16 @@ def load_atlas(name: str = "chrome") -> Atlas:
     cached = _CACHE.get(name)
     if cached is not None:
         return cached
-    path = ATLAS_DIR / f"{name}.json"
-    if not path.exists():
-        raise FileNotFoundError(
-            f"no baked glyph atlas at {path}; run "
-            "`python tools/bake_chrome_atlas.py` in a checkout of emtk"
-        )
-    atlas = Atlas(json.loads(path.read_text(encoding="utf-8")))
-    _CACHE[name] = atlas
-    return atlas
+    with _CACHE_LOCK:
+        cached = _CACHE.get(name)
+        if cached is not None:
+            return cached
+        path = ATLAS_DIR / f"{name}.json"
+        if not path.exists():
+            raise FileNotFoundError(
+                f"no baked glyph atlas at {path}; run "
+                "`python tools/bake_chrome_atlas.py` in a checkout of emtk"
+            )
+        atlas = Atlas(json.loads(path.read_text(encoding="utf-8")))
+        _CACHE[name] = atlas
+        return atlas
