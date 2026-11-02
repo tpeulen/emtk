@@ -139,3 +139,21 @@ def test_ribbon_icons_of_one_class_are_one_size():
     assert len(small) == 1, small
     large_sizes = [entry[3:] for entry in painter.icons if entry[0] in ("📊", "🧪")]
     assert len(set(large_sizes)) == 1 and large_sizes[0][0] > next(iter(small))[0]
+
+
+def test_preload_decodes_the_atlas_once_for_every_thread():
+    """A start-up thread decodes the pictograph band; the first icon of a frame then reuses it."""
+    import threading
+
+    from emtk import icons
+
+    icons._ATLAS_IMAGE = None
+    threads = [threading.Thread(target=icons.preload) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    image = icons._ATLAS_IMAGE
+    assert image is not None and image.size[0] > 0
+    icons.preload()
+    assert icons._ATLAS_IMAGE is image  # decoded once

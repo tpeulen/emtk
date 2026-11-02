@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import logging
 import math
+import threading
 from collections import OrderedDict
 from contextlib import contextmanager
 from functools import lru_cache
@@ -198,26 +199,50 @@ def _atlas_ink(icon: str):
     system-font rasters below, which is how a pictograph newer than the bake
     still draws.
     """
-    from PIL import Image  # noqa: PLC0415
+    from PIL import Image  # noqa: F401, PLC0415 - no Pillow: falls open (ImportError)
 
     from . import grapheme  # noqa: PLC0415
     from .font import load_atlas  # noqa: PLC0415
-    from .gpu_atlas import png_decode  # noqa: PLC0415
 
     atlas = load_atlas()
     cell = atlas.icon_cell_of(grapheme.glyph_of(icon))
     if cell is None:
         return None
-    global _ATLAS_IMAGE
-    if _ATLAS_IMAGE is None:
-        width, height, rgba = png_decode(atlas.image_path.read_bytes())
-        _ATLAS_IMAGE = Image.frombytes("RGBA", (width, height), bytes(rgba))
     x, y, w, h = cell
-    return _ATLAS_IMAGE.crop((x, y, x + w, y + h))
+    return _atlas_image().crop((x, y, x + w, y + h))
 
 
 #: The atlas PNG, decoded once -- every icon reads a crop of the same image.
 _ATLAS_IMAGE = None
+_ATLAS_LOCK = threading.Lock()
+
+
+def _atlas_image():
+    """The baked atlas as a Pillow image, decoded once (by whichever thread asks first)."""
+    global _ATLAS_IMAGE
+    with _ATLAS_LOCK:
+        if _ATLAS_IMAGE is None:
+            from PIL import Image  # noqa: PLC0415
+
+            from .font import load_atlas  # noqa: PLC0415
+            from .gpu_atlas import png_decode  # noqa: PLC0415
+
+            width, height, rgba = png_decode(load_atlas().image_path.read_bytes())
+            _ATLAS_IMAGE = Image.frombytes("RGBA", (width, height), bytes(rgba))
+        return _ATLAS_IMAGE
+
+
+def preload() -> None:
+    """Decode the baked pictograph band now -- from a background thread at start-up.
+
+    The first menu icon a window draws decodes the whole 640x2795 atlas (and imports Pillow):
+    0.3-0.5 s inside that first frame. An app that calls this from a thread as it starts finds
+    it decoded, or waits only for the rest of a decode already under way. Never raises.
+    """
+    try:
+        _atlas_image()
+    except Exception:  # noqa: BLE001 - the first icon decodes it, as without this
+        logger.debug("could not preload the icon atlas", exc_info=True)
 
 
 def _shaped() -> bool:
