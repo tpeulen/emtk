@@ -64,7 +64,10 @@ What the user can do:
   and fills it. Elsewhere the window stays floating;
 * windows docked in one region are its tabs; a tab is dragged along the
   strip to reorder it and dragged off the strip to undock it, which carries
-  on as a floating drag -- straight into another region if wanted;
+  on as a floating drag -- straight into another region if wanted; a double
+  click on a tab shows that window over the whole dock area (its title bar
+  says so, with **Restore**; a double click on that title brings the layout
+  back as it was, :meth:`DockManager.toggle_maximized`);
 * drag the bar between two regions to resize them. A region with nothing
   visible in it gives its space to its neighbour.
 
@@ -870,6 +873,8 @@ class DockManager:
         self.z: List[str] = []
         #: The window the user last pressed in (a tab, a body, a floating frame) or :meth:`focus` named.
         self.focused: Optional[str] = None
+        #: The window shown over the whole dock area (a double click on its tab), else ``None``.
+        self.maximized: Optional[str] = None
         self.box: Rect = (0.0, 0.0, 0.0, 0.0)
         #: Last frame's region boxes and splitter bars.
         self.region_boxes: Dict[str, Rect] = {}
@@ -2351,6 +2356,22 @@ class DockManager:
         self.region_boxes, self.splitters = self.compute_layout(self.box)
         submitted: List[str] = []
 
+        if self.maximized is not None and not (
+            self.maximized in self.windows and self.windows[self.maximized].visible
+        ):
+            self.maximized = None  # closed or gone: the layout comes back
+        if self.maximized is not None:
+            name = f"##{self.name}.max"
+            ctx.begin(name, self.box)
+            submitted.append(name)
+            self._draw_maximized(ctx, self.windows[self.maximized], self.box)
+            ctx.end()
+            for key, win in self.windows.items():
+                if key != self.maximized:
+                    win.frame = win.content = None
+            self._finish_draw(ctx, submitted, before)
+            return
+
         area = f"##{self.name}.area"
         ctx.begin(area, self.box, WindowFlags.NO_BACKGROUND)
         submitted.append(area)
@@ -2391,6 +2412,10 @@ class DockManager:
         submitted.append(overlay)
         self._draw_overlay(ctx)
         ctx.end()
+        self._finish_draw(ctx, submitted, before)
+
+    def _finish_draw(self, ctx, submitted: List[str], before: set) -> None:
+        """The end of :meth:`draw`: the context menus, the display order, the layout saved."""
         shown, self._menus_shown = self._menus_shown, set()
         for scope in list(self._context_targets):
             self._draw_context(ctx, scope)
@@ -2399,6 +2424,52 @@ class DockManager:
         self._sync_order(ctx, submitted, before)
         if self._drag is None:
             self.flush()
+
+    def toggle_maximized(self, key: Optional[str] = None) -> None:
+        """Show window *key* over the whole dock area, or bring the layout back.
+
+        A double click on a tab does this; so do the maximized window's Restore button and a
+        double click on its title. The layout is left as it was underneath.
+        """
+        self.maximized = None if key is None or self.maximized == key else key
+        if self.maximized is not None:
+            self.focused = key
+        self._changed()
+
+    def _draw_maximized(self, ctx, win: DockWindow, box: Rect) -> None:
+        """*win* over the whole dock area: its title, a Restore button and its content."""
+        from .i18n import tr
+
+        io = ctx.io
+        draw = ctx.draw
+        style = ctx.style
+        x, y, w, h = box
+        th = self._title_h
+        accent = resolve(win.accent, style)
+        fill, ink = self._tab_colours(style, accent, True, False)
+        draw.add_rect_filled((x, y), (x + w, y + th), fill)
+        caption = tr("Restore", domain="emtk")
+        bw = ctx.p.text_width(caption) + (style.frame_padding[0] + 4.0) * 2.0
+        button = (x + w - bw - 2.0, y + 1.0, bw, th - 2.0)
+        draw.add_rect_filled((button[0], button[1]), (button[0] + button[2], button[1] + button[3]),
+                             style.color(_core.Col.BUTTON), 2.0)
+        if self._button(ctx, button, self._id("restore", win.key), caption,
+                        tooltip=tr("Bring the other panels back (or double-click the title).",
+                                   domain="emtk")):
+            self.toggle_maximized(None)
+        title_rect = (x, y, max(button[0] - x - 2.0, 0.0), th)
+        item = self._id("max_title", win.key)
+        hovered = ctx.item_add(title_rect, item)
+        if hovered:
+            ctx.set_tooltip(tr("Double-click to bring the other panels back.", domain="emtk"))
+            if io.mouse_double_clicked[0]:
+                self.toggle_maximized(None)
+        text_h = ctx.p.line_height()
+        ctx.p.push_clip(*title_rect)
+        draw.add_text((x + style.frame_padding[0] + 2.0, y + (th - text_h) / 2.0), ink, tr(win.title))
+        ctx.p.pop_clip()
+        win.frame = box
+        self._draw_content(ctx, win, (x, y + th, w, max(h - th, 1.0)))
 
     def _focus_pressed(self, ctx) -> None:
         """A press lands in a floating window or in a docked region: that window becomes :attr:`focused`."""
@@ -2585,7 +2656,11 @@ class DockManager:
                                      domain="emtk"))
             if hovered and io.mouse_clicked[1]:
                 self._open_context(ctx, region, key)
-            if hovered and io.mouse_clicked[0] and self._drag is None:
+            if hovered and io.mouse_clicked[0] and self._drag is None and io.mouse_double_clicked[0]:
+                self.selected[region] = key
+                self.focused = key
+                self.toggle_maximized(key)
+            elif hovered and io.mouse_clicked[0] and self._drag is None:
                 if self.selected.get(region) != key:
                     self.selected[region] = key
                 self.focused = key

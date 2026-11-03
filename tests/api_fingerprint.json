@@ -387,6 +387,7 @@
      "tile_workspace": "def(self, keys=None)",
      "to_json": "def(self)",
      "toggle": "def(self, key)",
+     "toggle_maximized": "def(self, key=None)",
      "undock": "def(self, key, box=None)",
      "window": "def(self, key)",
      "workspace": "@property def(self)",
@@ -6276,6 +6277,6 @@
    "unsupported_sections": "def(spec, model)"
   }
  },
- "sha256": "dc48259199414f4341194db4f73e719d1d476ac18138438befbe7511bfebeb12",
- "version": "0.1.37"
+ "sha256": "faba688198a955789119cef9c01dbdea428af7a112b7a31a9b7f5b33c8c72c4c",
+ "version": "0.1.38"
 }
