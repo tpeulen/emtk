@@ -66,3 +66,23 @@ def test_without_a_drag_call_rows_stay_put():
     control.drag(x + 200.0, y + 40.0)
     control.release()
     assert model.dragged == [] and control._row_press is None
+
+
+def test_a_drag_call_that_asks_is_told_whether_the_row_was_let_go_on_the_table():
+    """``on_table``: a row let go back on its own table went nowhere (a drop target asks)."""
+
+    class Asks(_Datasets):
+        def dragging(self, record, x, y, dropped, on_table=False):
+            self.dragged.append((record["uid"], dropped, on_table))
+
+    model = Asks()
+    control = TableBinding(_drag_section(), model).control
+    control.draw(RecordingPainter(), 0.0, 0.0, 300.0, 200.0)
+    x, y = _row_point(control, 0)
+    control.press(x, y, 0.0, 0.0, 300.0, 200.0, 0, 1)
+    control.drag(x + 20.0, y + 10.0)  # still over the table
+    control.release()
+    control.press(x, y, 0.0, 0.0, 300.0, 200.0, 0, 1)
+    control.drag(x, y + 400.0)  # below it
+    control.release()
+    assert model.dragged == [("a", False, True), ("a", True, True), ("a", False, False), ("a", True, False)]

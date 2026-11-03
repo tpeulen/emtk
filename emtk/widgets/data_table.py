@@ -57,7 +57,9 @@ table needs them and neither dialect had them:
     rows can be pulled out of the table: ``drag_call(record, x, y, dropped)``
     while a pressed row moves past a few pixels, and once more with
     ``dropped=True`` where the button comes up -- the model decides what lies
-    under that point (a dataset dropped onto a fit);
+    under that point (a dataset dropped onto a fit). A call that takes an
+    ``on_table`` keyword is also told whether the pointer is over the table
+    itself (a row let go there went nowhere);
 ``fit_rows``
     the table is as tall as its header and rows, no scrolling (``height``
     then caps it);
@@ -204,6 +206,17 @@ from ..style import fit_text
 from .basic import ScrollBar, TextInput
 from .text_field import TextField, index_at
 from .text_field import paint as paint_field
+
+
+def _takes_keyword(fn: Callable, name: str) -> bool:
+    """Whether *fn* accepts the keyword argument *name* (or any keyword)."""
+    import inspect
+
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return any(p.name == name or p.kind is inspect.Parameter.VAR_KEYWORD for p in params)
 
 __all__ = [
     "TableColumn",
@@ -2164,7 +2177,17 @@ class TableBinding:
 
     def _on_row_drag(self, index: int, x: float, y: float, dropped: bool) -> None:
         fn = self._lookup(self.drag_call)
-        if callable(fn):
+        if not callable(fn):
+            return
+        if _takes_keyword(fn, "on_table"):
+            # Whether the pointer is over this table itself: a row let go there was not taken
+            # anywhere (the model cannot know the table's box).
+            control = self.control
+            on_table = control._inside(control._body_box, x, y) or control._inside(
+                control._header_box, x, y
+            )
+            fn(self.record(index), x, y, dropped, on_table=bool(on_table))
+        else:
             fn(self.record(index), x, y, dropped)
 
     def _on_select(self, index: Optional[int]) -> None:
