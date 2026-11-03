@@ -3860,6 +3860,7 @@
    }
   },
   "emtk.view_form": {
+   "EDIT_LISTENERS": "value",
    "FormState": {
     "bases": [],
     "decorators": [],
@@ -3873,6 +3874,7 @@
    "find_section": "def(spec, title)",
    "format_value": "def(value, section)",
    "icon_caption": "def(icon, text)",
+   "listen_to_edits": "def(listener, active=True)",
    "parse_colour_text": "def(text)",
    "parse_value": "def(text, section, bounds=None)",
    "section_name": "def(section)",
@@ -6274,6 +6276,6 @@
    "unsupported_sections": "def(spec, model)"
   }
  },
- "sha256": "0a13b93c099c8425cecef5f1f9790404ac0d237a672fe6e51b842b2e0c386936",
- "version": "0.1.36"
+ "sha256": "dc48259199414f4341194db4f73e719d1d476ac18138438befbe7511bfebeb12",
+ "version": "0.1.37"
 }

@@ -105,6 +105,7 @@ from .i18n import tr
 from .keys import KEY_DOWN, KEY_ESCAPE, KEY_UP
 
 __all__ = ["FormState", "draw_form", "draw_sections", "find_section", "section_name",
+           "EDIT_LISTENERS", "listen_to_edits",
            "format_value", "parse_value", "parse_colour_text", "spin_step", "icon_caption"]
 
 
@@ -479,11 +480,31 @@ def _options(section: dict, model: Any) -> tuple[list, list[str]]:
     return values, [tr(str(label)) for label in labels]
 
 
+#: Callables told of every value a form writes, as ``listener(model, attr, value)``: a host that
+#: computes on a copy of the model (a background job) replays what the user typed meanwhile, so
+#: the copy merged back does not undo it. Add and remove with :func:`listen_to_edits`.
+EDIT_LISTENERS: list = []
+
+
+def listen_to_edits(listener, active: bool = True) -> None:
+    """Add (``active``) or remove *listener* from :data:`EDIT_LISTENERS`."""
+    if active and listener not in EDIT_LISTENERS:
+        EDIT_LISTENERS.append(listener)
+    elif not active and listener in EDIT_LISTENERS:
+        EDIT_LISTENERS.remove(listener)
+
+
+def _edited(model: Any, attr: str, value: Any) -> None:
+    for listener in list(EDIT_LISTENERS):
+        listener(model, attr, value)
+
+
 def _commit(model: Any, section: dict, value: Any, state: FormState) -> None:
     """Write a value the way AutoForm does: ``setattr`` then the ``call``."""
     attr = section.get("attr")
     if attr:
         setattr(model, attr, value)
+        _edited(model, attr, value)
     call = section.get("call")
     if call:
         fn = getattr(model, call, None)
@@ -1837,6 +1858,7 @@ def _draw_code_editor(section: dict, model: Any, state: FormState) -> None:
     if attr and editor.text != editor._bound_text and not read_only:
         editor._bound_text = editor.text
         setattr(model, attr, editor.text)
+        _edited(model, attr, editor.text)
         state.used(name)
 
 
