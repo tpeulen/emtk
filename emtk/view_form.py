@@ -28,7 +28,9 @@ It reads the same dialect AutoForm reads -- ``panel`` (``title``, ``n_col``,
 the field -- after the commit, changed or not; a click elsewhere only commits: a login or
 search box's "go"), ``live`` (a ``str`` field that commits every edit as it is typed, a
 search-as-you-type box; the model debounces if it must); a slider with ``"field": false`` is the slider alone, its value
-written on it, a double click to type one), ``choice`` (``options``, ``labels``, ``descriptions`` (a tooltip per radio option), ``options_source``,
+written on it, a double click to type one), ``choice`` (``options``, ``labels``, ``descriptions`` (a tooltip per radio option), ``descriptions_source`` /
+``enabled_source`` (model methods: a tooltip per radio option, and which radio options can be picked -- the
+others are greyed, their tooltip saying why), ``options_source``,
 ``style`` ``"radio"`` (inline) or ``"radio_list"`` (stacked), ``call``), ``toggle``, ``toggle_row``, ``button_row`` (a button's
 ``icon`` is drawn in front of its ``label``; ``label_source`` / ``role_source`` take the caption / role from
 the model (a toggle); its ``role`` -- ``"primary"`` for the panel's one
@@ -140,6 +142,7 @@ SECTION_KEYS: dict[str, frozenset[str]] = {
     **{name: _CONTAINER_KEYS for name in _CONTAINERS},
     "value": _VALUE_KEYS,
     "choice": frozenset({"options", "choices", "options_source", "labels", "descriptions",
+                         "descriptions_source", "enabled_source",
                          "style", "filter", "call", "editable", "placeholder"}),
     "toggle": frozenset({"call"}),
     "toggle_row": frozenset({"items"}),
@@ -899,6 +902,18 @@ def _stepper(name: str, width: float) -> int:
     return delta
 
 
+def _model_list(model: Any, source: Any) -> list | None:
+    """What the model method (or attribute) *source* gives, as a list; ``None`` without one."""
+    if not source:
+        return None
+    produced = getattr(model, str(source), None)
+    try:
+        produced = produced() if callable(produced) else produced
+    except Exception:  # noqa: BLE001 - a bad hook must not blank the form
+        return None
+    return list(produced) if produced is not None else None
+
+
 def _draw_choice(section: dict, model: Any, state: FormState, width: float) -> None:
     name = section_name(section)
     values, labels = _options(section, model)
@@ -908,13 +923,23 @@ def _draw_choice(section: dict, model: Any, state: FormState, width: float) -> N
     if style in ("radio", "radio_list"):
         # "radio" puts the buttons on one line (AutoForm's inline radios);
         # "radio_list" stacks them, one per line, for options that are sentences.
+        # ``enabled_source``: a model method giving one bool per option -- an option whose
+        # input is missing is greyed (its tooltip, from ``descriptions_source``, says why).
+        enabled = _model_list(model, section.get("enabled_source"))
+        notes = _model_list(model, section.get("descriptions_source"))
+        if notes is None:
+            notes = section.get("descriptions") or ()
         for i, label in enumerate(labels):
             if i and style == "radio":
                 _w.same_line()
-            if _w.radio_button(_id(label, f"{name}{i}"), i == index) and i != index:
+            off = enabled is not None and i < len(enabled) and not enabled[i]
+            if off:
+                _w.begin_disabled(True)
+            if _w.radio_button(_id(label, f"{name}{i}"), i == index) and i != index and not off:
                 _commit(model, section, values[i], state)
+            if off:
+                _w.end_disabled()
             # ``descriptions``: one tooltip per option, beside ``options``/``labels``.
-            notes = section.get("descriptions") or ()
             if i < len(notes) and notes[i]:
                 _w.set_item_tooltip(str(notes[i]))
             else:
