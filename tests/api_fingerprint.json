@@ -4366,7 +4366,8 @@
      "tool_calls": "field="
     }
    },
-   "draw_chat_input_bar": "def(prompt_text, is_generating=False, on_send=None, on_cancel=None, on_clear=None, input_height=56.0)",
+   "chat_input_bar_height": "def(prompt_text, width=0.0, input_height=56.0, max_lines=6)",
+   "draw_chat_input_bar": "def(prompt_text, is_generating=False, on_send=None, on_cancel=None, on_clear=None, input_height=56.0, *, history=None, max_lines=6, send_while_generating=False, send_label=None, send_tooltip=None, hint='')",
    "draw_chat_transcript": "def(history, size=(0.0, 0.0), on_insert_code=None, on_replace_code=None, on_link=None)",
    "parse_code_blocks": "def(text)"
   },
@@ -6278,6 +6279,36 @@
    "table_bindings": "def(spec, model)",
    "unsupported_sections": "def(spec, model)"
   },
+  "emtk.widgets.wrap_field": {
+   "PromptHistory": {
+    "bases": [],
+    "decorators": [],
+    "members": {
+     "__init__": "def(self, entries=None, limit=200)",
+     "next": "def(self)",
+     "previous": "def(self, current)",
+     "record": "def(self, text)"
+    }
+   },
+   "WrapField": {
+    "bases": [
+     "TextField"
+    ],
+    "decorators": [],
+    "members": {
+     "__init__": "def(self, on_change=None, placeholder='')",
+     "caret_line": "def(self)",
+     "index_at": "def(self, x, row)",
+     "insert": "def(self, text, typing=False)",
+     "key": "def(self, key, text='', modifiers=0)",
+     "move_line": "def(self, delta, extend=False)",
+     "newline": "def(self)",
+     "set_layout": "def(self, width, wrap_width)",
+     "spans": "def(self)"
+    }
+   },
+   "wrap_spans": "def(width, text, wrap_width)"
+  },
   "emtk.wizard": {
    "Wizard": {
     "bases": [],
@@ -6309,6 +6340,6 @@
    }
   }
  },
- "sha256": "785094022982252adf3e17a15c6bdc424e94b2313ccde6f356e5e9832a3e8658",
- "version": "0.1.40"
+ "sha256": "6a5f9f4ff642e81e6ba95757c74aad96f593641393a294a97febc1eacf03fb9a",
+ "version": "0.1.41"
 }

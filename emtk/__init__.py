@@ -143,7 +143,7 @@ NAMESPACED_MODULES = (
 #: emtk's own version. It is a library with its own tests, examples and docs
 #: (see ``README.md``), so it says what it is rather than borrowing the
 #: application's number.
-__version__ = "0.1.40"
+__version__ = "0.1.41"
 
 
 def version_info() -> dict:
@@ -751,6 +751,8 @@ _NAME_TO_MODULE: dict[str, str] = {
     "input_text_completer": "widgets.form_controls",
     "input_text_multiline": "im",
     "input_text_with_hint": "im",
+    "input_text_wrapped": "im",
+    "input_text_wrapped_height": "im",
     "invisible_button": "im",
     "is_any_item_active": "im",
     "is_any_item_focused": "im",

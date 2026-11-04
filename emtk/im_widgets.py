@@ -2465,6 +2465,217 @@ def input_text_with_hint(label: str, value: str, hint: str = "") -> tuple[bool, 
     return input_text(label, value, hint)
 
 
+def _wrapped_metrics(ctx, width: float) -> tuple[float, float, float, float]:
+    """``(box width, wrap width, line height, vertical padding)`` of a wrapped input."""
+    box_w = float(width) if width and width > 0.0 else max(1.0, float(ctx.layout.avail()[0]))
+    pad_x, pad_y = ctx.style.frame_padding
+    return box_w, max(1.0, box_w - 2.0 * pad_x - 6.0), ctx.p.line_height(), pad_y
+
+
+def input_text_wrapped_height(value: str, width: float = 0.0, min_lines: int = 1,
+                              max_lines: int = 6) -> float:
+    """The height :func:`input_text_wrapped` draws *value* at, for laying out around it.
+
+    It grows a line at a time with the wrapped text, from *min_lines* to
+    *max_lines*, and then stays: the rest scrolls.
+    """
+    from .widgets.wrap_field import wrap_spans  # noqa: PLC0415
+
+    ctx = get_current_context()
+    _box_w, wrap_w, line_h, pad_y = _wrapped_metrics(ctx, width)
+    rows = len(wrap_spans(lambda s: ctx.draw.calc_text_size(s)[0], str(value), wrap_w))
+    rows = max(int(min_lines), min(int(max_lines), rows))
+    return rows * line_h + 2.0 * pad_y
+
+
+def input_text_wrapped(label: str, value: str, *, width: float = 0.0, hint: str = "",
+                       min_lines: int = 1, max_lines: int = 6, history=None,
+                       submit_on_enter: bool = True) -> tuple[bool, str, bool]:
+    """A text input that wraps long lines and grows with them: a message box.
+
+    A one-line :func:`input_text` scrolls sideways, and
+    :func:`input_text_multiline` is a code editor that does too; in a prompt
+    that hides the start of the sentence being written. This one folds the
+    text at word boundaries (:class:`emtk.widgets.wrap_field.WrapField`),
+    grows from *min_lines* to *max_lines* visual lines and then scrolls.
+
+    Keys, besides every shortcut an emtk field has: **Enter** submits (with
+    *submit_on_enter*; else it breaks the line), **Shift+Enter** breaks the
+    line, **Up/Down/Home/End** move by visual line. With a *history*
+    (:class:`emtk.widgets.wrap_field.PromptHistory`), Up on the first line
+    recalls the previous entry and Down on the last goes forward -- past the
+    newest, back to the draft. Recording what was sent is the caller's
+    (``history.record``): only it knows whether a submit was taken.
+
+    Parameters
+    ----------
+    label : str
+        Identifier (``"##prompt"``); nothing is drawn for it.
+    value : str
+        The text. A caller that changes it between frames (an example put in
+        the box) is taken as it is.
+    width : float
+        Width of the box; 0 takes the available width.
+    hint : str
+        Drawn while the box is empty.
+    min_lines, max_lines : int
+        The box's height range, in visual lines.
+    history : PromptHistory, optional
+        What Up and Down step through.
+    submit_on_enter : bool
+        Whether Enter submits.
+
+    Returns
+    -------
+    tuple of (bool, str, bool)
+        ``(changed, value, submitted)``. On a submit the value is still the
+        text that was submitted; the caller clears it when it takes it.
+    """
+    from .widgets.wrap_field import WrapField, line_of  # noqa: PLC0415
+
+    ctx = get_current_context()
+    value = str(value)
+    box_w, wrap_w, line_h, pad_y = _wrapped_metrics(ctx, width)
+    pad_x = ctx.style.frame_padding[0]
+    item_id = ctx.get_id(label)
+    st = ctx.state(("input_text_wrapped", item_id))
+    field = st.get("field")
+    if field is None:
+        field = st["field"] = WrapField()
+        st.update(first=0, clicks=0, click_t=-1.0, drag=False, seen=None)
+        field.set_text(value)
+    elif st.get("seen") != value and field.text != value:
+        field.set_text(value)
+    measure = lambda s: ctx.draw.calc_text_size(s)[0]  # noqa: E731
+    field.set_layout(measure, wrap_w)
+
+    spans = field.spans()
+    rows = max(int(min_lines), min(int(max_lines), len(spans)))
+    box = ctx.layout.row(height=rows * line_h + 2.0 * pad_y, width=box_w)
+    hovered, _held, pressed = ctx.button_behavior(box, item_id, ButtonFlags.NO_NAV_ACTIVATE)
+    io = ctx.io
+    focus = ctx.state(("focus",))
+    if pressed or (hovered and io.mouse_clicked[0]):
+        focus["id"] = item_id
+        set_nav_id(item_id)
+    elif io.mouse_clicked[0] and not hovered:
+        if focus.get("id") == item_id:
+            focus.pop("id", None)
+        if ctx.is_nav_focused(item_id):
+            set_nav_id(None)
+    focused = not bool(ctx.item_flags & ItemFlags.DISABLED) and (
+        focus.get("id") == item_id or ctx.is_nav_focused(item_id))
+    left, top = box[0] + pad_x, box[1] + pad_y
+
+    def caret_at(px: float, py: float) -> int:
+        row = st["first"] + int(max(0.0, py - top) // line_h)
+        return field.index_at(px - left, row)
+
+    if focused:
+        if hovered and io.mouse_clicked[0]:
+            at = caret_at(*io.mouse_pos)
+            quick = io.now - st["click_t"] <= _MULTI_CLICK_S
+            st["clicks"] = st["clicks"] + 1 if quick else 1
+            if io.mouse_double_clicked[0]:
+                st["clicks"] = max(st["clicks"], 2)
+            st["click_t"] = io.now
+            st["drag"] = st["clicks"] == 1
+            if st["clicks"] >= 3:
+                field.select_all()
+            elif st["clicks"] == 2:
+                field.select_word_at(at)
+            else:
+                field.move(at, extend=io.key_shift)
+        elif st["drag"] and io.mouse_down[0]:
+            field.move(caret_at(*io.mouse_pos), extend=True)
+        if not io.mouse_down[0]:
+            st["drag"] = False
+        ctx._want_text_input = True
+    if hovered and io.mouse_wheel and len(spans) > rows:
+        st["first"] -= 1 if io.mouse_wheel > 0 else -1
+        io.mouse_wheel = 0.0
+
+    submitted = False
+    caret_moved = False
+    if focused:
+        from .events import SHIFT_MODIFIER  # noqa: PLC0415
+        from .keys import KEY_DOWN, KEY_UP  # noqa: PLC0415
+
+        events = list(io.key_events)
+        if not events and (io.key or io.text):
+            events = [(io.key, io.text, _current_modifiers(io))]
+        for key, text, mods in events:
+            if key in _ENTER_KEYS:
+                if submit_on_enter and not mods & SHIFT_MODIFIER:
+                    submitted = True
+                    break
+                field.newline()
+                continue
+            if not key and not text:
+                continue
+            before = field.text
+            consumed = field.key(int(key), text, mods)
+            caret_moved = True
+            if key in (KEY_UP, KEY_DOWN) and not consumed and history is not None:
+                recalled = (history.previous(field.text) if key == KEY_UP
+                            else history.next())
+                if recalled is not None:
+                    field.set_text(recalled)
+            elif field.text != before and history is not None:
+                history.position = None
+
+    # Keep the caret's line in view, and the scroll inside the text.
+    spans = field.spans()
+    if focused and caret_moved:
+        row = line_of(spans, field.cursor)
+        st["first"] = min(max(st["first"], row - rows + 1), row)
+    st["first"] = max(0, min(st["first"], len(spans) - rows))
+    changed = field.text != value
+    value = field.text
+    st["seen"] = value
+
+    ctx.draw.add_rect_filled(
+        (box[0], box[1]), (box[0] + box[2], box[1] + box[3]),
+        _col(Col.FRAME_BG_ACTIVE) if focused
+        else (_col(Col.FRAME_BG_HOVERED) if hovered else _col(Col.FRAME_BG)),
+        ctx.style.frame_rounding)
+    _frame_border(ctx, box)
+    _nav_ring(ctx, box, item_id)
+    ctx.draw.push_clip_rect((box[0], box[1]), (box[0] + box[2], box[1] + box[3]))
+    if not value and hint:
+        ctx.draw.add_text((left, top), _col(Col.TEXT_DISABLED), _elide_end(ctx, hint, wrap_w)
+                          if measure(hint) > wrap_w else hint)
+    from .style import TEXT_SELECTED_BG  # noqa: PLC0415
+
+    lo, hi = field.selection()
+    for row in range(st["first"], min(len(spans), st["first"] + rows)):
+        start, end = spans[row]
+        y = top + (row - st["first"]) * line_h
+        if focused and hi > lo and lo <= end and hi >= start:
+            a, b = max(lo, start), min(hi, end)
+            x0 = left + measure(value[start:a])
+            x1 = left + measure(value[start:b]) + (4.0 if hi > end else 0.0)
+            ctx.draw.add_rect_filled((x0, y), (x1, y + line_h), TEXT_SELECTED_BG)
+        if end > start:
+            ctx.draw.add_text((left, y), _col(Col.TEXT), value[start:end])
+    if len(spans) > rows:           # a thin bar says there is more above or below
+        track = box[3] - 4.0
+        thumb = max(8.0, track * rows / len(spans))
+        y0 = box[1] + 2.0 + (track - thumb) * st["first"] / max(1, len(spans) - rows)
+        ctx.draw.add_rect_filled((box[0] + box[2] - 5.0, y0), (box[0] + box[2] - 2.0, y0 + thumb),
+                                 _col(Col.SCROLLBAR_GRAB), 1.5)
+    if focused:
+        row = line_of(spans, field.cursor)
+        if st["first"] <= row < st["first"] + rows:
+            start, end = spans[row]
+            cx = left + measure(value[start:min(field.cursor, end)])
+            cy = top + (row - st["first"]) * line_h
+            ctx.draw.add_line((cx, cy + 1.0), (cx, cy + line_h - 1.0), _col(Col.TEXT), 1.0)
+            io.ime_caret = (cx, cy, line_h)
+    ctx.draw.pop_clip_rect()
+    return (changed, value, submitted)
+
+
 def color_button(desc_id: str, col, flags: int = 0, size=None) -> bool:
     """``ImGui::ColorButton``: a swatch that behaves like a button.
 
@@ -2545,7 +2756,8 @@ __all__ += [
     "push_style_color", "pop_style_color", "push_item_flag", "pop_item_flag",
     "separator_text", "arrow_button", "checkbox_flags",
     "set_item_tooltip", "slider_angle", "input_float", "input_int",
-    "input_text", "input_text_with_hint", "color_button", "color_edit3",
+    "input_text", "input_text_with_hint", "input_text_wrapped",
+    "input_text_wrapped_height", "color_button", "color_edit3",
     "color_edit4",
 ]
 

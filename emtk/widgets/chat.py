@@ -18,6 +18,7 @@ from .. import style as _style
 from ..i18n import tr
 from ..im_core import Col
 from ..painter import Colour
+from .wrap_field import PromptHistory
 
 
 @dataclasses.dataclass
@@ -222,6 +223,12 @@ def draw_chat_transcript(
             im.text_colored(_style.TEXT_DANGER, tr("[Error]", domain="emtk"))
         else:
             im.text_colored(_style.DIM, f"[{msg.role.capitalize()}]")
+        # A host's note on the message's state ("queued", "steering the run"),
+        # beside the sender: it changes, so it is not part of the content.
+        note = str((msg.metadata or {}).get("note", "") or "")
+        if note:
+            im.same_line()
+            im.text_disabled(note)
 
         # Message body
         if msg.content:
@@ -305,6 +312,35 @@ def draw_chat_transcript(
     im.end_child()
 
 
+#: Height of the Send / Stop / Clear row under the input box.
+_BAR_BUTTONS_H = 26.0
+
+
+def _input_lines(input_height: float) -> int:
+    """The minimum number of lines an ``input_height`` in pixels asks for (at least 1)."""
+    ctx = im.get_current_context()
+    line_h = ctx.p.line_height()
+    pad_y = ctx.style.frame_padding[1]
+    return max(1, round((float(input_height) - 2.0 * pad_y) / max(line_h, 1.0)))
+
+
+def chat_input_bar_height(
+    prompt_text: str,
+    width: float = 0.0,
+    input_height: float = 56.0,
+    max_lines: int = 6,
+) -> float:
+    """The height :func:`draw_chat_input_bar` takes for *prompt_text*, buttons included.
+
+    A host lays the transcript out above the bar, so it needs the bar's height
+    before drawing it -- and the box grows with the wrapped prompt.
+    """
+    box_h = im.input_text_wrapped_height(
+        prompt_text, width, min_lines=_input_lines(input_height), max_lines=max_lines
+    )
+    return box_h + 2.0 + _BAR_BUTTONS_H + 2.0 * im.get_style().item_spacing[1]
+
+
 def draw_chat_input_bar(
     prompt_text: str,
     is_generating: bool = False,
@@ -312,42 +348,89 @@ def draw_chat_input_bar(
     on_cancel: Callable[[], None] | None = None,
     on_clear: Callable[[], None] | None = None,
     input_height: float = 56.0,
+    *,
+    history: PromptHistory | None = None,
+    max_lines: int = 6,
+    send_while_generating: bool = False,
+    send_label: str | None = None,
+    send_tooltip: str | None = None,
+    hint: str = "",
 ) -> tuple[str, bool]:
     """Draw the chat input box and Send / Stop / Clear buttons.
+
+    The box wraps long lines and grows from *input_height* up to *max_lines*
+    lines, then scrolls (:func:`emtk.im.input_text_wrapped`). **Enter** sends,
+    **Shift+Enter** breaks the line, and with a *history* Up/Down at the top and
+    bottom line step through what was sent before; a sent prompt is recorded
+    there.
+
+    While *is_generating*, Stop replaces Send -- unless *send_while_generating*,
+    which keeps the box sending (Enter and a Send button, named *send_label*)
+    next to Stop: the host decides what a message sent mid-run does (queue it,
+    steer the run, interrupt it).
 
     Returns (new_prompt_text, send_requested).
     """
     avail_w = im.get_content_region_avail()[0]
-    changed, new_prompt = im.input_text_multiline("##chat_input", prompt_text, size=(avail_w, input_height))
-    im.set_item_tooltip(tr("Write a message for the assistant.", domain="emtk"))
-    
+    accepts = not is_generating or send_while_generating
+    _changed, new_prompt, submitted = im.input_text_wrapped(
+        "##chat_input",
+        prompt_text,
+        width=avail_w,
+        hint=hint,
+        min_lines=_input_lines(input_height),
+        max_lines=max_lines,
+        history=history,
+        submit_on_enter=True,
+    )
+    im.set_item_tooltip(
+        tr("Write a message for the assistant. Enter sends, Shift+Enter starts a new line.",
+           domain="emtk")
+    )
+
     send_requested = False
-    
+
+    def send() -> None:
+        nonlocal new_prompt, send_requested
+        send_requested = True
+        if history is not None:
+            history.record(new_prompt)
+        if on_send:
+            on_send(new_prompt)
+        new_prompt = ""
+
+    can_send = bool(new_prompt.strip())
+    if submitted and can_send and accepts:
+        send()
+        can_send = False
+
     im.dummy(0.0, 2.0)
-    
-    # Send / Stop button
+
     if is_generating:
         im.push_style_color(Col.BUTTON, (180, 50, 50, 255))
         im.push_style_color(Col.BUTTON_HOVERED, (210, 70, 70, 255))
-        if im.button("■ " + tr("Stop", domain="emtk"), (80.0, 26.0)):
+        if im.button("■ " + tr("Stop", domain="emtk"), (80.0, _BAR_BUTTONS_H)):
             if on_cancel:
                 on_cancel()
         im.set_item_tooltip(tr("Stop the current assistant response.", domain="emtk"))
         im.pop_style_color(2)
-    else:
-        can_send = bool(new_prompt.strip())
+        im.same_line()
+    if accepts:
+        label = send_label or tr("Send", domain="emtk")
         im.push_style_color(Col.BUTTON, (46, 140, 67, 255) if can_send else (60, 65, 75, 255))
-        im.push_style_color(Col.BUTTON_HOVERED, (56, 160, 77, 255) if can_send else (60, 65, 75, 255))
-        if im.button("▶ " + tr("Send", domain="emtk"), (90.0, 26.0)) and can_send:
-            send_requested = True
-            if on_send:
-                on_send(new_prompt)
-            new_prompt = ""
-        im.set_item_tooltip(tr("Send this message to the assistant.", domain="emtk") if can_send else tr("Write a message before sending.", domain="emtk"))
+        im.push_style_color(
+            Col.BUTTON_HOVERED, (56, 160, 77, 255) if can_send else (60, 65, 75, 255)
+        )
+        if im.button("▶ " + label + "##chat_send", (90.0, _BAR_BUTTONS_H)) and can_send:
+            send()
+        im.set_item_tooltip(
+            (send_tooltip or tr("Send this message to the assistant.", domain="emtk"))
+            if can_send
+            else tr("Write a message before sending.", domain="emtk")
+        )
         im.pop_style_color(2)
-
-    im.same_line()
-    if im.button(tr("Clear", domain="emtk"), (70.0, 26.0)):
+        im.same_line()
+    if im.button(tr("Clear", domain="emtk"), (70.0, _BAR_BUTTONS_H)):
         if on_clear:
             on_clear()
     im.set_item_tooltip(tr("Clear the conversation history.", domain="emtk"))
