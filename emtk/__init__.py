@@ -53,6 +53,7 @@ __all__ = [
     "nice_ticks",
     "MARKERS",
     "draw_marker",
+    "draw_editor",
     "DEEP_PALETTE",
     "Plot",
     "begin_plot",
@@ -90,6 +91,7 @@ CONTROL_MODULES = (
     "widgets.chat",
     "widgets.memory_editor",
     "control",
+    "wizard",
     "widgets.axis",
     "widgets.markers",
     "widgets.plot",
@@ -141,7 +143,7 @@ NAMESPACED_MODULES = (
 #: emtk's own version. It is a library with its own tests, examples and docs
 #: (see ``README.md``), so it says what it is rather than borrowing the
 #: application's number.
-__version__ = "0.1.38"
+__version__ = "0.1.40"
 
 
 def version_info() -> dict:
@@ -515,6 +517,8 @@ _NAME_TO_MODULE: dict[str, str] = {
     "WIDTH_FIXED": "widgets.tables",
     "WIDTH_STRETCH": "widgets.tables",
     "WindowFlags": "im",
+    "Wizard": "wizard",
+    "WizardStep": "wizard",
     "accept_drag_drop_payload": "im",
     "action_button": "im",
     "add_months": "widgets.calendar",
@@ -616,6 +620,7 @@ _NAME_TO_MODULE: dict[str, str] = {
     "drag_int_range2": "im",
     "drag_scalar": "im",
     "drag_scalar_n": "im",
+    "draw_editor": "widgets.text_editor",
     "draw_inline": "widgets.markdown",
     "draw_marker": "widgets.markers",
     "dummy": "im",

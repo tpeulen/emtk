@@ -32,6 +32,7 @@
    "Tooltip": "dynamic",
    "TreeNode": "dynamic",
    "begin_plot": "dynamic",
+   "draw_editor": "dynamic",
    "draw_marker": "dynamic",
    "fit_text": "dynamic",
    "im": "dynamic",
@@ -6218,7 +6219,8 @@
      "reset": "def(self)",
      "undo": "def(self, document, cursors)"
     }
-   }
+   },
+   "draw_editor": "def(name, text, height=240.0, *, language='none', read_only=False, enabled=True, editor=None, box=None)"
   },
   "emtk.widgets.text_field": {
    "TextField": {
@@ -6275,8 +6277,38 @@
    "settings_from_view_spec": "def(spec, model)",
    "table_bindings": "def(spec, model)",
    "unsupported_sections": "def(spec, model)"
+  },
+  "emtk.wizard": {
+   "Wizard": {
+    "bases": [],
+    "decorators": [],
+    "members": {
+     "__init__": "def(self, title, steps, *, on_next=None, on_cancel=None, on_back=None, can_back=None, index_source=None, allow_back=True, size=(820, 680), next_label=None, cancel_label=None)",
+     "back": "def(self)",
+     "cancel": "def(self)",
+     "current": "@property def(self)",
+     "draw": "def(self, frame, body=None)",
+     "hide": "def(self)",
+     "index": "@property def(self)",
+     "next": "def(self)",
+     "ready": "def(self)",
+     "show": "def(self)"
+    }
+   },
+   "WizardStep": {
+    "bases": [],
+    "decorators": [
+     "dataclass"
+    ],
+    "members": {
+     "can_next": "field=",
+     "instructions": "field=",
+     "key": "field",
+     "title": "field"
+    }
+   }
   }
  },
- "sha256": "faba688198a955789119cef9c01dbdea428af7a112b7a31a9b7f5b33c8c72c4c",
- "version": "0.1.38"
+ "sha256": "785094022982252adf3e17a15c6bdc424e94b2313ccde6f356e5e9832a3e8658",
+ "version": "0.1.40"
 }

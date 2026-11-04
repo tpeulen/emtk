@@ -66,6 +66,13 @@ SVG to pixels: ``emtk.svg``
 .. automodule:: emtk.svg
    :noindex:
 
+Wizards: ``emtk.wizard``
+---------------------------
+
+.. automodule:: emtk.wizard
+   :members: Wizard, WizardStep
+   :noindex:
+
 Layout: ``emtk.layout``
 ---------------------------
 
