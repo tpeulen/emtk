@@ -212,6 +212,15 @@ def _face(spec: FontSpec) -> Face:
     family = next(
         (name for name in _faces() if name.casefold() == spec.family.casefold()), None
     )
+    if family is None and spec.family.casefold() == "monospace":
+        # The generic ``monospace`` is the baked atlas face: every painter draws
+        # a ``monospace`` spec with the atlas (``font_spec`` -> None), so its
+        # measurement must come from the atlas too. Resolved through the
+        # fallback below, it measured in whichever installed family sorts first
+        # ('3270 Nerd Font' on one Mac): the help reader laid code spans out
+        # narrower than they were drawn, and the next word overprinted them.
+        return Face(path=":baked-atlas:", index=0, bold=spec.bold,
+                    italic=False, monospaced=True, style="baked")
     if family is None:
         # A font request is a hint, not a contract. A host with one baked face
         # (the web page: Pyodide ships no system fonts) must not lose a window

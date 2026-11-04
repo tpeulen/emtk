@@ -1133,5 +1133,17 @@
             <source>path copied.</source>
             <translation>chemin copié.</translation>
         </message>
+        <message>
+            <source>Restore</source>
+            <translation>Restaurer</translation>
+        </message>
+        <message>
+            <source>Bring the other panels back (or double-click the title).</source>
+            <translation>Faire revenir les autres panneaux (ou double-cliquer sur le titre).</translation>
+        </message>
+        <message>
+            <source>Double-click to bring the other panels back.</source>
+            <translation>Double-cliquer pour faire revenir les autres panneaux.</translation>
+        </message>
     </context>
 </TS>

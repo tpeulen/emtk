@@ -140,8 +140,12 @@ class RecordingPainter:
             shown = line.strip()
             if shown:
                 prefix = line[: len(line) - len(line.lstrip())]
+                # No prefix measures as nothing: the baked atlas answers ``advance("")``
+                # with one cell, which shifted every inline-code run a character
+                # right of where it was drawn, onto the text after it.
+                indent = measure(prefix) if prefix else 0.0
                 bounds.append(
-                    (left + measure(prefix), top + index * line_height, measure(shown), line_height)
+                    (left + indent, top + index * line_height, measure(shown), line_height)
                 )
         if bounds:
             left = min(box[0] for box in bounds)

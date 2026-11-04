@@ -501,9 +501,13 @@ class RealisticDriver(Driver):
         No pointer event is delivered (none is, by a platform): the hand is now at a
         different place *in the window*, which only a live cursor query can know.
         """
+        self._platform_moved_window(dx, dy)
         self._pointer = (self._pointer[0] - float(dx), self._pointer[1] - float(dy))
         self._sync_cursor()
         return self.frame(frames)
+
+    def _platform_moved_window(self, dx: float, dy: float) -> None:
+        """What the platform tells the host about a move; the synthetic canvas hears nothing."""
 
     def _sync_cursor(self) -> None:
         """Where the OS says the cursor is; the synthetic canvas has no live query."""
@@ -867,6 +871,26 @@ class HostedDriver(RealisticDriver):
 
     def _sync_cursor(self) -> None:
         self._cursor = self._screen(*self._pointer)
+
+    def _platform_moved_window(self, dx: float, dy: float) -> None:
+        """The platform's side of :meth:`move_window`: it says the window moved.
+
+        A window manager's move reaches the host as glfw's window-position callback, never as a
+        pointer event; that callback is what tells the host its last pointer position is stale
+        (``CanvasEvents.pointer_position``). Moving a hidden window does not reliably raise it on
+        every platform, so the driver delivers it as the platform would.
+        """
+        if self.backend == "glfw":
+            import glfw  # noqa: PLC0415
+
+            window = self.canvas._window
+            x, y = glfw.get_window_pos(window)
+            x, y = int(x + dx), int(y + dy)
+            moved = getattr(self.events, "position_callback", None)
+            if callable(moved):
+                moved(window, x, y)
+            else:
+                self.events._pointer_stale = True
 
     def _live_position(self):
         """On glfw the platform layer asks the (simulated) OS cursor itself."""

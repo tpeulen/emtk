@@ -151,3 +151,20 @@ def test_the_baked_atlas_face_rasterises_through_pil(empty_face_world):
     assert mask.size[1] == ascent + descent
     assert boxed.getbbox() is not None
     assert font.getmask("") is None
+
+
+def test_the_generic_monospace_measures_with_the_baked_face(caplog):
+    """Painters draw a ``monospace`` spec with the baked atlas, so it measures there too.
+
+    Through the fallback it measured in whichever installed family sorted first
+    (``3270 Nerd Font`` on one Mac), and the help reader laid inline code out
+    narrower than it was drawn.
+    """
+    from emtk import font_render
+
+    with caplog.at_level(logging.WARNING, logger="emtk.font_render"):
+        face = _face(FontSpec(family="monospace", size=8.0))
+    if any(name.casefold() == "monospace" for name in font_render._faces()):
+        pytest.skip("an installed family is literally named 'monospace'")
+    assert face.path == ":baked-atlas:" and face.monospaced
+    assert not any("not available" in r.getMessage() for r in caplog.records)

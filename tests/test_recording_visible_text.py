@@ -190,3 +190,24 @@ def test_real_overlap_is_still_reported_without_title_exclusions():
     painter.text(10, 0, 100, 20, 0, "Second", COLOUR)
     with pytest.raises(AssertionError, match="visible text overlaps"):
         assert overlap(*painter.visible_texts) == 0, "visible text overlaps"
+
+
+def test_a_string_without_indent_starts_where_it_was_drawn():
+    """The baked atlas answers ``advance("")`` with one cell; an empty indent is still no indent.
+
+    Measuring the empty prefix moved every baked-font run (inline code in the help reader)
+    one character right of where it was drawn, onto the next word: false overlaps.
+    """
+
+    class CellForEmpty(RecordingPainter):
+        def text_width(self, string):
+            return 7.0 * max(len(string), 1)
+
+    painter = CellForEmpty()
+    painter.text(100, 0, 49, 13, 0, "spheres", COLOUR)
+    painter.text(149, 0, 4, 13, 0, ".", COLOUR)
+    first, second = (meta["measured_bounds"] for meta in painter.text_metadata)
+    assert first[0] == 100 and second[0] == 149
+    assert overlap(first, second) == 0
+    painter.text(0, 20, 100, 13, 0, "  indented", COLOUR)
+    assert painter.text_metadata[-1]["measured_bounds"][0] == 14.0
