@@ -155,6 +155,11 @@ dotted names
     (:data:`emtk.style.LINKED`, distinct from the dimmed ink of ``muted_key``)
     and its tooltip says "linked to <master>". Painters have no italic face,
     so the ink is what tells a follower from a fixed or computed row;
+``highlight_attr``
+    a model attribute holding the key (``row_key``) of the row to draw as a
+    drop target -- filled and outlined in the accent colour -- while the model
+    says so: a row dragged out of *another* table is about to land on it
+    (``None``: no row);
 ``expanded_attr``
     a model attribute holding the ``set`` of expanded row keys. The table
     reads and writes that set, so the model can open a row itself and the
@@ -620,6 +625,8 @@ class DataTable:
         self.picker_panel: Any = None
         #: ``(source index, column key, (x, y))`` of a selector cell whose choices are due.
         self.choice_at: Optional[tuple] = None
+        #: Key of the row drawn as a drop target (``None``: none).
+        self.highlight_key: Any = None
         #: The choices while they are open (a :class:`~.menus.Popup`), and the cell they are for.
         self.choice_panel: Any = None
         self._choice_cell: Optional[tuple] = None
@@ -1390,8 +1397,14 @@ class DataTable:
             background = _style.HEADER
         else:
             background = _style.TABLE_ROW_BG_ALT if position % 2 else None
+        target = self.highlight_key is not None and key == self.highlight_key
+        if target:
+            background = _style.ROW_SEL
         if background is not None:
             p.fill_rect(x, y, sum(self._widths), h, background)
+        if target:
+            p.stroke_rect(x + 1.0, y + 1.0, max(sum(self._widths) - 2.0, 1.0), max(h - 2.0, 1.0),
+                          _style.CHECK_MARK)
         text_h = min(h, p.line_height() * 1.15)
         colour = _style.DIM if self.muted is not None and self.muted(index) else _style.TEXT
         if self.linked is not None and self.linked(index):
@@ -2075,6 +2088,7 @@ class TableBinding:
         self._declared_columns = list(merged.get("columns") or [])
         self.editable_call = str(merged.get("editable_call", "") or "")
         self.expanded_attr = str(merged.get("expanded_attr", "") or "")
+        self.highlight_attr = str(merged.get("highlight_attr", "") or "")
         self.muted_key = str(merged.get("muted_key", "") or "")
         self.link_key = str(merged.get("link_key", "") or "")
         self.control = DataTable(
@@ -2165,6 +2179,8 @@ class TableBinding:
             shared = self._lookup(self.expanded_attr)
             if isinstance(shared, set) and shared is not self.control.expanded:
                 self.control.expanded = shared
+        if self.highlight_attr:
+            self.control.highlight_key = self._lookup(self.highlight_attr)
         if self.colour_source:
             mode = self._call(self.colour_source)
             self.control.colour_values = str(mode) if mode in ("column", "table") else None
