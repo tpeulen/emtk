@@ -4636,7 +4636,9 @@
      "key": "def(self, key, text='', modifiers=0)",
      "key_of": "def(self, index)",
      "natural_height": "def(self, line)",
+     "open_choices": "def(self, index, key, at=None)",
      "order": "def(self)",
+     "pick_choice": "def(self, index, key, value)",
      "press": "def(self, x, y, *box, **kw)",
      "release": "def(self, *_args, **_kw)",
      "row_at": "def(self, x, y)",
@@ -4680,6 +4682,8 @@
      "background": "field=",
      "bar": "def(self, value)",
      "call": "field=",
+     "choice_label": "def(self, value)",
+     "choices": "field=",
      "collapse_order": "field=",
      "display": "field=",
      "editable": "field=",
@@ -6340,6 +6344,6 @@
    }
   }
  },
- "sha256": "6a5f9f4ff642e81e6ba95757c74aad96f593641393a294a97febc1eacf03fb9a",
- "version": "0.1.41"
+ "sha256": "d3064384506ab2790d7a67f79196a85713246b8ab44bc4d2bc95023ba93f6d70",
+ "version": "0.1.42"
 }

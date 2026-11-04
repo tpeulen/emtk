@@ -1,0 +1,95 @@
+"""An editable column with ``choices`` is a selector: a click opens the list, a pick writes it.
+
+A file table wants a "Sample" cell per row (measurement, buffer, IRF, reference dye): a typed
+cell lets the user type anything, and a context menu hides the choice behind a right click.
+"""
+
+from __future__ import annotations
+
+from emtk import im
+from emtk.app import ImApp
+from emtk.testing import Driver
+from emtk.widgets.data_table import TableBinding, TableColumn, draw_table
+
+CHOICES = [
+    {"value": "measurement", "label": "Measurement"},
+    {"value": "buffer", "label": "Buffer"},
+    {"value": "irf", "label": "IRF"},
+]
+
+
+class TableApp(ImApp):
+    def __init__(self):
+        self.rows = [
+            {"id": "a.ptu", "kind": "measurement"},
+            {"id": "b.ptu", "kind": "buffer"},
+            {"id": "group", "kind": "mixed"},
+        ]
+        self.edits = []
+        self.binding = TableBinding({
+            "type": "custom", "key": "data_table",
+            "options": {
+                "source": "rows", "row_key": "id", "height": 200, "edited_call": "edited",
+                "columns": [
+                    {"key": "id", "title": "File"},
+                    {"key": "kind", "title": "Sample", "editable": True, "choices": CHOICES,
+                     "width": 140},
+                ],
+            },
+        }, self)
+        super().__init__(self.gui)
+        self.io.wall_clock = False
+
+    def edited(self, record, key, value):
+        self.edits.append((record["id"], key, value))
+
+    def gui(self):
+        im.begin("Files", (0, 0, 420, 260))
+        draw_table(self.binding, "files")
+        im.end()
+
+
+def test_a_spec_reads_values_and_labels():
+    column = TableColumn.from_spec({"key": "k", "choices": ["x", {"value": 2, "label": "Two"}]})
+    assert column.choices == (("x", "x"), (2, "Two"))
+    assert column.text(2) == "Two"
+    assert column.text("other") == "other"  # not a choice: shown as it is
+
+
+def test_the_cell_shows_the_label_and_a_click_opens_the_list():
+    app = TableApp()
+    ui = Driver(app, (420, 260))
+    ui.frame(2)
+    assert ui.rect("Buffer") is not None  # the label, not the stored "buffer"
+    ui.click("Buffer")
+    ui.frame(2)
+    control = app.binding.control
+    assert control.choice_panel is not None
+    ui.click("IRF")
+    ui.frame(2)
+    assert app.edits == [("b.ptu", "kind", "irf")]
+    assert app.rows[1]["kind"] == "irf"
+    assert control.choice_panel is None
+
+
+def test_a_value_outside_the_choices_is_shown_and_can_be_replaced():
+    app = TableApp()
+    ui = Driver(app, (420, 260))
+    ui.frame(2)
+    ui.click("mixed")
+    ui.frame(2)
+    ui.click("Measurement")
+    ui.frame(2)
+    assert ("group", "kind", "measurement") in app.edits
+
+
+def test_enter_opens_the_list_not_a_typing_field():
+    app = TableApp()
+    ui = Driver(app, (420, 260))
+    ui.frame(2)
+    control = app.binding.control
+    control.selected_key = "a.ptu"
+    control.selected_column = "kind"
+    control.begin_edit(0, "kind")
+    assert control.editing is None
+    assert control.choice_at is not None

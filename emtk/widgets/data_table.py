@@ -67,6 +67,14 @@ table needs them and neither dialect had them:
     the cell is a small button labelled with the cell text; a click on it
     selects the row and calls ``call(record)`` on the model. An empty cell
     has no button -- a row says ``"Approve"`` only while it can be approved;
+``choices`` on an editable column
+    the cell is a selector: a click on it opens a list of the choices (a
+    popup at the pointer, the current one ticked) and the one picked is
+    written like a typed value (``edited_call(record, key, value)``). Each
+    choice is a value, or ``{"value", "label"}`` when the cell shows a label
+    for a stored value; a value that is none of them (a group row's
+    ``"mixed"``) is shown as it is. Enter or F2 on the selected row opens the
+    list too, never a typing field;
 ``display: "script"`` on a column
     ``_{…}`` / ``^{…}`` in the cell text are drawn as sub- and superscripts
     (``w_{z} [nm]``), see :mod:`emtk.script_text`;
@@ -256,6 +264,18 @@ def is_table_section(section: Mapping) -> bool:
     return kind == "custom" and str(section.get("key", "")).strip().lower() == "data_table"
 
 
+def _choices(raw: Any) -> tuple:
+    """A spec's ``choices`` as ``((value, label), ...)``: plain values label themselves."""
+    out = []
+    for item in raw or ():
+        if isinstance(item, Mapping):
+            value = item.get("value", item.get("label", ""))
+            out.append((value, str(item.get("label", value))))
+        else:
+            out.append((item, str(item)))
+    return tuple(out)
+
+
 @dataclass(frozen=True)
 class TableColumn:
     """One column, as a spec declares it.
@@ -312,6 +332,8 @@ class TableColumn:
     collapse_order: int = 0
     #: For ``display: "button"``: the model method a click on the cell calls with the record.
     call: str = ""
+    #: ``((value, label), ...)``: an editable cell is a selector of these (see the module notes).
+    choices: tuple = ()
 
     def shown_title(self) -> str:
         """The title in the active language: measured and drawn, never :attr:`title`.
@@ -354,12 +376,26 @@ class TableColumn:
             background=_backgrounds(spec.get("background")),
             collapse_order=max(int(spec.get("collapse_order", 0) or 0), 0),
             call=str(spec.get("call", "") or ""),
+            choices=_choices(spec.get("choices")),
         )
+
+    def choice_label(self, value: Any) -> Optional[str]:
+        """The label of *value* among :attr:`choices` (``None``: not one of them)."""
+        for choice, label in self.choices:
+            if choice == value:
+                return label
+        return None
 
     def text(self, value: Any) -> str:
         """The cell text for *value*."""
         if value is None:
             return ""
+        if self.choices:
+            label = self.choice_label(value)
+            if label is not None:
+                from ..i18n import tr
+
+                return tr(label)
         if isinstance(value, bool):
             return str(value)
         if isinstance(value, (int, float)) or hasattr(value, "__float__") and not isinstance(value, str):
@@ -582,6 +618,11 @@ class DataTable:
         self.picker_at: Optional[tuple] = None
         #: The column list while it is open (a :class:`~.menus.Popup`).
         self.picker_panel: Any = None
+        #: ``(source index, column key, (x, y))`` of a selector cell whose choices are due.
+        self.choice_at: Optional[tuple] = None
+        #: The choices while they are open (a :class:`~.menus.Popup`), and the cell they are for.
+        self.choice_panel: Any = None
+        self._choice_cell: Optional[tuple] = None
         self._picker_keys: list = []
         self.on_select = on_select
         #: ``on_selection_change(indices)`` after the set of selected rows changed
@@ -1408,6 +1449,10 @@ class DataTable:
                 self._elided[(index, column.key)] = text
             link = column.display == "link" and bool(text)
             ink = _style.CHECK_MARK if link else (ink_on_fill or colour)
+            if column.choices and self.can_edit(index, column.key):
+                # a selector: a frame with a down arrow, as a combo box is drawn
+                self._draw_selector(p, col_x, y, width, h)
+                shown = fit_text(p, text, width - self.CELL_PAD_X * 2.0 - indent - h * 0.6)
             p.text(col_x + self.CELL_PAD_X + indent, y + 1.0, max(width - self.CELL_PAD_X * 2.0 - indent, 1.0), text_h,
                    ALIGN_VCENTER | (ALIGN_RIGHT if right else ALIGN_LEFT), shown, ink)
             if link:
@@ -1442,6 +1487,14 @@ class DataTable:
         bx, by, bw, bh = x + 2.0, y + 2.0, max(w - 4.0, 1.0), max(h - 4.0, 1.0)
         p.fill_rect(bx, by, bw, bh, _style.BUTTON)
         p.text(bx, by, bw, bh, ALIGN_CENTER, fit_text(p, text, bw - 4.0), _style.TEXT)
+
+    def _draw_selector(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
+        """The frame and down arrow of a ``choices`` cell (drawn under its text)."""
+        p.stroke_rect(x + 1.0, y + 1.0, max(w - 2.0, 1.0), max(h - 2.0, 1.0), _style.BORDER, _style.FRAME_BG)
+        side = min(h * 0.32, 8.0)
+        cx, cy = x + w - self.CELL_PAD_X - side, y + h / 2.0
+        p.fill_triangle((cx - side / 2.0, cy - side * 0.3), (cx + side / 2.0, cy - side * 0.3),
+                        (cx, cy + side * 0.4), _style.TEXT)
 
     def _draw_disclosure(self, p: Painter, x: float, y: float, h: float, open_: bool) -> None:
         """The ▸ / ▾ of a parent row, drawn as a triangle (no glyph needed)."""
@@ -1486,9 +1539,34 @@ class DataTable:
             return False
         return self.cell_editable is None or bool(self.cell_editable(index, key))
 
+    def open_choices(self, index: int, key: str, at: Optional[tuple] = None) -> None:
+        """Ask for the choices of the selector cell ``(index, key)``, at *at* (default: the row)."""
+        if at is None:
+            at = self._row_point(index)
+        self.selected_column = key
+        self.choice_at = (index, key, at)
+
+    def pick_choice(self, index: int, key: str, value: Any) -> None:
+        """Write *value* into the selector cell ``(index, key)``, as a typed value is written."""
+        if value != self.value(index, key):
+            self._write(index, key, value)
+
+    def _row_point(self, index: int) -> tuple:
+        """A point on the row at source *index* (where its choices open from the keyboard)."""
+        order = self.order()
+        position = next((p for p, i in enumerate(order) if i == index), 0)
+        if self._body_box is None:
+            return (0.0, 0.0)
+        bx, by, _bw, _bh = self._body_box
+        top = by if self._rows_top is None else self._rows_top
+        return (bx + 10.0, top + (position - self.bar.top + 1) * max(self._row_h, 1.0))
+
     def begin_edit(self, index: int, key: str) -> None:
         """Open cell ``(index, key)`` for typing, filled with its text."""
         column = next(c for c in self.columns if c.key == key)
+        if column.choices:
+            self.open_choices(index, key)
+            return
         self.editing = (index, key)
         self.selected_column = key
         value = self.value(index, key)
@@ -1553,7 +1631,8 @@ class DataTable:
         pos = next((p for p, i in enumerate(order) if self.key_of(i) == self.selected_key), None)
         if pos is None:
             return
-        editable_cols = [c.key for c in self.columns if c.visible and c.editable and c.display not in ("bool", "check")]
+        editable_cols = [c.key for c in self.columns
+                         if c.visible and c.editable and c.display not in ("bool", "check") and not c.choices]
         if not editable_cols:
             return
         curr_col = self.selected_column or editable_cols[0]
@@ -1655,6 +1734,9 @@ class DataTable:
         if column is not None and column.display == "button":
             if self.on_button is not None and column.text(self.value(index, column.key)):
                 self.on_button(index, column.key)
+            return True
+        if column is not None and column.choices and self.can_edit(index, column.key):
+            self.open_choices(index, column.key, (x, y))
             return True
         if column is not None and self.can_edit(index, column.key):
             value = self.value(index, column.key)
@@ -1877,7 +1959,8 @@ class DataTable:
                 col_key = self.selected_column
                 if col_key is None:
                     col_key = next((c.key for c in self.columns if self.can_edit(idx, c.key) and c.display not in ("bool", "check")), None)
-                if col_key is not None and self.can_edit(idx, col_key):
+                column = next((c for c in self.columns if c.key == col_key), None)
+                if col_key is not None and self.can_edit(idx, col_key) and not (column and column.choices):
                     self.begin_edit(idx, col_key)
                     self.editor.field.insert(text, typing=True)
                     return True
@@ -2342,6 +2425,7 @@ def draw_table(binding: TableBinding, name: str, width: Optional[float] = None,
             io.key_events.clear()
             io.key, io.text = 0, ""
     _column_picker(control, name)
+    _choice_picker(control, name)
     from . import table_menu
     table_menu.draw(binding, name, hovered)
     # What can be seen of the table: a scrolled form keeps its filter and header in sight.
@@ -2353,6 +2437,41 @@ def draw_table(binding: TableBinding, name: str, width: Optional[float] = None,
             tip, part = tr(str(binding.options["description"])), "section"
         if tip:
             ctx.set_tooltip(tip, owner=(item_id, part))
+
+
+def _choice_picker(control: DataTable, name: str) -> None:
+    """Keep a selector cell's choices up while they are open; write the one picked."""
+    from .. import overlays
+    from ..i18n import tr
+    from .menus import MenuItem, Popup
+
+    if control.choice_at is not None:
+        index, key, (x, y) = control.choice_at
+        control.choice_at = None
+        column = next((c for c in control.columns if c.key == key), None)
+        if column is not None and column.choices:
+            current = control.value(index, key)
+            items = [MenuItem(tr(label), checked=value == current, checkable=False)
+                     for value, label in column.choices]
+            panel = Popup(items)
+            panel.open_at(x, y)
+            control.choice_panel, control._choice_cell = panel, (index, key)
+    panel = control.choice_panel
+    if panel is None:
+        return
+
+    def close() -> None:
+        control.choice_panel = control._choice_cell = None
+
+    def picked(item) -> None:
+        cell = control._choice_cell
+        position = next((i for i, row in enumerate(panel.entries) if row is item), None)
+        column = next((c for c in control.columns if cell and c.key == cell[1]), None)
+        if cell is not None and column is not None and position is not None and position < len(column.choices):
+            control.pick_choice(cell[0], cell[1], column.choices[position][0])
+        close()
+
+    overlays.popup(("table-choices", name), panel, on_close=close, on_pick=picked)
 
 
 def _column_picker(control: DataTable, name: str) -> None:
