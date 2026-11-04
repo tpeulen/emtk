@@ -378,6 +378,33 @@ def _glyph_coverage(key, src, src_w, u, v, gw, gh, x0, top, shrink, texels):
     return got
 
 
+_GLYPH_NP: dict[tuple, tuple] = {}
+
+
+def _glyph_coverage_np(ckey, got, stride: int):
+    np_key = (ckey, stride)
+    entry = _GLYPH_NP.get(np_key)
+    if entry is None:
+        if len(_GLYPH_NP) > 65536:
+            _GLYPH_NP.clear()
+        if got:
+            xs = _np.array([xx for xx, _, _ in got], dtype=_np.int32)
+            ys = _np.array([yy for _, yy, _ in got], dtype=_np.int32)
+            coords = ys.astype(_np.intp) * stride + xs.astype(_np.intp) * 4
+            alphas = _np.array([al for _, _, al in got], dtype=_np.float64)
+            min_x = int(xs.min())
+            max_x = int(xs.max())
+            min_y = int(ys.min())
+            max_y = int(ys.max())
+        else:
+            xs = ys = coords = _np.zeros(0, dtype=_np.intp)
+            alphas = _np.zeros(0, dtype=_np.float32)
+            min_x = max_x = min_y = max_y = 0
+        entry = (xs, ys, coords, alphas, min_x, max_x, min_y, max_y)
+        _GLYPH_NP[np_key] = entry
+    return entry
+
+
 def _cache_pixels(cache):
     """``(rgba, width)`` for the runtime glyph cache, or ``None``.
 
@@ -488,6 +515,32 @@ def _paste(np, buffer, region, x0: int, y0: int):
     return out
 
 
+try:
+    import numpy as _np
+except ImportError:
+    _np = None
+
+_BLEND_TABLES: dict[tuple[int, int, int, int], tuple[bytes, bytes, bytes, bytes]] = {}
+_ROTATED_SCRATCH: dict[tuple, tuple[int, int, bytearray]] = {}
+
+
+def _get_blend_tables(r: int, g: int, b: int, a: int) -> tuple[bytes, bytes, bytes, bytes]:
+    key = (r, g, b, a)
+    tables = _BLEND_TABLES.get(key)
+    if tables is None:
+        sa = a / 255.0
+        inv_sa = 1.0 - sa
+        tables = (
+            bytes(int(r * sa + v * inv_sa) for v in range(256)),
+            bytes(int(g * sa + v * inv_sa) for v in range(256)),
+            bytes(int(b * sa + v * inv_sa) for v in range(256)),
+            bytes(max(v, a) for v in range(256)),
+        )
+        if len(_BLEND_TABLES) < 512:
+            _BLEND_TABLES[key] = tables
+    return tables
+
+
 class PixelPainter:
     """The painter contract, rasterised onto an RGBA buffer.
 
@@ -515,6 +568,12 @@ class PixelPainter:
             self._fill(0, 0, self.width, self.height, background)
         else:
             self.px[3::4] = bytes((int(background[3]),)) * (self.width * self.height)
+        if _np is not None:
+            self._np_buf = _np.frombuffer(self.px, dtype=_np.uint8).reshape((self.height, self.width, 4))
+            self._np_buf_1d = _np.frombuffer(self.px, dtype=_np.uint8)
+        else:
+            self._np_buf = None
+            self._np_buf_1d = None
         self._atlas = _load_atlas()
         #: Text size, as a multiple of the baked one. See :meth:`set_font_scale`.
         self._font_scale = 1.0
@@ -573,16 +632,25 @@ class PixelPainter:
                 base = yy * stride + x0 * 4
                 self.px[base : base + len(row)] = row
             return
+        if _np is not None:
+            sa = a / 255.0
+            inv_sa = 1.0 - sa
+            buf = self._np_buf if hasattr(self, "_np_buf") and self._np_buf is not None else _np.frombuffer(self.px, dtype=_np.uint8).reshape((self.height, self.width, 4))
+            sub = buf[y0:y1, x0:x1]
+            r_sa = int(r) * sa
+            g_sa = int(g) * sa
+            b_sa = int(b) * sa
+            sub[:, :, 0] = (r_sa + sub[:, :, 0] * inv_sa).astype(_np.uint8)
+            sub[:, :, 1] = (g_sa + sub[:, :, 1] * inv_sa).astype(_np.uint8)
+            sub[:, :, 2] = (b_sa + sub[:, :, 2] * inv_sa).astype(_np.uint8)
+            sub[:, :, 3] = _np.maximum(sub[:, :, 3], int(a))
+            return
         # Translucent: every channel value v of the rectangle becomes one fixed
         # function of v, so it is a 256-entry table applied with bytes.translate
         # to each channel's strided slice of a row -- the same arithmetic as the
         # per-pixel blend, done in C. Per pixel, a modal backdrop over a
         # 1500x4000 screenshot took tens of seconds.
-        sa = a / 255.0
-        tables = [
-            bytes(int(c * sa + v * (1 - sa)) for v in range(256)) for c in (r, g, b)
-        ]
-        tables.append(bytes(max(v, int(a)) for v in range(256)))
+        tables = _get_blend_tables(int(r), int(g), int(b), int(a))
         span = (x1 - x0) * 4
         px = self.px
         for yy in range(y0, y1):
@@ -722,24 +790,36 @@ class PixelPainter:
         maxx = min(int(max(x0, x1, x2)) + 1, self._clip()[0] + self._clip()[2])
         miny = max(int(min(y0, y1, y2)), self._clip()[1])
         maxy = min(int(max(y0, y1, y2)) + 1, self._clip()[1] + self._clip()[3])
+        if maxx <= minx or maxy <= miny:
+            return
         den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
         if den == 0:
             return
         r, g, b, a = self._rgba(colour)
         stride = self.width * 4
+        sa = a / 255.0
+        inv_sa = 1.0 - sa
+        r_sa = r * sa
+        g_sa = g * sa
+        b_sa = b * sa
+        px = self.px
+        a01, a02 = y1 - y2, x2 - x1
+        b01, b02 = y2 - y0, x0 - x2
         for yy in range(miny, maxy):
+            fy = yy + 0.5
+            ry0 = a02 * (fy - y2)
+            ry1 = b02 * (fy - y2)
+            o = yy * stride + minx * 4
             for xx in range(minx, maxx):
-                fx, fy = xx + 0.5, yy + 0.5
-                w0 = ((y1 - y2) * (fx - x2) + (x2 - x1) * (fy - y2)) / den
-                w1 = ((y2 - y0) * (fx - x2) + (x0 - x2) * (fy - y2)) / den
-                w2 = 1.0 - w0 - w1
-                if w0 >= 0 and w1 >= 0 and w2 >= 0:
-                    o = yy * stride + xx * 4
-                    sa = a / 255.0
-                    self.px[o] = int(r * sa + self.px[o] * (1 - sa))
-                    self.px[o + 1] = int(g * sa + self.px[o + 1] * (1 - sa))
-                    self.px[o + 2] = int(b * sa + self.px[o + 2] * (1 - sa))
-                    self.px[o + 3] = max(self.px[o + 3], a)
+                fx = xx + 0.5
+                w0 = (a01 * (fx - x2) + ry0) / den
+                w1 = (b01 * (fx - x2) + ry1) / den
+                if w0 >= 0 and w1 >= 0 and 1.0 - w0 - w1 >= 0:
+                    px[o] = int(r_sa + px[o] * inv_sa)
+                    px[o + 1] = int(g_sa + px[o + 1] * inv_sa)
+                    px[o + 2] = int(b_sa + px[o + 2] * inv_sa)
+                    px[o + 3] = max(px[o + 3], a)
+                o += 4
 
     def markers(self, points, marker, fill_shape, line_shape, fill, outline, radius, weight) -> None:
         """Render dense markers with pre-rasterised sprite stamping or fast triangles."""
@@ -966,18 +1046,51 @@ class PixelPainter:
         texels = 1.0 / shrink          # baked texels covered by one pixel
         px = self.px
         x_end, y_end = cx + cw, cy + ch
+        buf = self._np_buf_1d if hasattr(self, "_np_buf_1d") and self._np_buf_1d is not None else (_np.frombuffer(self.px, dtype=_np.uint8) if _np is not None else None)
+        if buf is not None:
+            for index, char in enumerate(string):
+                cell = atlas.cell_of(char, bold=bold)
+                if cell is None:
+                    continue
+                u, v, gw, gh = cell
+                if v < atlas.baked_height:
+                    src, src_w = baked, baked_w
+                    key = ("baked", u, v, gw, gh)
+                else:
+                    half = _cache_pixels(atlas.cache)
+                    if half is None:
+                        continue
+                    src, src_w = half
+                    v -= atlas.baked_height
+                    key = ("cache", id(atlas.cache), atlas.cache.version, u, v, gw, gh)
+                x0 = left + index * advance
+                coverage = _glyph_coverage(key, src, src_w, u, v, gw, gh, x0, top, shrink, texels)
+                xs, ys, coords, alphas, min_x, max_x, min_y, max_y = _glyph_coverage_np((key, x0, top, shrink), coverage, stride)
+                if len(coords):
+                    if min_x >= cx and max_x < x_end and min_y >= cy and max_y < y_end:
+                        c, al = coords, alphas
+                    else:
+                        mask = (xs >= cx) & (xs < x_end) & (ys >= cy) & (ys < y_end)
+                        if not mask.any():
+                            continue
+                        c, al = coords[mask], alphas[mask]
+                    s = (sa * al / 255.0)
+                    inv = 1.0 - s
+                    buf[c] = (r * s + buf[c] * inv).astype(_np.uint8)
+                    buf[c + 1] = (g * s + buf[c + 1] * inv).astype(_np.uint8)
+                    buf[c + 2] = (b * s + buf[c + 2] * inv).astype(_np.uint8)
+                    buf[c + 3] = _np.maximum(buf[c + 3], (a * al / 255.0).astype(_np.uint8))
+            return
+
+        table = []
+        for al in range(256):
+            s_al = sa * al / 255.0
+            table.append((r * s_al, g * s_al, b * s_al, 1 - s_al, int(a * al / 255)))
         for index, char in enumerate(string):
             cell = atlas.cell_of(char, bold=bold)
             if cell is None:
                 continue
             u, v, gw, gh = cell
-            # Which half of the atlas this glyph is in. The baked rows are on
-            # top and the runtime cache's rows sit under them, as one texture
-            # -- `Atlas.cell_of` returns coordinates in that combined space,
-            # and this painter was decoding only the baked PNG. So a character
-            # the baker never saw (any accent, Greek, Cyrillic, CJK) sampled
-            # past the end of the image: an IndexError where it ran off the
-            # buffer, and silently the wrong glyph where it did not.
             if v < atlas.baked_height:
                 src, src_w = baked, baked_w
                 key = ("baked", u, v, gw, gh)
@@ -994,11 +1107,11 @@ class PixelPainter:
                 if xx < cx or xx >= x_end or yy < cy or yy >= y_end:
                     continue
                 o = yy * stride + xx * 4
-                s = sa * alpha / 255.0
-                px[o] = int(r * s + px[o] * (1 - s))
-                px[o + 1] = int(g * s + px[o + 1] * (1 - s))
-                px[o + 2] = int(b * s + px[o + 2] * (1 - s))
-                px[o + 3] = max(px[o + 3], int(a * alpha / 255))
+                rs, gs, bs, inv_s, a_val = table[int(alpha)]
+                px[o] = int(rs + px[o] * inv_s)
+                px[o + 1] = int(gs + px[o + 1] * inv_s)
+                px[o + 2] = int(bs + px[o + 2] * inv_s)
+                px[o + 3] = max(px[o + 3], a_val)
 
     def text_width(self, string) -> float:
         """Advance width of *string*; a colour pictogram counts one small icon box."""
@@ -1113,18 +1226,26 @@ class PixelPainter:
             draw_text(self, self._font_spec, self.scale * self._font_scale,
                       x, y, w, h, align, string, colour, degrees=degrees)
             return
-        bw, bh = max(int(math.ceil(w)) + 2, 1), max(int(math.ceil(h)) + 2, 1)
-        scratch = PixelPainter.__new__(PixelPainter)
-        scratch.width, scratch.height = bw, bh
-        scratch.px = bytearray(bw * bh * 4)
-        scratch.scale = self.scale
-        scratch._clips = [(0, 0, bw, bh)]
-        scratch._atlas = self._atlas
-        scratch._font_scale = self._font_scale
-        scratch._font_spec = self._font_spec
-        scratch._font_size_ratio = self._font_size_ratio
-        scratch._font_bold = self._font_bold
-        scratch.text(1.0, 1.0, w, h, align, string, (255, 255, 255, 255))
+        cache_key = (string, align, int(round(w)), int(round(h)), self.scale, self._font_scale, self._font_size_ratio, self._font_bold)
+        cached = _ROTATED_SCRATCH.get(cache_key)
+        if cached is None:
+            if len(_ROTATED_SCRATCH) > 512:
+                _ROTATED_SCRATCH.clear()
+            bw, bh = max(int(math.ceil(w)) + 2, 1), max(int(math.ceil(h)) + 2, 1)
+            scratch = PixelPainter.__new__(PixelPainter)
+            scratch.width, scratch.height = bw, bh
+            scratch.px = bytearray(bw * bh * 4)
+            scratch.scale = self.scale
+            scratch._clips = [(0, 0, bw, bh)]
+            scratch._atlas = self._atlas
+            scratch._font_scale = self._font_scale
+            scratch._font_spec = self._font_spec
+            scratch._font_size_ratio = self._font_size_ratio
+            scratch._font_bold = self._font_bold
+            scratch.text(1.0, 1.0, w, h, align, string, (255, 255, 255, 255))
+            cached = (bw, bh, scratch.px)
+            _ROTATED_SCRATCH[cache_key] = cached
+        bw, bh, src = cached
         r, g, b, a = self._rgba(colour)
         ccx, ccy = x + w * 0.5, y + h * 0.5          # rotation centre, screen
         scx, scy = 1.0 + w * 0.5, 1.0 + h * 0.5      # the same, in the scratch
@@ -1135,14 +1256,21 @@ class PixelPainter:
         x0, x1 = max(int(ccx - half), cx), min(int(ccx + half) + 1, cx + cw)
         y0, y1 = max(int(ccy - half), cy), min(int(ccy + half) + 1, cy + ch)
         stride = self.width * 4
-        src, px = scratch.px, self.px
+        px = self.px
+        sa = a / 255.0
+        table = []
+        for al in range(256):
+            s_al = (a / 255.0) * (al / 255.0)
+            table.append((r * s_al, g * s_al, b * s_al, 1 - s_al, int(a * al / 255)))
         for yy in range(y0, y1):
             dy = yy + 0.5 - ccy
+            row_ux = dy * sin_a + scx
+            row_uy = dy * cos_a + scy
             for xx in range(x0, x1):
                 dx = xx + 0.5 - ccx
                 # inverse rotation: screen offset back into the text's frame
-                ux = dx * cos_a + dy * sin_a + scx
-                uy = -dx * sin_a + dy * cos_a + scy
+                ux = dx * cos_a + row_ux
+                uy = -dx * sin_a + row_uy
                 ix, iy = int(ux), int(uy)
                 if ux < 0 or uy < 0 or ix >= bw or iy >= bh:
                     continue
@@ -1150,11 +1278,11 @@ class PixelPainter:
                 if not alpha:
                     continue
                 o = yy * stride + xx * 4
-                s = (a / 255.0) * (alpha / 255.0)
-                px[o] = int(r * s + px[o] * (1 - s))
-                px[o + 1] = int(g * s + px[o + 1] * (1 - s))
-                px[o + 2] = int(b * s + px[o + 2] * (1 - s))
-                px[o + 3] = max(px[o + 3], int(a * alpha / 255))
+                rs, gs, bs, inv_s, a_val = table[alpha]
+                px[o] = int(rs + px[o] * inv_s)
+                px[o + 1] = int(gs + px[o + 1] * inv_s)
+                px[o + 2] = int(bs + px[o + 2] * inv_s)
+                px[o + 3] = max(px[o + 3], a_val)
 
 
 # --------------------------------------------------------------------------- #

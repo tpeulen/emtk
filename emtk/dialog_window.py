@@ -109,13 +109,20 @@ class DialogWindow:
         self._resize: tuple | None = None
         #: The user dragged or resized it: from then on it stays where they put it.
         self._moved = False
+        self._backdrop_cache: bytes | None = None
+        self._backdrop_frame: Rect | None = None
 
     # ---------------------------------------------------------------- state
     def show(self) -> None:
+        if not self.open:
+            self._backdrop_cache = None
+            self._backdrop_frame = None
         self.open = True
 
     def hide(self) -> None:
         self.open = False
+        self._backdrop_cache = None
+        self._backdrop_frame = None
         self._drag = None
         self._resize = None
 
@@ -164,7 +171,20 @@ class DialogWindow:
         if self.modal:
             from .backdrop import draw_modal_backdrop  # noqa: PLC0415
 
-            draw_modal_backdrop(_core.get_current_context().p, *frame)
+            p = _core.get_current_context().p
+            if hasattr(p, "px"):
+                if (
+                    self._backdrop_cache is not None
+                    and getattr(self, "_backdrop_frame", None) == frame
+                    and len(self._backdrop_cache) == len(p.px)
+                ):
+                    p.px[:] = self._backdrop_cache
+                else:
+                    draw_modal_backdrop(p, *frame)
+                    self._backdrop_cache = bytes(p.px)
+                    self._backdrop_frame = frame
+            else:
+                draw_modal_backdrop(p, *frame)
         _w.begin(f"{self.title}##dialog-{self.key}", (x, y, w, h))
         style = _core.get_style()
         draw = _core.get_window_draw_list()
