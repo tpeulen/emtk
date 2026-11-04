@@ -273,8 +273,13 @@ def test_a_declared_width_fixes_the_control():
     ]}]}
     driver = Driver(spec, Model())
     driver.frame()
-    assert abs(driver.state.rects["restarts"][2] - 50) < 0.5
-    assert abs(driver.state.rects["series"][2] - 60) < 0.5
+    rects = driver.state.rects
+
+    def control(name):  # the field and its spin arrows
+        return rects[name][2] + rects.get(f"{name}.stepper", (0, 0, 0, 0))[2]
+
+    assert abs(control("restarts") - 50) < 0.5
+    assert abs(control("series") - 60) < 0.5
     # what is left of the line goes to the field without a width
     assert driver.state.rects["method"][2] > 200
 
@@ -512,9 +517,13 @@ def test_a_spin_value_steps_once_per_wheel_notch():
     assert model.restarts == 3
 
 
-def test_a_value_without_spin_has_no_arrows():
+def test_a_number_is_a_spin_box_unless_it_opts_out():
     driver = Driver({"sections": [{"type": "value", "attr": "restarts", "kind": "int"}]},
                     Model())
+    driver.frame()
+    assert "restarts.stepper" in driver.state.rects
+    driver = Driver({"sections": [{"type": "value", "attr": "restarts", "kind": "int",
+                                   "spin": False}]}, Model())
     driver.frame()
     assert "restarts.stepper" not in driver.state.rects
 

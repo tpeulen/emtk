@@ -36,8 +36,9 @@ main action, ``"success"``, ``"danger"`` for a destructive one -- colours it fro
 :data:`emtk.style.BUTTON_ROLES`),
 ``info``, ``progress`` (a bar over a fraction, indeterminate while it is
 ``None``), ``value`` of ``kind: "text"`` (a multi-line field, ``lines`` tall,
-committed on a click elsewhere), ``value`` with ``style: "spin"`` (up/down arrows at its right edge,
-and the wheel over it, step by ``step`` or by :func:`spin_step`), and the two
+committed on a click elsewhere), every editable ``int``/``float`` ``value`` as a spin box (up/down
+arrows at its right edge, and the wheel over it, step by ``step`` or by :func:`spin_step`;
+``"spin": false`` opts out, a number beside a slider opts in with ``"spin": true``), and the two
 table dialects -- ``table`` and ``custom``
 ``data_table`` (:mod:`emtk.widgets.data_table`), one full-width row each --
 and no key of its own. A container with ``collapsible: true`` draws AutoForm's
@@ -600,8 +601,13 @@ def _draw_value(section: dict, model: Any, state: FormState, width: float) -> No
         _tooltip(section)
         _w.same_line()
         field_w = max(width - swatch - 6.0, 24.0)
-    spin = ((str(section.get("style", "")).lower() == "spin" or bool(section.get("spin")))
-            and kind in ("int", "float") and not read_only)
+    # Every editable number is a spin box (arrows at its right edge, the wheel over it) unless the
+    # spec says ``"spin": false``; a number beside a slider opts in with ``"spin": true``.
+    wants = section.get("spin")
+    style = str(section.get("style", "")).lower()
+    spin = (kind in ("int", "float") and not read_only and wants is not False
+            and style not in ("edit", "plain")  # an explicit plain edit field stays one
+            and (style == "spin" or bool(wants) or not slider))
     stepper_w = _core.get_frame_height() * 0.6 if spin else 0.0
     shown = state.buffers.get(name, shown_value)
     _w.set_next_item_width(max(field_w - stepper_w, 16.0))
@@ -1786,9 +1792,11 @@ def _draw_code_editor(section: dict, model: Any, state: FormState) -> None:
     The editor is kept in :attr:`FormState.editors`; the attribute is read
     every frame (a model that loads a file shows it) and written back when an
     edit changes the text. A click in the editor gives it the keyboard, a
-    click elsewhere takes it away.
+    click elsewhere takes it away. The event loop itself is
+    :func:`emtk.widgets.text_editor.draw_editor` -- this wrapper only binds
+    the editor to the model attribute and sizes the box.
     """
-    from .widgets.text_editor import LIGHT_PALETTE, TextEditor, shipped_languages
+    from .widgets.text_editor import TextEditor, draw_editor, shipped_languages
 
     options = dict(section.get("options") or {})
     attr = str(section.get("target") or section.get("attr") or "")
@@ -1800,14 +1808,7 @@ def _draw_code_editor(section: dict, model: Any, state: FormState) -> None:
         language = {k.lower(): v for k, v in shipped_languages().items()}.get(wanted)
         editor = state.editors[name] = TextEditor("", language=language, read_only=read_only)
         editor._bound_text = None
-        background = _core.get_style().color(_core.Col.WINDOW_BG)
-        if sum(background[:3]) > 3 * 128:
-            editor.palette = LIGHT_PALETTE
     text = str(getattr(model, attr, "") or "") if attr else ""
-    if text != editor._bound_text:
-        if text != editor.text:
-            editor.set_text(text)
-        editor._bound_text = text
     if section.get("title"):
         _w.text(tr(str(section["title"])))
 
@@ -1827,38 +1828,22 @@ def _draw_code_editor(section: dict, model: Any, state: FormState) -> None:
         box = ctx.layout.fill_box(fill, min(height, float(avail_h)), minimum, float(avail_w))
     else:
         box = ctx.layout.row(height=height, width=float(avail_w))
-    hovered = ctx.item_add(box, ctx.get_id(f"##code-editor-{name}"))
-    _tooltip(section)
     state.rects[name] = tuple(box)
-    io = ctx.io
-    px, py = io.mouse_pos
-    disabled = not _enabled(model, name)
-    if io.mouse_clicked[0]:
-        if hovered and not disabled:
-            state.editor_focus = name
-            clicks = 2 if io.mouse_double_clicked[0] else 1
-            editor.press(px, py, *box, 0, clicks)
-        elif state.editor_focus == name:
-            state.editor_focus = None
-    if hovered and io.mouse_wheel:
-        editor.scroll(-3 if io.mouse_wheel > 0 else 3)
-    if io.mouse_down[0] and state.editor_focus == name:
-        editor.drag(px, py, *box)
-    if io.mouse_released[0]:
-        editor.release()
-    if state.editor_focus == name and (io.key or io.text) and not disabled:
-        from .events import ALT_MODIFIER, CONTROL_MODIFIER, META_MODIFIER, SHIFT_MODIFIER
-
-        modifiers = ((SHIFT_MODIFIER if io.key_shift else 0)
-                     | (CONTROL_MODIFIER if io.key_ctrl else 0)
-                     | (ALT_MODIFIER if io.key_alt else 0)
-                     | (META_MODIFIER if io.key_super else 0))
-        editor.key(int(io.key), io.text, modifiers)
-    editor.draw(ctx.p, *box)
-    if attr and editor.text != editor._bound_text and not read_only:
-        editor._bound_text = editor.text
-        setattr(model, attr, editor.text)
-        _edited(model, attr, editor.text)
+    editor, text_now = draw_editor(name, text, box=box, editor=editor,
+                                   read_only=read_only, enabled=_enabled(model, name))
+    # the description tooltip reads the item hover draw_editor's item_add registered
+    _tooltip(section)
+    # the keyboard owner mirrors into the form state (one name at most, as before):
+    # draw_editor keeps the truth in the context's widget storage.
+    focus_store = _core.get_current_context().get_storage(
+        _core.get_current_context().get_id(f"##code-editor-store-{name}"))
+    if focus_store.get("focus"):
+        state.editor_focus = name
+    elif state.editor_focus == name:
+        state.editor_focus = None
+    if attr and text_now != text and not read_only:
+        setattr(model, attr, text_now)
+        _edited(model, attr, text_now)
         state.used(name)
 
 

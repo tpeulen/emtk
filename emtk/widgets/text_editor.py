@@ -74,6 +74,7 @@ from .basic import ScrollBar
 
 __all__ = [
     "Token",
+    "draw_editor",
     "DARK_PALETTE",
     "LIGHT_PALETTE",
     "LineState",
@@ -3640,3 +3641,112 @@ class TextEditor:
                 self._line_h * 0.8,
                 self.config.caret_color or (_style.TEXT if one.main else (200, 200, 210)),
             )
+
+
+def draw_editor(
+    name: str,
+    text: str,
+    height: float = 240.0,
+    *,
+    language: str = "none",
+    read_only: bool = False,
+    enabled: bool = True,
+    editor: TextEditor | None = None,
+    box: tuple[float, float, float, float] | None = None,
+) -> tuple[TextEditor, str]:
+    """Draw a :class:`TextEditor` into the current immediate-mode window.
+
+    The complete event loop that turns the retained editor into an ``im``
+    widget: a layout box (``height`` tall and full width, unless ``box`` is
+    given), a click into it gives the editor the keyboard (a double click also
+    places the caret), a click elsewhere takes it away, the wheel scrolls it,
+    a held drag selects, and key and text input reach it while focused.
+
+    The editor instance and its focus live in the context's widget storage
+    under ``name``, so a caller keeps no state; pass ``editor`` to bind your
+    own instead (``view_form`` does, to write the text back to a model
+    attribute). An externally changed ``text`` (a model that loaded a file)
+    replaces the content -- never the reverse: read the returned text back and
+    persist it yourself.
+
+    Parameters
+    ----------
+    name : str
+        Storage key; also makes the hit-test id, so it must be unique in the
+        window (or ``push_id``-scoped).
+    text : str
+        The text the caller wants shown this frame.
+    height : float, optional
+        Box height when ``box`` is not given.
+    language : str, optional
+        Colourising language name, matched case-insensitively against
+        :func:`shipped_languages` (e.g. ``"json"``); ``"none"`` draws plain.
+    read_only : bool, optional
+        A read-only editor still selects, copies and scrolls.
+    enabled : bool, optional
+        ``False`` refuses focus and keys (a disabled field's contract).
+    editor : TextEditor, optional
+        Bind this instance instead of the storage-cached one.
+    box : tuple of float, optional
+        ``(x, y, w, h)`` to draw into; default a full-width row of ``height``.
+
+    Returns
+    -------
+    tuple[TextEditor, str]
+        The editor and its current text; persist the text when it differs
+        from the ``text`` argument.
+    """
+    from ..im_core import get_current_context
+    from ..events import (
+        ALT_MODIFIER,
+        CONTROL_MODIFIER,
+        META_MODIFIER,
+        SHIFT_MODIFIER,
+    )
+
+    ctx = get_current_context()
+    store = ctx.get_storage(ctx.get_id(f"##code-editor-store-{name}"))
+    if editor is None:
+        editor = store.get("editor")
+        if editor is None:
+            wanted = str(language).lower()
+            shipped = {k.lower(): v for k, v in shipped_languages().items()}
+            editor = store["editor"] = TextEditor("", language=shipped.get(wanted),
+                                                  read_only=read_only)
+    if not hasattr(editor, "_bound_text"):
+        editor._bound_text = None  # noqa: SLF001 -- our own marker, not the editor's state
+    if text != editor._bound_text:
+        if text != editor.text:
+            editor.set_text(text)
+        editor._bound_text = text
+
+    if box is None:
+        from .. import im_widgets as _w
+
+        avail_w = _w.get_content_region_avail()[0]
+        box = ctx.layout.row(height=height, width=float(avail_w))
+    hovered = ctx.item_add(box, ctx.get_id(f"##code-editor-{name}"))
+    io = ctx.io
+    px, py = io.mouse_pos
+    focused = bool(store.get("focus"))
+    if io.mouse_clicked[0]:
+        if hovered and enabled:
+            store["focus"] = focused = True
+            clicks = 2 if io.mouse_double_clicked[0] else 1
+            editor.press(px, py, *box, 0, clicks)
+        elif focused:
+            store["focus"] = focused = False
+    if hovered and io.mouse_wheel:
+        editor.scroll(-3 if io.mouse_wheel > 0 else 3)
+    if io.mouse_down[0] and focused:
+        editor.drag(px, py, *box)
+    if io.mouse_released[0]:
+        editor.release()
+    if focused and (io.key or io.text) and enabled:
+        modifiers = ((SHIFT_MODIFIER if io.key_shift else 0)
+                     | (CONTROL_MODIFIER if io.key_ctrl else 0)
+                     | (ALT_MODIFIER if io.key_alt else 0)
+                     | (META_MODIFIER if io.key_super else 0))
+        editor.key(int(io.key), io.text, modifiers)
+    editor.draw(ctx.p, *box)
+    return editor, editor.text
