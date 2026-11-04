@@ -70,3 +70,12 @@ def test_each_option_gets_its_tooltip_from_the_model_also_when_greyed():
         im_widgets.set_item_tooltip, im_widgets.radio_button = real_tip, real_radio
     assert greyed[:3] == [False, False, True]
     assert (3, "No IRF measurement loaded.") in tips and (2, "A dye of known lifetime.") in tips
+
+
+def test_stacked_options_line_up_under_the_first_not_under_the_label():
+    """A labelled ``radio_list``: every option starts in the field column."""
+    model, state = Model(), FormState()
+    drv = Driver(_app(model, state), (400, 200))
+    drv.draw(2)
+    xs = [state.rects[f"source.{i}"][0] for i in range(3)]
+    assert xs[1] == xs[0] and xs[2] == xs[0], xs

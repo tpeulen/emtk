@@ -929,9 +929,14 @@ def _draw_choice(section: dict, model: Any, state: FormState, width: float) -> N
         notes = _model_list(model, section.get("descriptions_source"))
         if notes is None:
             notes = section.get("descriptions") or ()
+        column = _w.get_cursor_pos_x()
         for i, label in enumerate(labels):
             if i and style == "radio":
                 _w.same_line()
+            elif i:
+                # a stacked option starts under the first one, in the field column,
+                # not under the label
+                _w.set_cursor_pos_x(column)
             off = enabled is not None and i < len(enabled) and not enabled[i]
             if off:
                 _w.begin_disabled(True)
