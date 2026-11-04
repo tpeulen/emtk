@@ -289,3 +289,38 @@ def test_a_drop_lands_where_the_pointer_is_not_where_it_last_moved():
     driver.click("left")  # the app last saw the pointer (and focus) on the left
     driver.drop_files(["/tmp/a.ptu"], "right")
     assert app.received == [("right", ["/tmp/a.ptu"])]
+
+
+def test_host_painter_forwards_every_drawing_operation_of_the_recorder():
+    """An operation the recorder defines and the host does not override is recorded and never
+    reaches the real painter (``__getattr__`` only sees what the recorder lacks): implot's
+    dense ``markers`` were missing from every realistic screenshot that way."""
+    import inspect
+
+    from emtk.testing import RecordingPainter
+
+    recorded = {name for name, _ in inspect.getmembers(RecordingPainter, inspect.isfunction)
+                if not name.startswith("_")}
+    assert sorted(recorded - set(HostPainter.__dict__)) == []
+
+
+def test_markers_reach_the_real_painter():
+    """A scatter series is drawn by the real painter, not only recorded."""
+    class Real:
+        def __init__(self):
+            self.triangles = []
+
+        def fill_triangles(self, triangles, colour):
+            self.triangles.extend((tri, colour) for tri in triangles)
+
+    from emtk import implot_internal as I
+    from emtk.implot_items import _MARKER_FILL, _MARKER_LINE
+
+    real = Real()
+    host = HostPainter(real)
+    shape = I.MARKER_CIRCLE
+    host.markers([(10.0, 10.0), (20.0, 5.0)], shape, _MARKER_FILL[shape], _MARKER_LINE[shape],
+                 (221, 132, 82, 255), (221, 132, 82, 255), 4.0, 1.0)
+    assert ("markers", 2) == host.calls[-1][:2]
+    xs = [p[0] for tri, _ in real.triangles for p in tri]
+    assert real.triangles and min(xs) < 10.0 and max(xs) > 20.0

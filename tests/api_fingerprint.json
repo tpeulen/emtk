@@ -3625,6 +3625,7 @@
      "image": "def(self, x, y, w, h, handle, uv0=(0.0, 0.0), uv1=(1.0, 1.0), tint=(255, 255, 255, 255))",
      "image_triangle": "def(self, p0, p1, p2, handle, uv0=(0.0, 0.0), uv1=(1.0, 0.0), uv2=(1.0, 1.0), tint=(255, 255, 255, 255))",
      "line_height": "def(self)",
+     "markers": "def(self, points, marker, fill_shape, line_shape, fill, outline, radius, weight)",
      "pop_clip": "def(self)",
      "push_clip": "def(self, x, y, w, h)",
      "set_font": "def(self, value=None, size=0.0)",
@@ -6344,6 +6345,6 @@
    }
   }
  },
- "sha256": "d3064384506ab2790d7a67f79196a85713246b8ab44bc4d2bc95023ba93f6d70",
- "version": "0.1.44"
+ "sha256": "3941877bc1b8f7797a1c875746b63c35f45ea81bf8e204228408d7b409279600",
+ "version": "0.1.45"
 }

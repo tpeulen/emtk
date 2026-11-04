@@ -188,6 +188,33 @@ class HostPainter(RecordingPainter):
         super().image(x, y, w, h, handle, uv0, uv1, tint)
         self._real.image(x, y, w, h, handle, uv0, uv1, tint)
 
+    def markers(self, points, marker, fill_shape, line_shape, fill, outline, radius, weight) -> None:
+        """Dense plot markers (``implot`` scatter): recorded, then drawn the way the real
+        painter draws them -- its own ``markers`` when it has one, else the marker's triangles.
+
+        The recorder defines ``markers``, so without this the real painter never saw them:
+        every scatter series was missing from a screenshot while its legend entry was there.
+        """
+        super().markers(points, marker, fill_shape, line_shape, fill, outline, radius, weight)
+        own = getattr(self._real, "markers", None)
+        if callable(own):
+            own(points, marker, fill_shape, line_shape, fill, outline, radius, weight)
+            return
+        from .implot_items import _get_marker_triangles  # noqa: PLC0415
+
+        f_tris, l_tris = _get_marker_triangles(marker, fill_shape, line_shape, radius, weight)
+        batch = getattr(self._real, "fill_triangles", None)
+        for tris, colour in ((f_tris, fill), (l_tris, outline)):
+            if not tris or colour is None:
+                continue
+            shapes = [((px + a[0], py + a[1]), (px + b[0], py + b[1]), (px + c[0], py + c[1]))
+                      for px, py in points for a, b, c in tris]
+            if callable(batch):
+                batch(shapes, colour)
+            else:
+                for p0, p1, p2 in shapes:
+                    self._real.fill_triangle(p0, p1, p2, colour)
+
     def push_clip(self, x, y, w, h) -> None:
         super().push_clip(x, y, w, h)
         self._real.push_clip(x, y, w, h)
