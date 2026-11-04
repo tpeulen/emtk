@@ -223,6 +223,11 @@
             <translation>Glisser pour déplacer ce panneau ; clic droit pour les actions du panneau.</translation>
         </message>
         <message>
+            <location filename="emtk/view_form.py" line="1697" />
+            <source>Drag to share the height between the tables above and below.</source>
+            <translation>Faire glisser pour répartir la hauteur entre les tableaux du dessus et du dessous.</translation>
+        </message>
+        <message>
             <location filename="emtk/file_dialog.py" line="337" />
             <source>Enter a file name.</source>
             <translation>Saisir un nom de fichier.</translation>

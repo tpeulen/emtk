@@ -151,6 +151,7 @@ SECTION_KEYS: dict[str, frozenset[str]] = {
     "info": frozenset({"source", "text", "is_markdown", "is_html"}),
     "custom": frozenset({"source", "options", "height", "read_only", "stretch", "min_height"}),
     "table": TABLE_KEYS,
+    "splitter": frozenset({"between", "attr"}),
 }
 VIEW_KEYS = frozenset({"sections", "title", "model", "n_col", "hidden_when", "visible"})
 
@@ -201,6 +202,9 @@ class FormState:
         self.scope = next(_FORM_SCOPES)
         self._depth = 0
         self.tables: dict[str, Any] = {}
+        #: A splitter section's share of the first table (``between`` names -> 0..1), when its
+        #: spec keeps none on the model.
+        self.splits: dict[tuple, float] = {}
         self.folds: dict[str, bool] = {}
         self.tabs: dict[tuple, str] = {}
         self._tab_rects: dict[tuple, dict[str, tuple]] = {}
@@ -1327,6 +1331,8 @@ def _draw_control(section: dict, model: Any, state: FormState, width: float) -> 
         _draw_buttons(section, model, state, width)
     elif kind == "progress":
         _draw_progress(section, model, width)
+    elif kind == "splitter":
+        _draw_splitter(section, model, state, width)
     elif kind == "info":
         source = section.get("source")
         text = section.get("text", "")
@@ -1638,6 +1644,57 @@ def _draw_table_section(section: dict, model: Any, state: FormState) -> None:
         _tooltip(section)
     draw_table(binding, name)
     _remember(state, name)
+
+
+#: Height of a splitter section's grip row.
+SPLITTER_HEIGHT = 7.0
+
+
+def _draw_splitter(section: dict, model: Any, state: FormState, width: float) -> None:
+    """A grip between two stretching tables (``between``: their sources): dragged, it moves
+    height from one to the other by changing their stretch weights; ``attr`` (optional) keeps
+    the first table's share (0..1) on the model, so the split is saved with its settings."""
+    from . import im
+
+    names = [str(n) for n in section.get("between") or ()][:2]
+    attr = str(section.get("attr") or "")
+    bindings = [state.tables.get(n) for n in names]
+    box = _core.get_current_context().layout.row(height=SPLITTER_HEIGHT, width=float(width))
+    if len(names) != 2 or None in bindings:
+        return
+    first, second = bindings
+    total = float(first.fill.weight + second.fill.weight) or 2.0
+    share = getattr(model, attr, None) if attr else state.splits.get(tuple(names))
+    if isinstance(share, (int, float)) and 0.0 < float(share) < 1.0:
+        first.fill.weight, second.fill.weight = total * float(share), total * (1.0 - float(share))
+    rects = [state.rects.get(n) for n in names]
+    if None not in rects:
+        h1, h2 = float(rects[0][3]), float(rects[1][3])
+        minimum = [float(getattr(b, "min_height", 52.0) or 52.0) for b in bindings]
+        changed, n1, n2 = im.splitter_behavior(
+            box, im.get_id(f"##splitter-{names[0]}-{names[1]}"), im.Axis.Y, h1, h2,
+            minimum[0], minimum[1],
+        )
+        if changed and n1 + n2 > 0:
+            share = n1 / (n1 + n2)
+            first.fill.weight, second.fill.weight = total * share, total * (1.0 - share)
+            state.splits[tuple(names)] = share
+            if attr:
+                setattr(model, attr, share)
+                _edited(model, attr, share)
+    hovered = im.is_mouse_hovering_rect(box[:2], (box[0] + box[2], box[1] + box[3]))
+    held = im.is_mouse_down(0) and hovered
+    colour = im.get_style().color(
+        im.Col.SEPARATOR_ACTIVE if held
+        else im.Col.SEPARATOR_HOVERED if hovered else im.Col.SEPARATOR
+    )
+    bar = 3.0 if hovered else 1.0
+    mid = box[1] + box[3] / 2.0
+    im.get_window_draw_list().add_rect_filled(
+        (box[0], mid - bar / 2.0), (box[0] + box[2], mid + bar / 2.0), colour
+    )
+    if hovered:
+        im.set_tooltip(tr("Drag to share the height between the tables above and below."))
 
 
 def _commit_tab_edits(sections: Sequence, model: Any, state: FormState,

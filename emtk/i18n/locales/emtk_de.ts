@@ -223,6 +223,11 @@
             <translation>Ziehen, um diesen Bereich zu verschieben; Rechtsklick für Bereichsaktionen.</translation>
         </message>
         <message>
+            <location filename="emtk/view_form.py" line="1697" />
+            <source>Drag to share the height between the tables above and below.</source>
+            <translation>Ziehen, um die Höhe zwischen der oberen und der unteren Tabelle aufzuteilen.</translation>
+        </message>
+        <message>
             <location filename="emtk/file_dialog.py" line="337" />
             <source>Enter a file name.</source>
             <translation>Einen Dateinamen eingeben.</translation>
