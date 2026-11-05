@@ -84,12 +84,32 @@ __all__ = [
 Colour = Union[tuple[int, int, int], tuple[int, int, int, int]]
 
 
+#: :func:`colour_bytes` answers by the colour and its element types (``(1, 1, 1)`` in bytes and
+#: ``(1.0, 1.0, 1.0)`` normalised are equal tuples with different answers). A frame converts the
+#: same few dozen style colours thousands of times.
+_COLOUR_BYTES: dict = {}
+
+
 def colour_bytes(colour):
     """Convert ImGui normalized float RGB(A) into the painter's byte colors.
 
     Integer colors retain their 0–255 meaning, including very dark colors.
     """
     values = tuple(colour)
+    key = (values, tuple(map(type, values)))
+    try:
+        found = _COLOUR_BYTES.get(key)
+    except TypeError:  # an element that does not hash: convert, keep nothing
+        return _colour_bytes(values)
+    if found is None:
+        found = _colour_bytes(values)
+        if len(_COLOUR_BYTES) > 4096:
+            _COLOUR_BYTES.clear()
+        _COLOUR_BYTES[key] = found
+    return found
+
+
+def _colour_bytes(values: tuple) -> tuple:
     normalized = any(not isinstance(value, Integral) for value in values) and all(
         0.0 <= value <= 1.0 for value in values)
     if normalized:

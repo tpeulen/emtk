@@ -417,6 +417,10 @@ class ItemFlags:
 _ACTIVE_STYLES: weakref.WeakSet[Style] = weakref.WeakSet()
 
 
+#: :func:`emtk.painter.colour_bytes`, bound by :meth:`Style.color` on first use.
+_colour_bytes = None
+
+
 @dataclass(eq=False)
 class Style:
     """``ImGuiStyle``, in pixels and 0-255 colours.
@@ -459,9 +463,10 @@ class Style:
         _ACTIVE_STYLES.add(self)
 
     def color(self, which, default=(200, 200, 200, 255)):
-        from .painter import colour_bytes
-
-        return colour_bytes(self.colors.get(which, default))
+        global _colour_bytes
+        if _colour_bytes is None:  # painter imports this module: bound on first use
+            from .painter import colour_bytes as _colour_bytes
+        return _colour_bytes(self.colors.get(which, default))
 
 
 
