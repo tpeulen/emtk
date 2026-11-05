@@ -237,3 +237,14 @@ def test_grid_opacity_scales_the_gridlines_and_zero_draws_none():
 
 def test_grid_opacity_never_overflows_the_alpha_channel():
     assert max(_grid_alphas(100.0)) == 255
+
+
+def test_hline_width_is_its_thickness_in_pixels():
+    p = RecordingPainter()
+    plot = Plot(0.0, 0.0, 100.0, 50.0, show_legend=False)
+    plot.line("res", [0.0, 1.0], [-1.0, 1.0])
+    plot.hline(0.0, colour=(250, 250, 250), width=3.0)
+    plot.draw(p)
+    (x, y, w, h, colour), = [f for f in p.fills if tuple(f[4][:3]) == (250, 250, 250)]
+    assert h == 3.0 and w == 100.0
+    assert y + h / 2.0 == plot._y_axis.to_pixels(0.0) + 0.5  # centred on the 1 px line it was

@@ -152,7 +152,7 @@ class Plot:
         self._y_axis = Axis(*(y_range or (None, None)))
         self._lines: list[dict] = []
         self._scatters: list[dict] = []
-        self._hlines: list[tuple[float, tuple, str | None]] = []
+        self._hlines: list[tuple[float, tuple, str | None, float]] = []
         self._next_colour = 0
 
     def _auto_colour(self) -> tuple[int, int, int]:
@@ -200,8 +200,14 @@ class Plot:
             "colour": colour, "marker": marker, "radius": radius,
         })
 
-    def hline(self, value: float, colour: tuple, label: str | None = None) -> None:
+    def hline(
+        self, value: float, colour: tuple, label: str | None = None, width: float = 1.0
+    ) -> None:
         """A horizontal reference line at *value* in plot (not pixel) units.
+
+        *width* is its thickness in pixels, centred on *value* -- a residual
+        strip's zero line is drawn thick so the side a model misses on reads
+        at a glance.
 
         Drawn last, over the series -- the same ordering
         ``_paint_nerd_guides`` used and for the same reason: drawn underneath,
@@ -209,7 +215,7 @@ class Plot:
         Does **not** extend the Y auto-fit range; a guide line at 60 fps
         should not stretch an otherwise-quiet graph up to 60 by itself.
         """
-        self._hlines.append((value, colour, label))
+        self._hlines.append((value, colour, label, max(float(width), 1.0)))
 
     def draw(self, p) -> None:
         """Render the frame, gridlines, items, guides and legend."""
@@ -237,9 +243,9 @@ class Plot:
                 self._draw_line(p, series)
             for series in self._scatters:
                 self._draw_scatter(p, series)
-            for value, colour, _label in self._hlines:
+            for value, colour, _label, thickness in self._hlines:
                 py = self._y_axis.to_pixels(value)
-                p.fill_rect(x, py, w, 1.0, colour)
+                p.fill_rect(x, py - (thickness - 1.0) / 2.0, w, thickness, colour)
         finally:
             p.pop_clip()
         p.stroke_rect(x, y, w, h, _style.PLOT_AXIS_LINE)

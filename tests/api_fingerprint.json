@@ -5302,7 +5302,7 @@
      "__init__": "def(self, x, y, w, h, x_range=None, y_range=None, show_ticks=False, show_legend=True)",
      "draw": "def(self, p)",
      "format_tick": "def(self, v)",
-     "hline": "def(self, value, colour, label=None)",
+     "hline": "def(self, value, colour, label=None, width=1.0)",
      "line": "def(self, label, xs, ys, colour=None, width=1.5, dash=None)",
      "scatter": "def(self, label, xs, ys, colour=None, marker='circle', radius=2.5)"
     }
@@ -6345,6 +6345,6 @@
    }
   }
  },
- "sha256": "3941877bc1b8f7797a1c875746b63c35f45ea81bf8e204228408d7b409279600",
- "version": "0.1.45"
+ "sha256": "79c43a0bf80bad4fc3c1baea174747b56a7ff513543fe4eb81da9fa01602bbde",
+ "version": "0.1.46"
 }
