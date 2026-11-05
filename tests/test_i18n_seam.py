@@ -492,3 +492,40 @@ def test_isolated_does_not_lose_the_builtin_catalogue_it_first_loaded():
         with isolated(language="de"):
             state.tr("Cancel")             # registers the built-in catalogue in here
         assert "de" in state.available_languages("emtk")
+
+
+def test_adding_what_is_there_keeps_the_resolved_strings(tmp_path, monkeypatch):
+    """An application that installs the same hand translations once per window bumped the
+    generation every time: every resolved string was looked up again and the domain's catalogue
+    files parsed again. Adding nothing new changes nothing; a new translation still does, and
+    the files of a domain are parsed once however often its tables are merged again."""
+    (tmp_path / "app_de.ts").write_text(TS, encoding="utf-8")
+    i18n.add_catalogue("app", tmp_path)
+    i18n.set_language("de")
+    parsed = []
+    real = catalogue.read_catalogue
+
+    def counted(path):
+        parsed.append(path)
+        return real(path)
+
+    monkeypatch.setattr(catalogue, "read_catalogue", counted)
+    i18n._parsed.clear()
+    assert i18n.tr("Open", "app", domain="app") == "Öffnen"
+    assert len(parsed) == 1
+    i18n.add_translations("de", {"Close": "Schließen"}, domain="app")
+    i18n.add_translations("de", {"Close": "Schließen"})
+    generation = i18n.generation()
+    for _ in range(3):
+        i18n.add_translations("de", {"Close": "Schließen"}, domain="app")
+        i18n.add_translations("de", {"Close": "Schließen"})
+    assert i18n.generation() == generation
+    assert i18n.tr("Close", domain="app") == "Schließen"
+    i18n.add_translations("de", {"Close": "Zumachen"}, domain="app")
+    assert i18n.generation() == generation + 1
+    assert i18n.tr("Close", domain="app") == "Zumachen"
+    assert i18n.tr("Open", "app", domain="app") == "Öffnen"
+    assert len(parsed) == 1, "the catalogue file was parsed again"
+    (tmp_path / "app_de.ts").write_text(TS.replace("Öffnen", "Aufmachen"), encoding="utf-8")
+    i18n.add_translations("de", {"Close": "Schließen"}, domain="app")
+    assert i18n.tr("Open", "app", domain="app") == "Aufmachen"  # a changed file is read anew

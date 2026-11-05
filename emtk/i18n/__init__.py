@@ -330,17 +330,28 @@ def add_translations(locale: str, mapping: Mapping[str, str], context: str = DEF
     code = _normalize(locale)
     with _lock:
         if domain is None:
-            _memory.setdefault(code, {}).setdefault(context or DEFAULT_CONTEXT, {}).update(values)
+            table = _memory.setdefault(code, {}).setdefault(context or DEFAULT_CONTEXT, {})
+            if _holds(table, values):
+                return  # nothing new: the resolved strings stay valid
+            table.update(values)
         else:
             sources = _sources.setdefault(domain, [])
             store = next((s for s in sources if isinstance(s, _Overlay)), None)
             if store is None:
                 store = _Overlay()
                 sources.append(store)
-            store.setdefault(code, {}).setdefault(context or DEFAULT_CONTEXT, {}).update(values)
+            table = store.setdefault(code, {}).setdefault(context or DEFAULT_CONTEXT, {})
+            if _holds(table, values):
+                return
+            table.update(values)
             for key in [key for key in _cache if key[0] == domain]:
                 del _cache[key]
         _bump()
+
+
+def _holds(table: Mapping[str, str], values: Mapping[str, str]) -> bool:
+    """Whether *table* already says every translation of *values* (adding them changes nothing)."""
+    return all(table.get(source) == text for source, text in values.items())
 
 
 class _Overlay(dict):
@@ -385,13 +396,31 @@ def _file_language(path: Path, domain: str) -> str | None:
     return None
 
 
+#: Parsed catalogue files by path and modification: a domain's tables are merged again whenever
+#: a catalogue or translation is added to it, and that must not parse its files again.
+_parsed: dict[tuple[str, int, int], Mapping[str, Mapping[str, str]]] = {}
+
+
+def _read_file(path: Path) -> Mapping[str, Mapping[str, str]]:
+    """:func:`~emtk.i18n.catalogue.read_catalogue` of *path*, parsed once per version of the file."""
+    from .catalogue import read_catalogue
+
+    try:
+        st = path.stat()
+        key = (str(path), st.st_mtime_ns, st.st_size)
+    except OSError:
+        return read_catalogue(path)
+    found = _parsed.get(key)
+    if found is None:
+        found = _parsed[key] = read_catalogue(path)
+    return found
+
+
 def _load(domain: str, code: str) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
     key = (domain, code)
     cached = _cache.get(key)
     if cached is not None:
         return cached
-    from .catalogue import read_catalogue
-
     contexts: dict[str, dict[str, str]] = {}
 
     def merge(found: Mapping[str, Mapping[str, str]]) -> None:
@@ -414,7 +443,7 @@ def _load(domain: str, code: str) -> tuple[dict[str, dict[str, str]], dict[str, 
             elif isinstance(source, Path) and source.is_dir():
                 for path in sorted(source.iterdir()):
                     if _file_language(path, domain) == code:
-                        merge(read_catalogue(path))
+                        merge(_read_file(path))
         # Any-context table: the domain-named and default contexts win an
         # ambiguous source, then the first context that translates it.
         anywhere: dict[str, str] = {}
