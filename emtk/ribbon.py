@@ -193,6 +193,9 @@ class Ribbon:
         self.menu_open = False
         #: Line and frame height of the last frame drawn, for :meth:`height` between frames.
         self._last_metrics = (16.0, 22.0)
+        #: ``(key, {...})``: text widths, group columns and fits measured under one font, padding
+        #: and translation (:meth:`_begin_measures`); an idle frame measures nothing again.
+        self._measured: tuple[tuple, dict] = ((), {})
 
     # -- geometry ------------------------------------------------------------- #
     def _metrics(self) -> tuple[float, float]:
@@ -256,8 +259,23 @@ class Ribbon:
         return self.tabs[0] if self.tabs else None
 
     # -- measuring ------------------------------------------------------------ #
+    def _begin_measures(self) -> None:
+        """Keep the measurements of earlier frames while the font, the padding and the
+        translations are the same (and the memo is not grown past its bound by searches)."""
+        from . import i18n
+
+        ctx = get_current_context()
+        key = (_w._measure_key(ctx.p), ctx.p.line_height(), tuple(ctx.style.frame_padding),
+               i18n.generation())
+        if self._measured[0] != key or len(self._measured[1]) > 4096:
+            self._measured = (key, {})
+
     def _text_w(self, text: str) -> float:
-        return get_current_context().draw.calc_text_size(text)[0]
+        memo = self._measured[1]
+        found = memo.get(text)
+        if found is None:
+            found = memo[text] = get_current_context().draw.calc_text_size(text)[0]
+        return found
 
     def _icon_slot(self) -> float:
         """A small button's icon slot and the gap after it (a colour pictogram draws wider than a line)."""
@@ -288,7 +306,18 @@ class Ribbon:
         ctx.draw.add_text((x + (size - gw) * 0.5, y + (size - gh) * 0.5), colour, glyph)
 
     def _columns(self, group: RibbonGroup) -> list[tuple[bool, list[RibbonButton], float]]:
-        """``(large, buttons, width)`` per column: a large button alone, else up to three small ones."""
+        """``(large, buttons, width)`` per column: a large button alone, else up to three small ones
+        (measured once per group and what its buttons say, :meth:`_begin_measures`)."""
+        signature = (id(group), tuple((id(b), b.label, b.icon, b.large) for b in group.buttons))
+        memo = self._measured[1]
+        found = memo.get(signature)
+        if found is not None and found[0] is group:
+            return found[1]
+        columns = self._measure_columns(group)
+        memo[signature] = (group, columns)
+        return columns
+
+    def _measure_columns(self, group: RibbonGroup) -> list[tuple[bool, list[RibbonButton], float]]:
         columns: list[tuple[bool, list[RibbonButton], float]] = []
         run: list[RibbonButton] = []
 
@@ -327,20 +356,29 @@ class Ribbon:
         until the rest fits; then the rightmost go behind the overflow button
         until what is left fits.
         """
+        self._begin_measures()
         full = [self._full_width(g) for g in groups]
         small = [self._collapsed_width(g) for g in groups]
-        modes = ["full"] * len(groups)
+        key = ("fit", tuple(full), tuple(small), float(width))
+        memo = self._measured[1]
+        found = memo.get(key)
+        if found is None:
+            found = memo[key] = tuple(self._fit_modes(full, small, width))
+        return list(found)
+
+    def _fit_modes(self, full: list[float], small: list[float], width: float) -> list[str]:
+        modes = ["full"] * len(full)
 
         def total() -> float:
             used = sum(full[i] if m == "full" else small[i] for i, m in enumerate(modes) if m != "overflow")
             return used + (self._overflow_width() if "overflow" in modes else 0.0)
 
-        for index in range(len(groups) - 1, -1, -1):
+        for index in range(len(full) - 1, -1, -1):
             if total() <= width:
                 return modes
             if small[index] < full[index]:
                 modes[index] = "collapsed"
-        for index in range(len(groups) - 1, -1, -1):
+        for index in range(len(full) - 1, -1, -1):
             if total() <= width:
                 return modes
             modes[index] = "overflow"
@@ -365,6 +403,7 @@ class Ribbon:
         """
         self.item_rects.clear()
         self.menu_open = False
+        self._begin_measures()
         x, y, width, _height = (float(v) for v in box)
         ctx = get_current_context()
         pressed = None

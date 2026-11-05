@@ -213,3 +213,32 @@ def test_an_unpinned_ribbon_folds_after_a_pick_and_a_pinned_one_keeps_its_state(
 def test_the_pin_is_drawn_only_when_asked_for():
     driver, ribbon, _app, _pressed = _driver()
     assert "ribbon.pin" not in ribbon.item_rects
+
+
+def test_an_idle_frame_measures_nothing_again(monkeypatch):
+    """The groups are measured once: a frame with the same tabs, font and width asks no text
+    width again; a relabelled button and a narrower window are measured anew, and the layout is
+    the one a fresh ribbon computes."""
+    driver, ribbon, _app, _pressed = _driver(width=1200)
+    calls = []
+    real = Ribbon._measure_columns
+
+    def counted(self, group):
+        calls.append(group.title)
+        return real(self, group)
+
+    monkeypatch.setattr(Ribbon, "_measure_columns", counted)
+    driver.frame(2)
+    assert calls == []
+    modes = dict(ribbon.group_modes)
+    ribbon.tabs[0].groups[1].buttons[0].label = "Fluorescence correlation spectroscopy"
+    driver.frame()
+    assert calls == ["Correlation"]
+    driver.draw(size=(420, 300))
+    narrow = dict(ribbon.group_modes)
+    assert narrow != modes
+    monkeypatch.setattr(Ribbon, "_measure_columns", real)
+    fresh = Ribbon(_tabs([]))
+    fresh.tabs[0].groups[1].buttons[0].label = "Fluorescence correlation spectroscopy"
+    Driver(_App(fresh), size=(420, 300)).frame(2)
+    assert fresh.group_modes == narrow
