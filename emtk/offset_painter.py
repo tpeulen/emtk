@@ -16,6 +16,16 @@ class OffsetPainter:
     def _point(self, point):
         return point[0] + self.x, point[1] + self.y
 
+    def _points(self, vertices):
+        """Every vertex translated: one array operation for an array (a plot trace, a block
+        of triangles), the same float additions as :meth:`_point` per vertex."""
+        if hasattr(vertices, "ndim") and hasattr(vertices, "shape") and vertices.shape[-1:] == (2,):
+            moved = vertices.astype(float, copy=True)
+            moved[..., 0] += self.x
+            moved[..., 1] += self.y
+            return moved
+        return None
+
     def __getattr__(self, name):
         operation = getattr(self.painter, name)
         if name in {"fill_rect", "stroke_rect", "gradient_rect", "text",
@@ -30,12 +40,27 @@ class OffsetPainter:
             return triangle
         if name in {"polyline", "fill_convex"}:
             def points(vertices, *args, **kwargs):
-                return operation([self._point(point) for point in vertices], *args, **kwargs)
+                moved = self._points(vertices)
+                if moved is None:
+                    moved = [self._point(point) for point in vertices]
+                return operation(moved, *args, **kwargs)
             return points
+        if name == "fill_rects":
+            def rects(boxes, *args, **kwargs):
+                if hasattr(boxes, "shape") and boxes.shape[-1:] == (4,):
+                    moved = boxes.astype(float, copy=True)
+                    moved[:, 0] += self.x
+                    moved[:, 1] += self.y
+                else:
+                    moved = [(x + self.x, y + self.y, w, h) for x, y, w, h in boxes]
+                return operation(moved, *args, **kwargs)
+            return rects
         if name == "fill_triangles":
             def triangles(vertices, *args, **kwargs):
-                return operation([[self._point(point) for point in triangle]
-                                  for triangle in vertices], *args, **kwargs)
+                moved = self._points(vertices)
+                if moved is None:
+                    moved = [[self._point(point) for point in triangle] for triangle in vertices]
+                return operation(moved, *args, **kwargs)
             return triangles
         if name == "markers":
             def markers_offset(points, *args, **kwargs):

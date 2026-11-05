@@ -1,6 +1,7 @@
 """Dense marker acceleration preserves primitive geometry, alpha and source data."""
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from emtk import implot_internal as I
 from emtk import implot_items as items
@@ -14,6 +15,9 @@ def render(monkeypatch, painter, points, *, fill=(30, 160, 220, 255),
     """Use the actual renderer with a known coordinate transform and plot cull box."""
     monkeypatch.setattr(items, "_dl", lambda: SimpleNamespace(p=painter))
     monkeypatch.setattr(items, "_transformer", lambda: lambda x, y: (x, y))
+    # the vectorised renderers' transform: the same identity, over the whole array
+    monkeypatch.setattr(items, "_transform_points",
+                        lambda pts: np.asarray(pts, dtype=float).reshape(-1, 2))
     monkeypatch.setattr(items, "_cull_rect", lambda: clip)
     items.render_markers(points, I.MARKER_CIRCLE, fill is not None, fill,
                          outline is not None, outline, size, weight)

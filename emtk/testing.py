@@ -12,6 +12,8 @@ head rather than a number that had to be measured.
 """
 from __future__ import annotations
 
+from itertools import repeat
+
 from .grapheme import count as _cluster_count  # noqa: E402
 from .grapheme import display  # noqa: E402
 from .icons import caption_width, draw_caption, pictogram_runs  # noqa: E402
@@ -86,6 +88,26 @@ class RecordingPainter:
         """Record a filled rectangle."""
         self.fills.append((x, y, w, h, colour))
         self.calls.append(("fill_rect", x, y, w, h, colour))
+
+    def fill_rects(self, rects, colour) -> None:
+        """Record ``(n, 4)`` rectangles as the :meth:`fill_rect` calls they stand for -- the same
+        tuples in ``fills`` and ``calls``, in order. A subclass overriding :meth:`fill_rect`
+        gets each through it."""
+        if type(self).fill_rect is not RecordingPainter.fill_rect:
+            tolist = getattr(rects, "tolist", None)
+            for x, y, w, h in (tolist() if callable(tolist) else rects):
+                self.fill_rect(x, y, w, h, colour)
+            return
+        self._record_rects(rects, colour)
+
+    def _record_rects(self, rects, colour) -> None:
+        if _np is not None:
+            cols = _np.asarray(rects, dtype=float).reshape(-1, 4).T.tolist()
+        else:
+            cols = [list(c) for c in zip(*rects)] or [[], [], [], []]
+        n = len(cols[0])
+        self.fills.extend(zip(*cols, repeat(colour, n)))
+        self.calls.extend(zip(repeat("fill_rect", n), *cols, repeat(colour, n)))
 
     def stroke_rect(self, x, y, w, h, edge, fill=None, *, width=1.0) -> None:
         """Record an outlined rectangle."""
@@ -179,6 +201,29 @@ class RecordingPainter:
         """Record a filled triangle."""
         self.triangles.append((p0, p1, p2, colour))
         self.calls.append(("fill_triangle", p0, p1, p2, colour))
+
+    def polyline(self, points, width, colour, closed=False) -> None:
+        """Record a stroked path as the triangles the per-segment path fills, in one pass.
+
+        :func:`emtk.painter.stroke_segments` -- a :func:`~emtk.painter.line` quad per segment
+        -- is what this painter drew a plot trace with, one Python call per triangle. The
+        same triangles, bit for bit and in the same order, are recorded here from one numpy
+        pass (:func:`~emtk.painter.polyline_triangles`), so ``triangles`` and ``calls`` read
+        as they did. A subclass that overrides :meth:`fill_triangle` to watch it still gets
+        every triangle through it.
+        """
+        from .painter import polyline_triangles, stroke_segments  # noqa: PLC0415
+
+        if _np is None or type(self).fill_triangle is not RecordingPainter.fill_triangle:
+            stroke_segments(self, points, width, colour, closed)
+            return
+        cols = polyline_triangles(points, width, closed).reshape(-1, 6).T.tolist()
+        if not cols[0]:
+            return
+        corners = [list(zip(cols[k], cols[k + 1])) for k in (0, 2, 4)]
+        n = len(cols[0])
+        self.triangles.extend(zip(*corners, repeat(colour, n)))
+        self.calls.extend(zip(repeat("fill_triangle", n), *corners, repeat(colour, n)))
 
     def markers(self, points, marker, fill_shape, line_shape, fill, outline, radius, weight) -> None:
         """Record dense markers efficiently."""
@@ -820,6 +865,159 @@ class PixelPainter:
                     px[o + 2] = int(b_sa + px[o + 2] * inv_sa)
                     px[o + 3] = max(px[o + 3], a)
                 o += 4
+
+    #: Candidate pixels rasterised per numpy pass in :meth:`fill_triangles`: bounds the
+    #: temporaries (a dozen arrays this long) whatever the triangles cover.
+    _RASTER_CHUNK = 1 << 18
+
+    def fill_rects(self, rects, colour) -> None:
+        """Fill ``(n, 4)`` rectangles (``x, y, w, h``) in one colour: :meth:`fill_rect`'s pixels,
+        byte for byte, in one numpy pass.
+
+        Each rectangle covers the whole pixels :meth:`_fill` would (``int()`` truncation, the
+        clip); the covers are counted on the rectangles' joint box and each covered pixel gets
+        the one blend once per cover -- for one colour the order does not matter.
+        """
+        np = _np
+        if (np is None or type(self).fill_rect is not PixelPainter.fill_rect
+                or type(self)._fill is not PixelPainter._fill):
+            tolist = getattr(rects, "tolist", None)
+            for x, y, w, h in (tolist() if callable(tolist) else rects):
+                self.fill_rect(x, y, w, h, colour)
+            return
+        R = np.asarray(rects, dtype=float).reshape(-1, 4)
+        if not len(R):
+            return
+        r, g, b, a = self._rgba(colour)
+        if a <= 0:
+            return
+        R = R[np.isfinite(R).all(axis=1)]
+        x, y, w, h = R[:, 0], R[:, 1], R[:, 2], R[:, 3]
+        cx, cy, cw, ch = self._clip()
+        x0 = np.maximum(np.trunc(x), cx)
+        y0 = np.maximum(np.trunc(y), cy)
+        x1 = np.minimum(np.trunc(x + w), cx + cw)
+        y1 = np.minimum(np.trunc(y + h), cy + ch)
+        keep = (x1 > x0) & (y1 > y0)
+        if not keep.any():
+            return
+        x0, y0 = x0[keep].astype(np.int64), y0[keep].astype(np.int64)
+        x1, y1 = x1[keep].astype(np.int64), y1[keep].astype(np.int64)
+        bx0, by0 = int(x0.min()), int(y0.min())
+        bw, bh = int(x1.max()) - bx0, int(y1.max()) - by0
+        cover = np.zeros((bh + 1, bw + 1), dtype=np.int32)
+        np.add.at(cover, (y0 - by0, x0 - bx0), 1)
+        np.add.at(cover, (y0 - by0, x1 - bx0), -1)
+        np.add.at(cover, (y1 - by0, x0 - bx0), -1)
+        np.add.at(cover, (y1 - by0, x1 - bx0), 1)
+        cover = cover.cumsum(axis=0).cumsum(axis=1)[:bh, :bw]
+        sub = self._np_buf[by0:by0 + bh, bx0:bx0 + bw]
+        if a >= 255:
+            hit = cover > 0
+            sub[hit] = (int(r), int(g), int(b), 255)
+            return
+        sa = a / 255.0
+        inv_sa = 1.0 - sa
+        for k in range(1, int(cover.max()) + 1):
+            hit = cover >= k
+            for lane, value in ((0, int(r) * sa), (1, int(g) * sa), (2, int(b) * sa)):
+                sub[..., lane][hit] = (value + sub[..., lane][hit] * inv_sa).astype(np.uint8)
+            sub[..., 3][hit] = np.maximum(sub[..., 3][hit], int(a))
+
+    def polyline(self, points, width, colour, closed=False) -> None:
+        """Stroke a path: the per-segment quads of :func:`emtk.painter.stroke_segments`,
+        rasterised together by :meth:`fill_triangles` -- the same pixels, one numpy pass."""
+        from .painter import polyline_triangles, stroke_segments  # noqa: PLC0415
+
+        if _np is None or type(self).fill_triangle is not PixelPainter.fill_triangle:
+            stroke_segments(self, points, width, colour, closed)
+            return
+        self.fill_triangles(polyline_triangles(points, width, closed), colour)
+
+    def fill_triangles(self, triangles, colour) -> None:
+        """Fill an ``(n, 3, 2)`` block of triangles in one colour: :meth:`fill_triangle`'s
+        pixels, byte for byte, without a Python loop per pixel.
+
+        Every candidate pixel of every triangle's box is tested with :meth:`fill_triangle`'s
+        own barycentric arithmetic (the same float operations in the same order), so the
+        covered set is the same. One colour blended onto a pixel *k* times is the same blend
+        applied *k* times whatever the order the triangles came in, so the covered pixels are
+        counted and blended once per cover. A triangle with a non-finite corner is skipped:
+        the per-triangle path raises on it.
+        """
+        np = _np
+        if np is None or type(self).fill_triangle is not PixelPainter.fill_triangle:
+            for p0, p1, p2 in triangles:
+                self.fill_triangle(p0, p1, p2, colour)
+            return
+        tri = np.asarray(triangles, dtype=float).reshape(-1, 3, 2)
+        if not len(tri):
+            return
+        tri = tri[np.isfinite(tri).all(axis=(1, 2))]
+        x0, y0 = tri[:, 0, 0], tri[:, 0, 1]
+        x1, y1 = tri[:, 1, 0], tri[:, 1, 1]
+        x2, y2 = tri[:, 2, 0], tri[:, 2, 1]
+        cx, cy, cw, ch = self._clip()
+        # int() truncates towards zero; the clip bounds are whole pixels
+        minx = np.maximum(np.trunc(np.minimum(np.minimum(x0, x1), x2)), cx)
+        maxx = np.minimum(np.trunc(np.maximum(np.maximum(x0, x1), x2)) + 1, cx + cw)
+        miny = np.maximum(np.trunc(np.minimum(np.minimum(y0, y1), y2)), cy)
+        maxy = np.minimum(np.trunc(np.maximum(np.maximum(y0, y1), y2)) + 1, cy + ch)
+        den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+        keep = (maxx > minx) & (maxy > miny) & (den != 0)
+        if not keep.any():
+            return
+        x0, y0, x1, y1, x2, y2, den = (v[keep] for v in (x0, y0, x1, y1, x2, y2, den))
+        minx, maxx = minx[keep].astype(np.int64), maxx[keep].astype(np.int64)
+        miny, maxy = miny[keep].astype(np.int64), maxy[keep].astype(np.int64)
+        a01, a02 = y1 - y2, x2 - x1
+        b01, b02 = y2 - y0, x0 - x2
+        # each triangle's box as bands of rows, none over the chunk size
+        bw = maxx - minx
+        rows = np.maximum(1, self._RASTER_CHUNK // bw)
+        bands = -(-(maxy - miny) // rows)
+        band_tri = np.repeat(np.arange(len(bw)), bands)
+        band_k = np.arange(len(band_tri)) - np.repeat(np.cumsum(bands) - bands, bands)
+        band_y0 = miny[band_tri] + band_k * rows[band_tri]
+        band_h = np.minimum(rows[band_tri], maxy[band_tri] - band_y0)
+        band_n = bw[band_tri] * band_h
+        hits = []
+        start = 0
+        ends = np.cumsum(band_n)
+        while start < len(band_tri):
+            # as many bands as fit in a chunk, at least one
+            stop = int(np.searchsorted(ends, (ends[start - 1] if start else 0) + self._RASTER_CHUNK,
+                                       side="right"))
+            stop = max(stop, start + 1)
+            sel = slice(start, stop)
+            t = np.repeat(band_tri[sel], band_n[sel])
+            local = np.arange(len(t)) - np.repeat(np.cumsum(band_n[sel]) - band_n[sel], band_n[sel])
+            w = bw[t]
+            xx = minx[t] + local % w
+            yy = np.repeat(band_y0[sel], band_n[sel]) + local // w
+            fx = xx + 0.5
+            fy = yy + 0.5
+            ty2, tx2 = y2[t], x2[t]
+            ry0 = a02[t] * (fy - ty2)
+            ry1 = b02[t] * (fy - ty2)
+            w0 = (a01[t] * (fx - tx2) + ry0) / den[t]
+            w1 = (b01[t] * (fx - tx2) + ry1) / den[t]
+            inside = (w0 >= 0) & (w1 >= 0) & (1.0 - w0 - w1 >= 0)
+            hits.append(yy[inside] * self.width + xx[inside])
+            start = stop
+        covered = np.concatenate(hits)
+        if not covered.size:
+            return
+        pixel, times = np.unique(covered, return_counts=True)
+        r, g, b, a = self._rgba(colour)
+        sa = a / 255.0
+        inv_sa = 1.0 - sa
+        buf = self._np_buf_1d
+        for k in range(1, int(times.max()) + 1):
+            base = (pixel if k == 1 else pixel[times >= k]) * 4
+            for lane, value in ((0, r * sa), (1, g * sa), (2, b * sa)):
+                buf[base + lane] = (value + buf[base + lane] * inv_sa).astype(np.uint8)
+            buf[base + 3] = np.maximum(buf[base + 3], a)
 
     def markers(self, points, marker, fill_shape, line_shape, fill, outline, radius, weight) -> None:
         """Render dense markers with pre-rasterised sprite stamping or fast triangles."""

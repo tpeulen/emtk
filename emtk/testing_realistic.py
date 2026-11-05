@@ -215,6 +215,25 @@ class HostPainter(RecordingPainter):
                 for p0, p1, p2 in shapes:
                     self._real.fill_triangle(p0, p1, p2, colour)
 
+    def fill_rects(self, rects, colour) -> None:
+        """Recorded as the ``fill_rect`` calls they stand for, drawn by the real painter's
+        batch (or its ``fill_rect`` per row)."""
+        from .painter import fill_rects  # noqa: PLC0415
+
+        self._record_rects(rects, colour)
+        fill_rects(self._real, rects, colour)
+
+    def polyline(self, points, width, colour, closed=False) -> None:
+        """The real painter's stroke when it has one (unrecorded, as on screen), else the
+        per-segment quads, recorded and drawn through :meth:`fill_triangle`."""
+        own = getattr(self._real, "polyline", None)
+        if callable(own):
+            own(points, width, colour, closed)
+            return
+        from .painter import stroke_segments  # noqa: PLC0415
+
+        stroke_segments(self, points, width, colour, closed)
+
     def push_clip(self, x, y, w, h) -> None:
         super().push_clip(x, y, w, h)
         self._real.push_clip(x, y, w, h)

@@ -58,8 +58,11 @@ __all__ = [
     "OPTIONAL_OPERATIONS",
     "ACCELERATIONS",
     "polyline",
+    "stroke_segments",
+    "polyline_triangles",
     "fill_convex",
     "fill_triangles",
+    "fill_rects",
     "fill_circle",
     "stroke_circle",
     "stroke_arc",
@@ -143,7 +146,7 @@ OPTIONAL_OPERATIONS: tuple[str, ...] = ("image", "set_font", "set_font_scale",
 #: helper uses it; a host that does not is *not* missing a feature, and no
 #: backend flag reports them -- the picture is identical either way, which is
 #: what separates them from :data:`OPTIONAL_OPERATIONS`.
-ACCELERATIONS: tuple[str, ...] = ("polyline", "fill_triangles", "fill_convex")
+ACCELERATIONS: tuple[str, ...] = ("polyline", "fill_triangles", "fill_convex", "fill_rects")
 
 
 class Painter(Protocol):
@@ -389,11 +392,82 @@ def polyline(
     if callable(fast):
         fast(points, width, colour, closed)
         return
-    pts = [(float(x), float(y)) for x, y in points]
+    stroke_segments(p, points, width, colour, closed)
+
+
+def stroke_segments(p: "Painter", points, width: float, colour: Colour, closed: bool = False) -> None:
+    """:func:`polyline` without the painter's own: one :func:`line` quad per segment.
+
+    The reference every batched ``polyline`` reproduces, and what a painter that watches its
+    ``fill_triangle`` calls (a test recorder subclass) falls back to, so it still sees every
+    segment's two triangles.
+    """
+    tolist = getattr(points, "tolist", None)
+    pts = [(float(x), float(y)) for x, y in (tolist() if callable(tolist) else points)]
     if closed and len(pts) > 2:
         pts.append(pts[0])
     for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
         line(p, x0, y0, x1, y1, width, colour)
+
+
+def polyline_triangles(points, width: float, closed: bool = False):
+    """The triangles :func:`stroke_segments` fills, as one ``(m, 3, 2)`` float64 array.
+
+    In the same order and bit for bit the same floats: two per segment, ``(a, b, c)`` and
+    ``(a, c, d)`` of :func:`line`'s quad, a zero-length segment left out. The arithmetic is
+    :func:`line`'s, operation for operation, and the segment length is taken with Python's own
+    ``** 0.5`` (``pow``) rather than numpy's ``sqrt``, so a painter that rasterises these draws
+    the pixels the per-segment path draws. Needs numpy.
+    """
+    import numpy as np  # noqa: PLC0415
+
+    pts = np.asarray(points, dtype=float).reshape(-1, 2)
+    if closed and len(pts) > 2:
+        pts = np.concatenate((pts, pts[:1]))
+    if len(pts) < 2:
+        return np.empty((0, 3, 2))
+    x0, y0, x1, y1 = pts[:-1, 0], pts[:-1, 1], pts[1:, 0], pts[1:, 1]
+    dx = x1 - x0
+    dy = y1 - y0
+    length = np.array([v ** 0.5 for v in (dx * dx + dy * dy).tolist()], dtype=float)
+    with np.errstate(invalid="ignore"):
+        keep = ~(length <= 0.0)  # NaN is drawn, as line() draws it
+    if not keep.all():
+        x0, y0, x1, y1, dx, dy, length = (v[keep] for v in (x0, y0, x1, y1, dx, dy, length))
+    hw = width * 0.5
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ox = -dy / length * hw
+        oy = dx / length * hw
+    ax, ay = x0 + ox, y0 + oy
+    bx, by = x1 + ox, y1 + oy
+    cx, cy = x1 - ox, y1 - oy
+    qx, qy = x0 - ox, y0 - oy
+    tris = np.empty((len(ax), 2, 3, 2))
+    tris[:, 0, 0, 0], tris[:, 0, 0, 1] = ax, ay
+    tris[:, 0, 1, 0], tris[:, 0, 1, 1] = bx, by
+    tris[:, 0, 2, 0], tris[:, 0, 2, 1] = cx, cy
+    tris[:, 1, 0, 0], tris[:, 1, 0, 1] = ax, ay
+    tris[:, 1, 1, 0], tris[:, 1, 1, 1] = cx, cy
+    tris[:, 1, 2, 0], tris[:, 1, 2, 1] = qx, qy
+    return tris.reshape(-1, 3, 2)
+
+
+def fill_rects(p: "Painter", rects, colour: Colour) -> None:
+    """Fill many rectangles in one colour: ``rects`` is ``(n, 4)`` of ``x, y, w, h``.
+
+    One call for a whole trace of them -- a stairs plot is two per sample, which at 2800
+    samples was ~90 ms a frame of ``fill_rect`` calls. A painter with a numpy path
+    (:class:`~.quad_painter.QuadPainter`, the test painters) fills the block in one pass,
+    exactly as one :meth:`Painter.fill_rect` per row would; any other painter gets the
+    ``fill_rect`` calls.
+    """
+    fast = getattr(p, "fill_rects", None)
+    if callable(fast):
+        fast(rects, colour)
+        return
+    tolist = getattr(rects, "tolist", None)
+    for x, y, w, h in (tolist() if callable(tolist) else rects):
+        p.fill_rect(x, y, w, h, colour)
 
 
 def fill_triangles(p: "Painter", triangles, colour: Colour) -> None:

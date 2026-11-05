@@ -18,6 +18,13 @@ arithmetic a reader can do in their head::
     assert painter.text_width("hello") == 5 * 7.0
     assert painter.line_height() == 16.0
 
+A stroked path (``polyline``: every plot line) is recorded as the triangles
+the per-segment fallback would have filled -- the same tuples in the same order
+in ``triangles`` and ``calls`` -- built in one numpy pass. A subclass that
+overrides ``fill_triangle`` to watch it still receives each of them.
+``PixelPainter`` likewise rasterises a ``polyline`` or a ``fill_triangles``
+block in one pass, byte for byte what one ``fill_triangle`` per triangle draws.
+
 The per-kind lists (``fills``, ``strokes``, ``strings``, ``texts``,
 ``clips``, ``triangles``) and the flat ``calls`` list cover both "how
 many of this kind" and "is X drawn over Y"::

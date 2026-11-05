@@ -1635,6 +1635,26 @@ class Axis:
             plt = self.range_min + self.range_size() * t
         return self.pixel_min + self.scale_to_pixel * (plt - self.range_min)
 
+    def plot_to_pixels_array(self, plt):
+        """:meth:`plot_to_pixels` over a numpy array, bit for bit.
+
+        The arithmetic is the scalar's, operation for operation, so every pixel coordinate is
+        the float the scalar returns. A scale's forward transform (log10, symlog, logit, a
+        custom pair) is applied per value through the same function: numpy's own ``log10``
+        may differ from ``math.log10`` in the last bit, and a renderer that rounds to pixels
+        must see the same coordinate whichever path drew it.
+        """
+        import numpy as np  # noqa: PLC0415 - optional: only the vectorised renderers call this
+
+        v = np.asarray(plt, dtype=float)
+        if self.transform_forward is not None:
+            fwd, data = self.transform_forward, self.transform_data
+            s = np.fromiter((fwd(x, data) for x in v.tolist()), dtype=float, count=v.size)
+            den = self.scale_max - self.scale_min
+            t = (s - self.scale_min) / den if den else np.zeros_like(s)
+            v = self.range_min + self.range_size() * t
+        return self.pixel_min + self.scale_to_pixel * (v - self.range_min)
+
     def pixels_to_plot(self, pix: float) -> float:
         if self.scale_to_pixel == 0:
             return self.range_min

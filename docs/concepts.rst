@@ -108,6 +108,24 @@ required operations. A painter that provides native spellings of these
 (accelerations) gets faster drawing; one that does not gets the same picture
 through the fallback.
 
+Plot lines are drawn this way. ``implot`` transforms, culls and splits a line
+strip at its NaN gaps in one numpy pass (``Axis.plot_to_pixels_array``, bit for
+bit the scalar ``plot_to_pixels``), and hands each unbroken run to
+``painter.polyline`` once. The per-segment fallback is ``stroke_segments`` (a
+``line`` quad per segment); ``polyline_triangles`` returns the same triangles,
+bit for bit and in the same order, as one ``(m, 3, 2)`` array, which is what the
+test painters' batched ``polyline`` is built on. Markers go to
+``fill_triangles`` as one array; stairs, shaded stairs and shaded bands emit
+their rectangles through ``fill_rects`` (``x, y, w, h`` rows, one colour) and
+their triangles through ``fill_triangles``, each one call per item. The
+per-point colour and dash paths share the vectorised transform; without numpy
+every renderer falls back to its per-point original. On a fit window's frame
+(``tools/bench_implot_lines.py``: two 2000-channel decay halves as markers and
+stairs, model, IRF and background lines, two NaN-gapped residual traces and a
+thick zero line) this took the frame from 42 to 16 ms on ``RecordingPainter``,
+293 to 124 ms on ``PixelPainter`` and 105 to 16 ms on the GPU ``QuadPainter``,
+with identical output (``--digest``).
+
 ``emtk.testing.RecordingPainter`` implements the required operations by
 recording them. It is what makes every example on these pages run with no
 window::

@@ -39,6 +39,13 @@ class ScaledPainter:
     def _point(self, point):
         return point[0] * self.k, point[1] * self.k
 
+    def _points(self, vertices):
+        """Every vertex scaled at once when *vertices* is an array (``None`` otherwise): the
+        same multiplications as :meth:`_point`, one numpy operation."""
+        if hasattr(vertices, "ndim") and hasattr(vertices, "shape") and vertices.shape[-1:] == (2,):
+            return vertices.astype(float) * self.k
+        return None
+
     # -- metrics come back in logical pixels -------------------------------
     def text_width(self, string) -> float:
         return self.painter.text_width(string) / self.k
@@ -86,16 +93,29 @@ class ScaledPainter:
             return triangle
         if name == "polyline":
             def polyline(vertices, width, *args, **kwargs):
-                return operation([self._point(p) for p in vertices], width * k, *args, **kwargs)
+                moved = self._points(vertices)
+                if moved is None:
+                    moved = [self._point(p) for p in vertices]
+                return operation(moved, width * k, *args, **kwargs)
             return polyline
         if name == "fill_convex":
             def convex(vertices, *args, **kwargs):
                 return operation([self._point(p) for p in vertices], *args, **kwargs)
             return convex
+        if name == "fill_rects":
+            def rects(boxes, *args, **kwargs):
+                if hasattr(boxes, "shape") and boxes.shape[-1:] == (4,):
+                    moved = boxes.astype(float) * k
+                else:
+                    moved = [(x * k, y * k, w * k, h * k) for x, y, w, h in boxes]
+                return operation(moved, *args, **kwargs)
+            return rects
         if name == "fill_triangles":
             def triangles(vertices, *args, **kwargs):
-                return operation([[self._point(p) for p in tri] for tri in vertices],
-                                 *args, **kwargs)
+                moved = self._points(vertices)
+                if moved is None:
+                    moved = [[self._point(p) for p in tri] for tri in vertices]
+                return operation(moved, *args, **kwargs)
             return triangles
         if name == "markers":
             def markers_scaled(points, marker, fill_shape, line_shape, fill, outline, radius, weight):

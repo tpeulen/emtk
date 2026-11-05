@@ -29,6 +29,8 @@ from . import implot_internal as I
 from . import im_core as _core
 from .implot_internal import gp, has_flag
 from .painter import fill_convex as _fill_convex
+from .painter import fill_rects as _fill_rects
+from .painter import fill_triangles as _fill_triangles
 from .painter import line as _line
 from .painter import polyline as _polyline
 
@@ -81,9 +83,34 @@ def _values(data, count=None, offset: int = 0, stride: int = I.IMPLOT_AUTO) -> l
     if count <= 0:
         return []
     off = int(offset) % count if count else 0
+    if np is not None and type(data) is np.ndarray and data.ndim == 1:
+        # the same floats, without a Python call per sample
+        arr = np.asarray(data, dtype=float)
+        if off == 0 and step == 1:
+            return arr[:count].tolist()
+        return arr[((off + np.arange(count)) % count) * step].tolist()
     if off == 0 and step == 1:
         return [float(data[i]) for i in range(count)]
     return [float(data[((off + i) % count) * step]) for i in range(count)]
+
+
+class _Points(list):
+    """An item's ``(x, y)`` pairs, as the list every renderer and record reads, carrying the
+    ``(n, 2)`` array they were built from so the vectorised renderers need not rebuild it
+    from the tuples each frame."""
+
+    __slots__ = ("array",)
+
+
+def _points(xs: list, ys: list) -> list:
+    """``list(zip(xs, ys))``, with the array kept beside it (:class:`_Points`)."""
+    pts = _Points(zip(xs, ys))
+    if np is not None:
+        arr = np.empty((len(pts), 2))
+        arr[:, 0] = xs[:len(pts)]
+        arr[:, 1] = ys[:len(pts)]
+        pts.array = arr
+    return pts
 
 
 def _lin(count: int, scale: float, start: float) -> list:
@@ -325,7 +352,9 @@ def _fit_points(xa, ya, points) -> None:
     try:
         if np is None:
             raise TypeError
-        arr = np.asarray(points, dtype=float).reshape(-1, 2)
+        arr = getattr(points, "array", None)
+        if arr is None:
+            arr = np.asarray(points, dtype=float).reshape(-1, 2)
     except (TypeError, ValueError):  # no numpy, or an iterable that is not a sequence of pairs
         for x, y in points:
             xa.extend_fit_with(ya, x, y)
@@ -414,8 +443,106 @@ def _weight(w: float) -> float:
     return max(1.0, float(w))
 
 
+def _transform_points(pts):
+    """The plot's ``Transformer2`` over every point at once: an ``(n, 2)`` array of pixels.
+
+    Bit for bit what :func:`_transformer` returns point by point
+    (:meth:`~emtk.implot_internal.Axis.plot_to_pixels_array`), so the renderers built on it
+    draw the same primitives as their per-point originals.
+    """
+    plot = gp.current_plot
+    arr = getattr(pts, "array", None)
+    if arr is None:
+        arr = np.asarray(pts, dtype=float).reshape(-1, 2)
+    out = np.empty_like(arr)
+    out[:, 0] = plot.axes[plot.current_x].plot_to_pixels_array(arr[:, 0])
+    out[:, 1] = plot.axes[plot.current_y].plot_to_pixels_array(arr[:, 1])
+    return out
+
+
+def _overlaps_array(cull, ax, ay, bx, by):
+    """:func:`_overlaps` per segment: ``a -> b`` as arrays. A NaN end never overlaps -- the
+    comparisons against ``np.minimum``/``np.maximum`` of a NaN are false, as the scalar's
+    explicit test makes them."""
+    with np.errstate(invalid="ignore"):
+        return ((np.minimum(ay, by) < cull[3]) & (np.maximum(ay, by) > cull[1])
+                & (np.minimum(ax, bx) < cull[2]) & (np.maximum(ax, bx) > cull[0]))
+
+
+def _strip_runs(P, cull, skip_nan: bool):
+    """The segments a line strip draws, and the unbroken runs they form.
+
+    Returns ``(a, b, drawn, runs)``: the start and end pixel of every segment (``a[k] ->
+    b[k]``), which of them pass the cull, and ``(first, last)`` segment index pairs of each
+    run of consecutive drawn segments. This is the scalar renderer's state machine in array
+    form: a segment runs from the previous point -- with *skip_nan*, the last point that was
+    not NaN, so a NaN sample is stepped over rather than breaking the line, exactly as
+    ``RendererLineStripSkip`` keeps ``P1`` -- to the next, and a culled segment ends a run.
+    """
+    n = len(P)
+    if skip_nan:
+        valid = ~np.isnan(P[:-1]).any(axis=1)
+        last = np.maximum.accumulate(np.where(valid, np.arange(n - 1), -1))
+        a = P[np.maximum(last, 0)]
+    else:
+        a = P[:-1]
+    b = P[1:]
+    drawn = _overlaps_array(cull, a[:, 0], a[:, 1], b[:, 0], b[:, 1])
+    idx = np.flatnonzero(drawn)
+    if not idx.size:
+        return a, b, drawn, []
+    cuts = np.flatnonzero(np.diff(idx) != 1)
+    firsts = np.concatenate(([idx[0]], idx[cuts + 1]))
+    lasts = np.concatenate((idx[cuts], [idx[-1]]))
+    return a, b, drawn, list(zip(firsts.tolist(), lasts.tolist()))
+
+
 def _render_line_strip(pts, col, colors, weight: float, skip_nan: bool, dash=None) -> None:
-    """``RendererLineStrip``/``RendererLineStripSkip``."""
+    """``RendererLineStrip``/``RendererLineStripSkip``, vectorised.
+
+    Transform, cull and the NaN gaps are one numpy pass over the strip; each unbroken run
+    then goes to the painter as one polyline (:func:`emtk.painter.polyline`: a painter's own
+    batched stroke, or a quad per segment). The primitives are those of
+    :func:`_render_line_strip_scalar`, the per-point original, which still draws without
+    numpy.
+    """
+    if len(pts) < 2:
+        return
+    if np is None:
+        _render_line_strip_scalar(pts, col, colors, weight, skip_nan, dash)
+        return
+    P = _transform_points(pts)
+    a, b, _drawn, runs = _strip_runs(P, _cull_rect(), skip_nan)
+    if not runs:
+        return
+    p = _dl().p
+    w = _weight(weight)
+    if colors is not None:  # a segment per colour: each is its own quad
+        for first, last in runs:
+            seg_a = a[first:last + 1].tolist()
+            seg_b = b[first:last + 1].tolist()
+            for k, (pa, pb) in enumerate(zip(seg_a, seg_b)):
+                _line(p, pa[0], pa[1], pb[0], pb[1], w, colors[first + k])
+        return
+    if dash:  # the phase runs on across runs, as the scalar renderer's does
+        phase = 0.0
+        for first, last in runs:
+            seg_a = a[first:last + 1].tolist()
+            seg_b = b[first:last + 1].tolist()
+            for pa, pb in zip(seg_a, seg_b):
+                phase = _dashed_segment(p, tuple(pa), tuple(pb), w, col, dash, phase)
+        return
+    for first, last in runs:
+        if skip_nan:
+            run = np.concatenate((a[first:first + 1], b[first:last + 1]))
+        else:
+            run = P[first:last + 2]
+        _polyline(p, run, w, col)
+
+
+def _render_line_strip_scalar(pts, col, colors, weight: float, skip_nan: bool, dash=None) -> None:
+    """``RendererLineStrip``/``RendererLineStripSkip``, point by point: the reference
+    :func:`_render_line_strip` reproduces, and its path without numpy."""
     if len(pts) < 2:
         return
     p = _dl().p
@@ -506,6 +633,18 @@ def _render_line_segments2(pts1, pts2, col, colors, weight) -> None:
         _line(p, a[0], a[1], b[0], b[1], w, colors[prim] if colors is not None else col)
 
 
+def _emit_rects(p, a, b, col) -> None:
+    """:func:`_fill_rect_pts` for every row of the ``(n, 2)`` corner arrays *a*, *b*, as one
+    :func:`emtk.painter.fill_rects` batch: the same rectangles, the empty ones left out."""
+    x0, x1 = np.minimum(a[:, 0], b[:, 0]), np.maximum(a[:, 0], b[:, 0])
+    y0, y1 = np.minimum(a[:, 1], b[:, 1]), np.maximum(a[:, 1], b[:, 1])
+    with np.errstate(invalid="ignore"):
+        keep = (x1 > x0) & (y1 > y0)
+    if keep.any():
+        x0, y0 = x0[keep], y0[keep]
+        _fill_rects(p, np.column_stack((x0, y0, x1[keep] - x0, y1[keep] - y0)), col)
+
+
 def _fill_rect_pts(p, a, b, col) -> None:
     x0, x1 = min(a[0], b[0]), max(a[0], b[0])
     y0, y1 = min(a[1], b[1]), max(a[1], b[1])
@@ -563,17 +702,36 @@ def _rect_line(p, x0, y0, x1, y1, weight, col) -> None:
 
 
 def _render_stairs(pts, pre: bool, col, colors, weight) -> None:
-    """``RendererStairsPre``/``RendererStairsPost``."""
+    """``RendererStairsPre``/``RendererStairsPost``: transform and cull in one numpy pass,
+    then the two rectangles of each step that survives."""
     p = _dl().p
-    t = _transformer()
     cull = _cull_rect()
     hw = _weight(weight) * 0.5
-    P1 = t(*pts[0])
-    for prim in range(len(pts) - 1):
-        P2 = t(*pts[prim + 1])
-        if not _overlaps(cull, P1[0], P1[1], P2[0], P2[1]):
-            P1 = P2
-            continue
+    if np is not None:
+        P = _transform_points(pts)
+        a, b = P[:-1], P[1:]
+        drawn = np.flatnonzero(_overlaps_array(cull, a[:, 0], a[:, 1], b[:, 0], b[:, 1]))
+        if colors is None:
+            # both rectangles of every drawn step, in the scalar order, as one batch
+            A, B = a[drawn], b[drawn]
+            corners = np.empty((len(drawn), 2, 2, 2))
+            if pre:
+                corners[:, 0, 0] = np.column_stack((A[:, 0] - hw, A[:, 1]))
+                corners[:, 0, 1] = np.column_stack((A[:, 0] + hw, B[:, 1]))
+                corners[:, 1, 0] = np.column_stack((A[:, 0], B[:, 1] + hw))
+                corners[:, 1, 1] = np.column_stack((B[:, 0], B[:, 1] - hw))
+            else:
+                corners[:, 0, 0] = np.column_stack((A[:, 0], A[:, 1] + hw))
+                corners[:, 0, 1] = np.column_stack((B[:, 0], A[:, 1] - hw))
+                corners[:, 1, 0] = np.column_stack((B[:, 0] - hw, B[:, 1]))
+                corners[:, 1, 1] = np.column_stack((B[:, 0] + hw, A[:, 1]))
+            corners = corners.reshape(-1, 2, 2)
+            _emit_rects(p, corners[:, 0], corners[:, 1], col)
+            return
+        steps = zip(drawn.tolist(), a[drawn].tolist(), b[drawn].tolist())
+    else:
+        steps = _stairs_steps_scalar(pts, cull)
+    for prim, P1, P2 in steps:
         c = colors[prim] if colors is not None else col
         if pre:
             _fill_rect_pts(p, (P1[0] - hw, P1[1]), (P1[0] + hw, P2[1]), c)
@@ -581,11 +739,41 @@ def _render_stairs(pts, pre: bool, col, colors, weight) -> None:
         else:
             _fill_rect_pts(p, (P1[0], P1[1] + hw), (P2[0], P1[1] - hw), c)
             _fill_rect_pts(p, (P2[0] - hw, P2[1]), (P2[0] + hw, P1[1]), c)
+
+
+def _stairs_steps_scalar(pts, cull):
+    """The steps :func:`_render_stairs` draws, point by point (no numpy)."""
+    t = _transformer()
+    P1 = t(*pts[0])
+    for prim in range(len(pts) - 1):
+        P2 = t(*pts[prim + 1])
+        if _overlaps(cull, P1[0], P1[1], P2[0], P2[1]):
+            yield prim, P1, P2
         P1 = P2
 
 
 def _render_stairs_shaded(pts, pre: bool, col, colors) -> None:
-    """``RendererStairsPreShaded``/``RendererStairsPostShaded``."""
+    """``RendererStairsPreShaded``/``RendererStairsPostShaded``: one batch of rectangles down
+    to zero (per-step colours: one ``fill_rect`` each)."""
+    p = _dl().p
+    cull = _cull_rect()
+    if np is not None and colors is None:
+        P = _transform_points(pts)
+        Y0 = _transform_points([(0.0, 0.0)])[0, 1]
+        a, b = P[:-1], P[1:]
+        ys = b[:, 1] if pre else a[:, 1]
+        pmin = np.column_stack((np.minimum(a[:, 0], b[:, 0]), np.minimum(Y0, ys)))
+        pmax = np.column_stack((np.maximum(a[:, 0], b[:, 0]), np.maximum(Y0, ys)))
+        with np.errstate(invalid="ignore"):
+            seen = ((pmin[:, 1] < cull[3]) & (pmax[:, 1] > cull[1])
+                    & (pmin[:, 0] < cull[2]) & (pmax[:, 0] > cull[0]))
+        _emit_rects(p, pmin[seen], pmax[seen], col)
+        return
+    _render_stairs_shaded_scalar(pts, pre, col, colors)
+
+
+def _render_stairs_shaded_scalar(pts, pre: bool, col, colors) -> None:
+    """The per-step original of :func:`_render_stairs_shaded`."""
     p = _dl().p
     t = _transformer()
     cull = _cull_rect()
@@ -607,7 +795,54 @@ def _render_stairs_shaded(pts, pre: bool, col, colors) -> None:
 
 
 def _render_shaded(pts1, pts2, col, colors) -> None:
-    """``RendererShaded``: the band between two polylines, crossing handled."""
+    """``RendererShaded``: the band between two polylines, crossing handled -- vectorised:
+    transform, cull and the crossing point for every segment at once, the triangles to the
+    painter as one batch. A band with a non-finite corner, or per-segment colours, takes the
+    per-segment original (whose ``min``/``max`` over a NaN depend on argument order)."""
+    n = min(len(pts1), len(pts2))
+    if n < 2:
+        return
+    if np is None or colors is not None:
+        _render_shaded_scalar(pts1, pts2, col, colors)
+        return
+    P1 = _transform_points(pts1 if len(pts1) == n else pts1[:n])
+    P2 = _transform_points(pts2 if len(pts2) == n else pts2[:n])
+    if not (np.isfinite(P1).all() and np.isfinite(P2).all()):
+        _render_shaded_scalar(pts1, pts2, col, colors)
+        return
+    cull = _cull_rect()
+    P11, P12, P21, P22 = P1[:-1], P2[:-1], P1[1:], P2[1:]
+    xs = np.stack((P11[:, 0], P12[:, 0], P21[:, 0], P22[:, 0]))
+    ys = np.stack((P11[:, 1], P12[:, 1], P21[:, 1], P22[:, 1]))
+    seen = ((ys.min(axis=0) < cull[3]) & (ys.max(axis=0) > cull[1])
+            & (xs.min(axis=0) < cull[2]) & (xs.max(axis=0) > cull[0]))
+    if not seen.any():
+        return
+    P11, P12, P21, P22 = P11[seen], P12[seen], P21[seen], P22[seen]
+    crossing = (((P11[:, 1] > P12[:, 1]) & (P22[:, 1] > P21[:, 1]))
+                | ((P12[:, 1] > P11[:, 1]) & (P21[:, 1] > P22[:, 1])))
+    # implot_internal.intersection(P11, P21, P12, P22), per segment
+    a1, a2, b1, b2 = P11, P21, P12, P22
+    v1 = a1[:, 0] * a2[:, 1] - a1[:, 1] * a2[:, 0]
+    v2 = b1[:, 0] * b2[:, 1] - b1[:, 1] * b2[:, 0]
+    v3 = (a1[:, 0] - a2[:, 0]) * (b1[:, 1] - b2[:, 1]) - (a1[:, 1] - a2[:, 1]) * (b1[:, 0] - b2[:, 0])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        X = np.column_stack(((v1 * (b1[:, 0] - b2[:, 0]) - v2 * (a1[:, 0] - a2[:, 0])) / v3,
+                             (v1 * (b1[:, 1] - b2[:, 1]) - v2 * (a1[:, 1] - a2[:, 1])) / v3))
+    X[v3 == 0] = a2[v3 == 0]
+    tris = np.empty((len(P11), 2, 3, 2))
+    c = crossing[:, None]
+    tris[:, 0, 0] = P11
+    tris[:, 0, 1] = np.where(c, X, P21)
+    tris[:, 0, 2] = P12
+    tris[:, 1, 0] = np.where(c, X, P21)
+    tris[:, 1, 1] = np.where(c, P21, P22)
+    tris[:, 1, 2] = np.where(c, P22, P12)
+    _fill_triangles(_dl().p, tris.reshape(-1, 3, 2), col)
+
+
+def _render_shaded_scalar(pts1, pts2, col, colors) -> None:
+    """The per-segment original of :func:`_render_shaded`."""
     p = _dl().p
     t = _transformer()
     cull = _cull_rect()
@@ -734,11 +969,19 @@ def render_markers(pts, marker: int, rend_fill: bool, fill, rend_line: bool, lin
 
     if not (fill_list or line_list or size_list):
         c0, c1, c2, c3 = cull
-        visible_pts = []
-        for x, y in pts:
-            px, py = t(x, y)
-            if c0 <= px <= c2 and c1 <= py <= c3:
-                visible_pts.append((px, py))
+        visible_arr = None
+        if np is not None and len(pts):
+            P = _transform_points(pts)
+            with np.errstate(invalid="ignore"):
+                inside = ((P[:, 0] >= c0) & (P[:, 0] <= c2) & (P[:, 1] >= c1) & (P[:, 1] <= c3))
+            visible_arr = P[inside]
+            visible_pts = list(zip(visible_arr[:, 0].tolist(), visible_arr[:, 1].tolist()))
+        else:
+            visible_pts = []
+            for x, y in pts:
+                px, py = t(x, y)
+                if c0 <= px <= c2 and c1 <= py <= c3:
+                    visible_pts.append((px, py))
         if not visible_pts:
             return
 
@@ -760,6 +1003,14 @@ def render_markers(pts, marker: int, rend_fill: bool, fill, rend_line: bool, lin
         f_tris, l_tris = _get_marker_triangles(marker, fill_shape, line_shape, r, hw)
 
         fast_triangles = getattr(p, "fill_triangles", None)
+        if callable(fast_triangles) and (f_tris or l_tris) and visible_arr is not None:
+            # every marker's triangles in one broadcast: point-major, as the loop below
+            for shape, colour in ((f_tris, fc), (l_tris, lc)):
+                if shape and colour is not None:
+                    offsets = np.asarray(shape, dtype=float).reshape(1, -1, 3, 2)
+                    fast_triangles((visible_arr[:, None, None, :] + offsets).reshape(-1, 3, 2),
+                                   colour)
+            return
         if callable(fast_triangles) and (f_tris or l_tris):
             if f_tris and fc is not None:
                 tris = [((px + p0[0], py + p0[1]), (px + p1[0], py + p1[1]), (px + p2[0], py + p2[1]))
@@ -787,8 +1038,9 @@ def render_markers(pts, marker: int, rend_fill: bool, fill, rend_line: bool, lin
 
     glyph = getattr(p, "marker", None) if marker == I.MARKER_CIRCLE else None
     covered = getattr(p, "box_has_colour", None) if marker == I.MARKER_CIRCLE else None
+    pix = _transform_points(pts).tolist() if np is not None and len(pts) else None
     for i, (x, y) in enumerate(pts):
-        px, py = t(x, y)
+        px, py = pix[i] if pix is not None else t(x, y)
         if not (px >= cull[0] and py >= cull[1] and px <= cull[2] and py <= cull[3]):
             continue
         r = float(size[i]) if size_list else float(size)
@@ -924,11 +1176,11 @@ def plot_line(label_id: str, xs, ys=None, *args, **kw) -> None:
     count = tail["count"]
     if values:
         ys_ = _values(xs, count, spec.offset, spec.stride)
-        pts = list(zip(_lin(len(ys_), float(tail["xscale"]), float(tail["xstart"])), ys_))
+        pts = _points(_lin(len(ys_), float(tail["xscale"]), float(tail["xstart"])), ys_)
     else:
         xs_ = _values(xs, count, spec.offset, spec.stride)
         ys_ = _values(ys, count, spec.offset, spec.stride)
-        pts = list(zip(xs_, ys_))
+        pts = _points(xs_, ys_)
     _plot_line_ex(label_id, pts, spec)
 
 
@@ -976,10 +1228,10 @@ def plot_scatter(label_id: str, xs, ys=None, *args, **kw) -> None:
     count = tail["count"]
     if values:
         ys_ = _values(xs, count, spec.offset, spec.stride)
-        pts = list(zip(_lin(len(ys_), float(tail["xscale"]), float(tail["xstart"])), ys_))
+        pts = _points(_lin(len(ys_), float(tail["xscale"]), float(tail["xstart"])), ys_)
     else:
-        pts = list(zip(_values(xs, count, spec.offset, spec.stride),
-                       _values(ys, count, spec.offset, spec.stride)))
+        pts = _points(_values(xs, count, spec.offset, spec.stride),
+                      _values(ys, count, spec.offset, spec.stride))
     _plot_scatter_ex(label_id, pts, spec)
 
 
@@ -1133,10 +1385,10 @@ def plot_stairs(label_id: str, xs, ys=None, *args, **kw) -> None:
     count = tail["count"]
     if values:
         ys_ = _values(xs, count, spec.offset, spec.stride)
-        pts = list(zip(_lin(len(ys_), float(tail["xscale"]), float(tail["xstart"])), ys_))
+        pts = _points(_lin(len(ys_), float(tail["xscale"]), float(tail["xstart"])), ys_)
     else:
-        pts = list(zip(_values(xs, count, spec.offset, spec.stride),
-                       _values(ys, count, spec.offset, spec.stride)))
+        pts = _points(_values(xs, count, spec.offset, spec.stride),
+                      _values(ys, count, spec.offset, spec.stride))
     _plot_stairs_ex(label_id, pts, spec)
 
 

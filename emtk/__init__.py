@@ -143,7 +143,7 @@ NAMESPACED_MODULES = (
 #: emtk's own version. It is a library with its own tests, examples and docs
 #: (see ``README.md``), so it says what it is rather than borrowing the
 #: application's number.
-__version__ = "0.1.46"
+__version__ = "0.1.47"
 
 
 def version_info() -> dict:
@@ -648,6 +648,7 @@ _NAME_TO_MODULE: dict[str, str] = {
     "end_tooltip": "im",
     "fill_circle": "painter",
     "fill_convex": "painter",
+    "fill_rects": "painter",
     "fill_triangles": "painter",
     "filter_field": "im",
     "filter_marks": "widgets.menus",
@@ -842,6 +843,7 @@ _NAME_TO_MODULE: dict[str, str] = {
     "png_decode": "testing",
     "png_encode": "testing",
     "polyline": "painter",
+    "polyline_triangles": "painter",
     "pop_clip_rect": "im",
     "pop_font": "im",
     "pop_font_scale": "im",
@@ -965,6 +967,7 @@ _NAME_TO_MODULE: dict[str, str] = {
     "stretch_height": "im",
     "stroke_arc": "painter",
     "stroke_circle": "painter",
+    "stroke_segments": "painter",
     "style_colors_classic": "im",
     "style_colors_dark": "im",
     "style_colors_light": "im",

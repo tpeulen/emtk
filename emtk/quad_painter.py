@@ -526,6 +526,32 @@ class QuadPainter:
         u, v = self._solid_uv
         self._corner_quad(x, y, w, h, u, v, 0.0, 0.0, _rgba(colour))
 
+    def fill_rects(self, rects, colour: Colour) -> None:
+        """Fill ``(n, 4)`` rectangles (``x, y, w, h``) in one colour: the records
+        :meth:`fill_rect` appends, the same float64 arithmetic, built in one numpy pass."""
+        R = np.asarray(rects, dtype=np.float64).reshape(-1, 4)
+        if not len(R):
+            return
+        x, y, w, h = R[:, 0], R[:, 1], R[:, 2], R[:, 3]
+        with np.errstate(invalid="ignore"):
+            keep = ~((w <= 0.0) | (h <= 0.0))  # as _corner_quad: a NaN size is not skipped
+        if not keep.all():
+            x, y, w, h = x[keep], y[keep], w[keep], h[keep]
+        n = len(x)
+        if not n:
+            return
+        scale = self._scale
+        u, v = self._solid_uv
+        record = np.empty((n, FLOATS_PER_QUAD), dtype=np.float64)
+        xs, ys = x * scale, y * scale
+        record[:, 0], record[:, 1] = xs, ys
+        record[:, 2], record[:, 3] = xs + w * scale, ys + h * scale
+        record[:, 4:8] = (u, v, u + 0.0, v + 0.0)
+        record[:, 8:12] = _rgba(colour)
+        record[:, 12:16] = self._scaled_clip
+        self._data.extend(record.ravel().tolist())
+        self._note(_RECTS, n)
+
     def image(
         self,
         x: float,
@@ -808,7 +834,8 @@ class QuadPainter:
 
     def fill_triangles(self, triangles, colour: Colour) -> None:
         """Fill an ``(n, 3, 2)`` block of triangles in one numpy pass."""
-        pts = np.asarray(triangles, dtype=np.float32).reshape(-1, 3, 2)
+        # scaled in float64, then stored: the float32 vertices fill_triangle stores, bit for bit
+        pts = np.asarray(triangles, dtype=np.float64).reshape(-1, 3, 2)
         if pts.shape[0] == 0:
             return
         corners = pts.reshape(-1, 2) * self._scale
