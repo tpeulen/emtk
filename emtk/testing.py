@@ -1044,7 +1044,8 @@ class PixelPainter:
         key = (marker, fill, outline, radius, weight)
         sprite_data = cache.get(key)
         if sprite_data is None:
-            tmp = PixelPainter(diam, diam)
+            # Transparent, or every stamped marker carries a square of opaque black with it.
+            tmp = PixelPainter(diam, diam, background=(0, 0, 0, 0))
             cx, cy = float(pad), float(pad)
             if fill is not None and f_tris:
                 for p0, p1, p2 in f_tris:
