@@ -1981,36 +1981,56 @@ def _render_heatmap_runs(p, vals, rows, cols, scale_min, scale_max, col_maj, cma
                          cull) -> None:
     """The cells of a label-free heatmap, a row at a time, neighbours of one colour filled as one
     rectangle. The same pixels as cell by cell (the edges are the same rounded grid); a live
-    histogram, mostly empty cells of one colour, is redrawn at display rate and paid for each."""
+    histogram, mostly empty cells of one colour, is redrawn at display rate and paid for each.
+
+    Vectorised: the colour is looked up once per distinct cell value (a histogram of counts has
+    few), and each row's runs are found with numpy; Python only walks the runs. A 50 x 50 E-S
+    histogram cost ~30 ms a frame in the per-cell loop on a software-rendered lab PC.
+    """
+    import numpy as np
+
+    v = np.asarray(vals, dtype=float)[: rows * cols]
+    grid = v.reshape(cols, rows).T if col_maj else v.reshape(rows, cols)
     span = scale_max - scale_min
+    with np.errstate(invalid="ignore", divide="ignore"):
+        tt = (grid - scale_min) / span
+    tt = np.where(np.isnan(tt), 0.0, np.clip(tt, 0.0, 1.0))
+    levels, index = np.unique(tt, return_inverse=True)
+    index = index.reshape(rows, cols)
+    # one id per distinct colour: values that land on one colour still make one run
+    distinct: dict = {}
+    level_colour = np.array([distinct.setdefault(cmap_colour(float(t)), len(distinct))
+                             for t in levels], dtype=np.int64)
+    colours = list(distinct)
+    index = level_colour[index]
+    opaque = np.array([c[3] != 0 for c in colours], dtype=bool)
+    # np.round rounds halves to even, as Python's round on each edge did
+    x0 = np.round(np.asarray(xe[:-1], dtype=float)).astype(np.int64)
+    x1 = np.round(np.asarray(xe[1:], dtype=float)).astype(np.int64)
+    x0, x1 = np.minimum(x0, x1), np.maximum(x0, x1)
+    in_x = (x0 < cull[2]) & (x1 > cull[0])
     for r in range(rows):
         y0, y1 = round(ye[r]), round(ye[r + 1])
         if y1 < y0:
             y0, y1 = y1, y0
         if not (y0 < cull[3] and y1 > cull[1]):
             continue
-        run = None  # [x0, x1, colour]
-        for c in range(cols):
-            v = vals[c * rows + r] if col_maj else vals[r * cols + c]
-            tt = (v - scale_min) / span
-            tt = min(max(tt, 0.0), 1.0) if tt == tt else 0.0
-            col = cmap_colour(tt)
-            x0, x1 = round(xe[c]), round(xe[c + 1])
-            if x1 < x0:
-                x0, x1 = x1, x0
-            if col[3] == 0 or not (x0 < cull[2] and x1 > cull[0]):
-                if run is not None:
-                    p.fill_rect(run[0], y0, max(run[1] - run[0], 1), max(y1 - y0, 1), run[2])
-                    run = None
-                continue
-            if run is not None and run[2] == col and run[1] == x0:
-                run[1] = x1
-                continue
-            if run is not None:
-                p.fill_rect(run[0], y0, max(run[1] - run[0], 1), max(y1 - y0, 1), run[2])
-            run = [x0, x1, col]
-        if run is not None:
-            p.fill_rect(run[0], y0, max(run[1] - run[0], 1), max(y1 - y0, 1), run[2])
+        ci = index[r]
+        draw = in_x & opaque[ci]
+        if not draw.any():
+            continue
+        # a run continues while the cell is drawn, of the same colour, and touches the last
+        same = np.zeros(cols, dtype=bool)
+        same[1:] = draw[1:] & draw[:-1] & (ci[1:] == ci[:-1]) & (x0[1:] == x1[:-1])
+        starts = np.flatnonzero(draw & ~same)
+        ends = np.append(starts[1:], cols)
+        h = max(y1 - y0, 1)
+        for a, b in zip(starts.tolist(), ends.tolist()):
+            # the run is the drawn, joined cells from a; it stops at the first that is not
+            stop = a + 1
+            while stop < b and same[stop]:
+                stop += 1
+            p.fill_rect(int(x0[a]), y0, max(int(x1[stop - 1] - x0[a]), 1), h, colours[ci[a]])
 
 
 def _flat(values) -> list:
