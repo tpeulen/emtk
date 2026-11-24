@@ -291,7 +291,11 @@ def setup_axis_limits(axis: int, v_min: float, v_max: float, cond: int = I.COND_
         setup_axis(axis)
     request = (float(v_min), float(v_max))
     new_request = cond != I.COND_ALWAYS and ax.once_request != request
-    if not plot.initialized or cond == I.COND_ALWAYS or new_request:
+    # emtk: the user's axis wins. An axis the user panned, zoomed or set in its menu no longer
+    # follows its data, and an ALWAYS request no longer moves it either -- until the "A"
+    # button or a double-click hands it back. One axis control in every plot.
+    always = cond == I.COND_ALWAYS and (ax.follow or not plot.initialized)
+    if not plot.initialized or always or new_request:
         ax.set_range(*request)
         ax.follow = True
         if plot.setup_locked:
@@ -696,6 +700,10 @@ def setup_finish() -> None:
     plot = _require_plot("setup_finish")
     plot.setup_locked = True
     for axis in plot.axes:
+        # emtk: a scale picked in the axis menu outlives the code's per-frame setup
+        user_scale = getattr(axis, "user_scale", None)
+        if axis.enabled and user_scale is not None and axis.scale != user_scale:
+            _apply_axis_scale(axis, user_scale)
         if axis.enabled:
             axis.constrain()
             if axis.can_init_fit() and (not plot.initialized or axis.follow):
@@ -1995,7 +2003,9 @@ def show_axis_context_menu(axis, equal_axis=None, time_allowed: bool = False) ->
     _changed, axis.flags = _w.checkbox_flags(mark("Opposite", domain="emtk"), axis.flags, I.AXIS_FLAGS_OPPOSITE)
     is_log = (axis.scale == I.SCALE_LOG10)
     if _w.checkbox(mark("Log Scale", domain="emtk"), is_log)[0]:
-        _apply_axis_scale(axis, I.SCALE_LINEAR if is_log else I.SCALE_LOG10)
+        axis.user_scale = I.SCALE_LINEAR if is_log else I.SCALE_LOG10   # kept over the code's
+        _apply_axis_scale(axis, axis.user_scale)
+        axis.fit_this_frame = axis.follow = True
     _w.separator()
     _w.begin_disabled(not axis.label)
     if _w.checkbox(mark("Label", domain="emtk"), label)[0]:
