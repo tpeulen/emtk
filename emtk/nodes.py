@@ -1600,8 +1600,25 @@ def _draw_node_body(ctx: EditorContext, node: _Node) -> None:
     """
     draw = ctx._draw
     style = ctx.style
-    background, title_bar = _node_colors(ctx, node)
     x0, y0, x1, y1 = node.rect
+    # Clipping the painter is too late: circles and curves have already been
+    # tessellated by then. Keep layout/pins alive, but do not paint nodes that
+    # cannot contribute a pixel. Include the label below a mark, since its disc
+    # can be just outside the viewport while the label is still visible.
+    bounds = node.rect
+    if node.shape in MARK_SHAPES and node.label:
+        half_label = max(style.node_label_max_width * ctx.canvas.zoom,
+                         draw.calc_text_size("\u2026")[0]) * 0.5 + style.node_label_padding[0]
+        centre_x = (x0 + x1) * 0.5
+        bottom = (y1 + style.node_label_gap * ctx.canvas.zoom
+                  + draw.calc_text_size("X")[1] + style.node_label_padding[1])
+        bounds = (min(x0, centre_x - half_label), y0,
+                  max(x1, centre_x + half_label), max(y1, bottom))
+    bx, by, bw, bh = ctx._box
+    if not _rects_intersect(bounds, (bx, by, bx + bw, by + bh),
+                            max(style.node_border_thickness, 3.0) * ctx.canvas.zoom):
+        return
+    background, title_bar = _node_colors(ctx, node)
     rounding = style.node_corner_rounding * ctx.canvas.zoom
 
     draw.channels_set_current(_CHANNEL_NODE)
@@ -2405,6 +2422,12 @@ def _draw_links(draw, ctx: EditorContext) -> None:
                             frozenset((start.node_id, end.node_id)) in mutual)
         if curve is None:
             continue
+        bx, by, bw, bh = ctx._box
+        # A cubic stays inside the convex hull of its control points. Testing
+        # that hull's box also preserves links crossing the viewport when both
+        # endpoint nodes are outside it.
+        if not _rects_intersect(_curve_bounds(curve), (bx, by, bx + bw, by + bh), width):
+            continue
         p0, p1, p2, p3, segments = curve
         draw.add_bezier_cubic(p0, p1, p2, p3, colour, width, segments)
         if entry.arrow:
@@ -2466,6 +2489,19 @@ def _draw_arrow_head(ctx: EditorContext, draw, before: tuple, tip: tuple,
          tip[1] - size * math.sin(angle + spread)),
         colour,
     )
+
+
+def _rects_intersect(a: tuple, b: tuple, padding: float = 0.0) -> bool:
+    """Conservative overlap test in screen space, before geometry is flattened."""
+    return not (a[2] + padding < b[0] or a[0] - padding > b[2]
+                or a[3] + padding < b[1] or a[1] - padding > b[3])
+
+
+def _curve_bounds(curve: tuple) -> tuple:
+    """Bounds of a cubic's control hull, which contains the entire curve."""
+    p0, p1, p2, p3 = curve[:4]
+    return (min(p0[0], p1[0], p2[0], p3[0]), min(p0[1], p1[1], p2[1], p3[1]),
+            max(p0[0], p1[0], p2[0], p3[0]), max(p0[1], p1[1], p2[1], p3[1]))
 
 
 def _bezier_distance(point: tuple, curve: tuple) -> float:
@@ -2589,7 +2625,9 @@ def _update_hover(ctx: EditorContext) -> None:
         if start is None or end is None:
             continue
         curve = _link_curve(ctx, start, end)
-        if curve is not None and _bezier_distance(mouse, curve) <= threshold:
+        if (curve is not None
+                and _rects_intersect(_curve_bounds(curve), (*mouse, *mouse), threshold)
+                and _bezier_distance(mouse, curve) <= threshold):
             ctx._hovered_link = entry.id
 
 
