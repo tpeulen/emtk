@@ -93,3 +93,23 @@ def test_enter_opens_the_list_not_a_typing_field():
     control.begin_edit(0, "kind")
     assert control.editing is None
     assert control.choice_at is not None
+
+
+def test_filtered_choice_popup_preserves_selected_value():
+    from dataclasses import replace
+    from emtk import keys
+
+    app = TableApp()
+    app.binding.control.columns = [replace(c, filter_choices=True) if c.key == "kind" else c
+                                   for c in app.binding.control.columns]
+    ui = Driver(app, (420, 260))
+    ui.frame(2)
+    ui.click("Buffer")
+    ui.frame(2)
+    panel = app.binding.control.choice_panel
+    assert panel.filterable
+    ui.type("IRF")
+    ui.frame(2)
+    ui.press(keys.KEY_RETURN)
+    ui.frame(2)
+    assert app.edits == [("b.ptu", "kind", "irf")]

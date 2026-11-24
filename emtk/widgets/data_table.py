@@ -348,6 +348,8 @@ class TableColumn:
     call: str = ""
     #: ``((value, label), ...)``: an editable cell is a selector of these (see the module notes).
     choices: tuple = ()
+    #: Force a filter field in this column's selector, even for short lists.
+    filter_choices: bool = False
 
     def shown_title(self) -> str:
         """The title in the active language: measured and drawn, never :attr:`title`.
@@ -391,6 +393,7 @@ class TableColumn:
             collapse_order=max(int(spec.get("collapse_order", 0) or 0), 0),
             call=str(spec.get("call", "") or ""),
             choices=_choices(spec.get("choices")),
+            filter_choices=bool(spec.get("filter_choices", False)),
         )
 
     def choice_label(self, value: Any) -> Optional[str]:
@@ -2600,7 +2603,8 @@ def _choice_picker(control: DataTable, name: str) -> None:
             items = [MenuItem(tr(label), checked=value == current, checkable=False)
                      for value, label in column.choices]
             panel = Popup(items)
-            panel.open_at(x, y)
+            # Long choice lists need the same searchable popup as a combo.
+            panel.open_below((x, y, 0, 0), filter=column.filter_choices or len(items) >= 12)
             control.choice_panel, control._choice_cell = panel, (index, key)
     panel = control.choice_panel
     if panel is None:
