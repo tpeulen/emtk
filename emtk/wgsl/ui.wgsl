@@ -112,7 +112,11 @@ fn fs_ui(in : UiOut) -> @location(0) vec4<f32> {
         // the nearest-texel sampler so a bin stays a sharp block.
         if (in.uv.y < -0.5) {
             let nuv = vec2<f32>(-(in.uv.x) - 1.0, (-(in.uv.y) - 1.0) / ui.atlas2.y);
-            return textureSampleLevel(uiTex2, uiSampler3, nuv, 0.0) * in.colour;
+            // One sampler per image: wgpu's OpenGL backend rejects a texture
+            // sampled with two different samplers. Snap to the texel centre
+            // instead of binding a second (nearest) sampler.
+            let snapped = (floor(nuv * ui.atlas2) + vec2<f32>(0.5)) / ui.atlas2;
+            return textureSampleLevel(uiTex2, uiSampler2, snapped, 0.0) * in.colour;
         }
         let iuv = vec2<f32>(-(in.uv.x) - 1.0, in.uv.y / ui.atlas2.y);
         let texel = textureSampleLevel(uiTex2, uiSampler2, iuv, 0.0);
