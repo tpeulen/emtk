@@ -293,6 +293,46 @@ def test_data_table_headers_and_rows_have_tooltips():
     assert ctx.tooltip is None, "a row with no note has no tooltip"
 
 
+def test_elided_dataset_cell_keeps_the_row_address_tooltip():
+    from emtk.widgets.data_table import TableBinding
+
+    class Model:
+        rows = [{"name": "H2O.ptu", "address": "/long/folder/H2O.ptu"}]
+
+    binding = TableBinding({"type": "data_table", "source": "rows", "tooltip_key": "address",
+                            "columns": [{"key": "name"}]}, Model())
+    control = binding.control
+    control._header_box = (0, 0, 100, 20)
+    control._body_box = (0, 20, 100, 20)
+    control._row_h = 20
+    control._shown = control.columns[:1]
+    control._widths = [100]
+    control._elided[(0, "name")] = "H2O.ptu"
+    assert control.tooltip_at(10, 25)[0] == "H2O.ptu\n/long/folder/H2O.ptu"
+
+
+def test_data_table_row_tooltip_can_draw_a_curve():
+    from emtk.widgets.data_table import TableBinding, draw_table
+
+    class Model:
+        rows = [{"name": "decay", "path": "/data/a.ptu"}]
+
+        def preview(self, record):
+            assert record["name"] == "decay"
+            return ([0., 1., 2.], [4., 2., 1.])
+
+    binding = TableBinding({"type": "data_table", "source": "rows", "tooltip_key": "path",
+                            "tooltip_plot_call": "preview", "columns": [{"key": "name"}]}, Model())
+    clock = _Clock(gui=lambda: draw_table(binding, "curves", 300., 120.),
+                   style=core.Style(tooltip_delay=0.0))
+    clock.frame(1.)
+    x, y, w, h = binding.control._body_box
+    clock.io.mouse_pos = (x + 5., y + binding.control._row_h / 2.)
+    ctx = clock.frame(1.1)
+    assert ctx.tooltip_plot is not None
+    assert ctx.box_tooltip[3] > 100.
+
+
 def test_view_form_description_and_a_cut_combo_caption():
     from emtk import view_form
 

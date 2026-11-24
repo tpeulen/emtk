@@ -135,7 +135,7 @@ TABLE_KEYS = frozenset({
     "activated_call", "activated_cell_call", "edited_call", "delete_call", "context_call", "context_menu",
     "colour_source", "editable", "editable_call", "height", "expand", "stretch", "min_height",
     "expanded_attr", "highlight_attr", "muted_key", "link_key", "status", "column_picker", "tree_key", "filter",
-    "tooltip_key", "selection_note", "row_key", "min_column_width", "fit_columns", "fit_rows", "drag_call", "selection_attr", "sort",
+    "tooltip_key", "tooltip_plot_call", "selection_note", "row_key", "min_column_width", "fit_columns", "fit_rows", "drag_call", "selection_attr", "sort",
     "selection",
 })
 SECTION_KEYS: dict[str, frozenset[str]] = {
@@ -148,7 +148,7 @@ SECTION_KEYS: dict[str, frozenset[str]] = {
     "toggle_row": frozenset({"items"}),
     "button_row": frozenset({"buttons"}),
     "progress": frozenset({"text_source"}),
-    "info": frozenset({"source", "text", "is_markdown", "is_html"}),
+    "info": frozenset({"source", "text", "is_markdown", "is_html", "tooltip_source"}),
     "custom": frozenset({"source", "options", "height", "read_only", "stretch", "min_height"}),
     "table": TABLE_KEYS,
     "splitter": frozenset({"between", "attr"}),
@@ -1355,6 +1355,13 @@ def _draw_control(section: dict, model: Any, state: FormState, width: float) -> 
             return
         rich = bool(section.get("is_markdown") or section.get("is_html")) or _HAS_MARKUP(text)
         _w.text_wrapped(_plain_text(text) if rich else text)
+        if _w.is_item_hovered():
+            tooltip = getattr(model, section.get("tooltip_source", ""), None)
+            tooltip = tooltip() if callable(tooltip) else tooltip
+            if tooltip:
+                _w.set_item_tooltip(str(tooltip))
+            else:
+                _tooltip(section)
 
 
 #: Rich text an info section may carry, flattened for the canvas: block tags

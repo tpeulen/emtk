@@ -1122,16 +1122,17 @@ class DataTable:
             column = self.column_at(x)
             full = self._elided.get((index, column.key)) if column is not None else None
             hidden = self.collapsed_text(index) if self.collapsed else ""
+            note = str(self.value(index, self.tooltip_key) or "") if self.tooltip_key else ""
             if full:
                 assert column is not None
-                return ("\n".join(t for t in (full, hidden) if t), ("cell", index, column.key))
+                details = (full, note if note != full else "", hidden)
+                return ("\n".join(t for t in details if t), ("cell", index, column.key))
             master = self.linked(index) if self.linked is not None else ""
             if master:
                 from ..i18n import tr
 
                 text = tr("linked to {name}", domain="emtk").format(name=master)
                 return ("\n".join(t for t in (text, hidden) if t), ("link", index))
-            note = str(self.value(index, self.tooltip_key) or "") if self.tooltip_key else ""
             if note or hidden:
                 return ("\n".join(t for t in (note, hidden) if t), ("row", index))
         return ("", None)
@@ -2586,6 +2587,10 @@ def draw_table(binding: TableBinding, name: str, width: Optional[float] = None,
             tip, part = tr(str(binding.options["description"])), "section"
         if tip:
             ctx.set_tooltip(tip, owner=(item_id, part))
+            if isinstance(part, tuple) and part[0] in ("cell", "row"):
+                callback = binding._lookup(str(binding.options.get("tooltip_plot_call", "")))
+                if callable(callback):
+                    ctx.tooltip_plot = callback(binding.record(part[1]))
 
 
 def _choice_picker(control: DataTable, name: str) -> None:

@@ -117,7 +117,7 @@ def test_table_section_fallback_preserves_specific_help(dialect, width):
     assert ROW_HELP in hover_and_wait(driver, (bx + 10, by + row_h / 2))
     assert app.context.tooltip == ROW_HELP
     assert LONG_VALUE in hover_and_wait(driver, (bx + 10, by + row_h * 2.5))
-    assert app.context.tooltip == LONG_VALUE
+    assert app.context.tooltip == LONG_VALUE + "\nRow help below cell help."
     assert DESCRIPTION in hover_and_wait(driver, (bx + 10, by + row_h * 1.5))
     owner = app.context.tooltip_owner
     assert DESCRIPTION in hover_and_wait(driver, (bx + 10, by + row_h * 3.5))

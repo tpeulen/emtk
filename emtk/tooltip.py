@@ -167,7 +167,10 @@ def draw(ctx, text: str) -> tuple[float, float, float, float]:
     line_h = p.line_height()
     w = max((p.text_width(line) for line in lines), default=0.0) + 2.0 * PAD
     w = min(w, max(fw - 2.0 * MARGIN, 1.0))
-    h = line_h * len(lines) + PAD
+    plot = getattr(ctx, "tooltip_plot", None)
+    if plot is not None:
+        w = min(max(w, 280.0), max(fw - 2.0 * MARGIN, 1.0))
+    h = line_h * len(lines) + PAD + (100.0 if plot is not None else 0.0)
     x, y = place(tuple(ctx.io.mouse_pos), (w, h), ctx.box)
     background = tuple(style.color(Col.POPUP_BG))
     background = (*background[:3], 255)
@@ -177,6 +180,38 @@ def draw(ctx, text: str) -> tuple[float, float, float, float]:
         for i, line in enumerate(lines):
             p.text(x + PAD, y + PAD * 0.5 + i * line_h, max(w - 2.0 * PAD, 1.0), line_h,
                    ALIGN_LEFT | ALIGN_VCENTER, line, tuple(style.color(Col.TEXT)))
+        if plot is not None:
+            draw_curve(p, plot, (x + PAD, y + line_h * len(lines) + PAD, w - 2 * PAD, 90.0))
     finally:
         p.pop_clip()
     return (x, y, w, h)
+
+
+def draw_curve(p, data, box) -> None:
+    """Draw a compact x/y curve for a tooltip, ignoring non-finite points."""
+    import numpy as np
+    from .painter import polyline
+
+    x, y = (np.asarray(a, dtype=float).ravel() for a in data[:2])
+    if x.size != y.size or x.size < 2:
+        return
+    if x.size > 512:
+        indices = np.linspace(0, x.size - 1, 512, dtype=int)
+        x, y = x[indices], y[indices]
+    log_x = len(data) > 2 and data[2] == "log"
+    valid = np.isfinite(x) & np.isfinite(y)
+    if log_x:
+        valid &= x > 0
+    if np.count_nonzero(valid) < 2:
+        return
+    x, y = x[valid], y[valid]
+    if log_x:
+        x = np.log10(x)
+    left, top, width, height = box
+    x0, x1, y0, y1 = float(x.min()), float(x.max()), float(y.min()), float(y.max())
+    if x1 == x0 or y1 == y0:
+        return
+    p.stroke_rect(left, top, width, height, (100, 105, 120, 255), (24, 27, 35, 255))
+    points = np.column_stack((left + (x - x0) * width / (x1 - x0),
+                              top + height - (y - y0) * height / (y1 - y0)))
+    polyline(p, points, 1.2, (106, 166, 245, 255))

@@ -601,6 +601,8 @@ class Context:
         self._menu_title_stack: list[tuple] = []
         self._context_popup_last_item = None
         self.tooltip: Optional[str] = None
+        #: Optional ``(x, y)`` arrays drawn beneath the tooltip text.
+        self.tooltip_plot: Any = None
         #: The item :attr:`tooltip` belongs to: what "the pointer rests on
         #: the same item" compares (:mod:`emtk.tooltip`).
         self.tooltip_owner: Any = None
@@ -1975,6 +1977,7 @@ class Context:
             return
         self.tooltip = text
         self.tooltip_owner = owner
+        self.tooltip_plot = None
 
     def request_frame(self) -> None:
         """Ask the host for another draw soon (an animation, a held button)."""
