@@ -1686,6 +1686,19 @@
      "y_min": "field"
     }
    },
+   "DragTextResult": {
+    "bases": [
+     "NamedTuple"
+    ],
+    "decorators": [],
+    "members": {
+     "clicked": "field",
+     "held": "field",
+     "hovered": "field",
+     "modified": "field",
+     "offset": "field"
+    }
+   },
    "InputMap": "value",
    "MOUSE_CURSOR_DRAG_THRESHOLD": "value",
    "PlotPoint": {
@@ -1753,6 +1766,7 @@
    "drag_line_y": "def(n_id, y, col=None, thickness=1.0, flags=0)",
    "drag_point": "def(n_id, x, y, col=None, size=4.0, flags=0)",
    "drag_rect": "def(n_id, x_min, y_min, x_max, y_max, col=None, flags=0)",
+   "drag_text": "def(n_id, text, offset=(-8.0, 8.0), col=None, text_col=None, flags=0)",
    "end_aligned_plots": "def()",
    "end_legend_popup": "def()",
    "end_plot": "def()",
@@ -4381,7 +4395,7 @@
    },
    "chat_input_bar_height": "def(prompt_text, width=0.0, input_height=56.0, max_lines=6)",
    "draw_chat_input_bar": "def(prompt_text, is_generating=False, on_send=None, on_cancel=None, on_clear=None, input_height=56.0, *, history=None, max_lines=6, send_while_generating=False, send_label=None, send_tooltip=None, hint='')",
-   "draw_chat_transcript": "def(history, size=(0.0, 0.0), on_insert_code=None, on_replace_code=None, on_link=None)",
+   "draw_chat_transcript": "def(history, size=(0.0, 0.0), on_insert_code=None, on_replace_code=None, on_link=None, *, default_font=True)",
    "parse_code_blocks": "def(text)"
   },
   "emtk.widgets.circle": {
@@ -4665,6 +4679,7 @@
      "set_arrays": "def(self, arrays)",
      "set_column_hidden": "def(self, key, hidden)",
      "set_expanded": "def(self, key, expanded)",
+     "set_model": "def(self, model)",
      "set_records": "def(self, records)",
      "sort_by": "def(self, key, descending=None)",
      "status_text": "def(self)",
@@ -4700,6 +4715,7 @@
      "collapse_order": "field=",
      "display": "field=",
      "editable": "field=",
+     "filter_choices": "field=",
      "fmt": "field=",
      "from_spec": "@classmethod def(cls, spec, editable=False)",
      "key": "field",
@@ -4713,6 +4729,18 @@
      "units": "field=",
      "visible": "field=",
      "width": "field="
+    }
+   },
+   "TableModel": {
+    "bases": [],
+    "decorators": [],
+    "members": {
+     "__len__": "def(self)",
+     "column_text": "def(self, key)",
+     "keys": "def(self)",
+     "revision": "field=",
+     "row_count": "def(self)",
+     "value": "def(self, index, key)"
     }
    },
    "draw_table": "def(binding, name, width=None, height=None)",
@@ -5118,7 +5146,7 @@
    "draw_inline": "def(text, on_link=None, tag='inl', role='body', colour=None, bold=False, prefix='', zoom=1.0)",
    "parse_inline": "def(text, _bold=False, _italic=False, _target='')",
    "parse_markdown": "def(raw_text)",
-   "render_markdown": "def(content, on_link=None, max_width=None)"
+   "render_markdown": "def(content, on_link=None, max_width=None, *, default_font=False, role=None)"
   },
   "emtk.widgets.markers": {
    "MARKERS": "value",
@@ -6357,6 +6385,6 @@
    }
   }
  },
- "sha256": "8f23901e248e9cab5205bdf6f9ba22656aba25d21cd4f3a3539f97e760674bce",
- "version": "0.1.48"
+ "sha256": "14063872cbe9b7d8753a53ea49c67143b1dca5e4cca7e99cc8fb30c9eb3b76d8",
+ "version": "0.1.49"
 }
