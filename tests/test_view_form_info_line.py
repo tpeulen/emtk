@@ -79,3 +79,30 @@ def test_a_panel_whose_children_are_all_hidden_has_no_title():
             {"type": "value", "label": "Duration", "attr": "value"}]}]
     shown = _strings(_frame(sections)[0])
     assert "Simulated molecules" not in shown and "Run" in shown
+
+
+def test_a_control_can_take_its_tooltip_from_the_model():
+    """``tooltip_source`` on any control: the model's text, then the description."""
+
+    class M:
+        value = 1.0
+        note = "Runs up to 100 h."
+
+    sections = [{"type": "value", "label": "Duration", "attr": "value",
+                 "tooltip_source": "note", "description": "The run's length."}]
+    io, storage, state = core.IO(), {}, FormState()
+
+    def frame(mouse, now):
+        io.mouse_pos = mouse
+        painter = RecordingPainter()
+        with core.frame(painter, BOX, io=io, storage=storage, now=now) as ctx:
+            im.begin("form", BOX)
+            draw_sections(sections, M(), state)
+            im.end()
+        return ctx
+
+    frame((-10.0, -10.0), 1.0)
+    x, y, w, h = state.rects["value"]
+    frame((x + 3, y + h / 2), 2.0)
+    ctx = frame((x + 3, y + h / 2), 3.0)
+    assert ctx.tooltip == "Runs up to 100 h.\n\nThe run's length."

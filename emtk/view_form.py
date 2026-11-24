@@ -121,7 +121,7 @@ _CONTAINERS = frozenset({"panel", "group", "box", "tab", "tabs", "row", "column"
 COMMON_KEYS = frozenset({
     "type", "_comment", "attr", "target", "key", "label", "title", "description",
     "visible", "hidden_when", "width", "weight", "min_width", "min_chars",
-    "wrap_before", "wrap_indent", "elide",
+    "wrap_before", "wrap_indent", "elide", "tooltip_source",
 })
 _CONTAINER_KEYS = frozenset({"sections", "n_col", "collapsible", "collapsed"})
 _VALUE_KEYS = frozenset({
@@ -1318,6 +1318,19 @@ def _min_width(section: dict, model: Any = None) -> float:
 
 def _draw_control(section: dict, model: Any, state: FormState, width: float) -> None:
     """The control of a leaf section, without its label."""
+    source = section.get("tooltip_source")
+    if source and str(section.get("type", "")).lower() != "info":
+        # a tooltip the model writes (a device's own limit under a duration field), before
+        # the section's description: a note that would be a line of text on the form
+        extra = getattr(model, source, None)
+        extra = extra() if callable(extra) else extra
+        description = tr(str(section.get("description") or ""))
+        text = "\n\n".join(t for t in (str(extra or ""), description) if t)
+        section = {**section, "description": text}
+    _draw_control_body(section, model, state, width)
+
+
+def _draw_control_body(section: dict, model: Any, state: FormState, width: float) -> None:
     kind = str(section.get("type", "")).lower()
     if kind == "value":
         _draw_value(section, model, state, width)
