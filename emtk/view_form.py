@@ -148,7 +148,7 @@ SECTION_KEYS: dict[str, frozenset[str]] = {
     "toggle_row": frozenset({"items"}),
     "button_row": frozenset({"buttons"}),
     "progress": frozenset({"text_source"}),
-    "info": frozenset({"source", "text", "is_markdown", "is_html", "tooltip_source"}),
+    "info": frozenset({"source", "text", "is_markdown", "is_html", "tooltip_source", "wrap"}),
     "custom": frozenset({"source", "options", "height", "read_only", "stretch", "min_height"}),
     "table": TABLE_KEYS,
     "splitter": frozenset({"between", "attr"}),
@@ -1354,14 +1354,54 @@ def _draw_control(section: dict, model: Any, state: FormState, width: float) -> 
             render_markdown(text)
             return
         rich = bool(section.get("is_markdown") or section.get("is_html")) or _HAS_MARKUP(text)
-        _w.text_wrapped(_plain_text(text) if rich else text)
+        text = _plain_text(text) if rich else text
+        line = text if section.get("wrap") else _one_line(text, width)
+        if line == text:
+            _w.text_wrapped(text)
+        else:   # one line on the form; the whole text where the pointer asks for it
+            _w.text_unformatted(line)
         if _w.is_item_hovered():
             tooltip = getattr(model, section.get("tooltip_source", ""), None)
             tooltip = tooltip() if callable(tooltip) else tooltip
-            if tooltip:
+            if line != text:
+                extra = str(tooltip) if tooltip else str(section.get("description") or "")
+                _w.set_item_tooltip(text + ("\n\n" + tr(extra) if extra and extra != text else ""))
+            elif tooltip:
                 _w.set_item_tooltip(str(tooltip))
             else:
                 _tooltip(section)
+
+
+def _one_line(text: str, width: float) -> str:
+    """What an info section shows on the form: its first sentence on one line.
+
+    A form is read at a glance: a paragraph of explanation in its middle buries the controls
+    around it. The line is the text's first line, cut at its first sentence, and shortened with
+    an ellipsis to *width*; the whole text is the line's tooltip. A text that is one short
+    line already is returned unchanged (and drawn as before). ``"wrap": true`` on the section
+    keeps the old, whole-text drawing.
+    """
+    import re as _re
+
+    stripped = text.strip()
+    first = stripped.split("\n", 1)[0].strip()
+    match = _re.search(r"(?<=[.!?])\s+(?=[A-Z0-9(\"'\u2018\u201c])", first)
+    line = first[:match.start()] if match else first
+    if line != stripped:
+        line = line.rstrip()
+    if width > 0 and _w.calc_text_size(line)[0] > width:
+        ell = "\u2026"
+        lo, hi = 0, len(line)
+        while lo < hi:   # the longest prefix that fits with the ellipsis
+            mid = (lo + hi + 1) // 2
+            if _w.calc_text_size(line[:mid].rstrip() + ell)[0] <= width:
+                lo = mid
+            else:
+                hi = mid - 1
+        line = line[:lo].rstrip() + ell
+    elif line != stripped and not line.endswith("\u2026"):
+        line += " \u2026"   # more on hover
+    return line if line != stripped else text
 
 
 #: Rich text an info section may carry, flattened for the canvas: block tags
@@ -1869,6 +1909,8 @@ def _draw_sections(sections: Sequence, model: Any, state: FormState, n_col: int,
             continue
         if kind in _CONTAINERS or isinstance(section.get("sections"), list):
             flush()
+            if not _shows_anything(section, model, state):
+                continue   # every child hidden: no orphan title over nothing
             if section.get("collapsible"):
                 if not _fold(section, state):
                     continue
@@ -1881,6 +1923,23 @@ def _draw_sections(sections: Sequence, model: Any, state: FormState, n_col: int,
             continue
         leaves.append(section)
     flush()
+
+
+def _shows_anything(section: dict, model: Any, state: FormState) -> bool:
+    """Whether a container has a child that is not hidden (recursively); a custom child counts."""
+    children = section.get("sections")
+    if not isinstance(children, list) or _is_table(section):
+        return True
+    for child in children:
+        if not isinstance(child, dict) or _hidden(child, model):
+            continue
+        kind = str(child.get("type", "")).lower()
+        if (kind in _CONTAINERS or isinstance(child.get("sections"), list)) and kind != "tabs":
+            if _shows_anything(child, model, state):
+                return True
+            continue
+        return True
+    return False
 
 
 def _draw_code_editor(section: dict, model: Any, state: FormState) -> None:
