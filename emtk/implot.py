@@ -2915,7 +2915,7 @@ def hide_next_item(hidden: bool = True, cond: int = I.COND_ONCE) -> None:
 # --------------------------------------------------------------------------- #
 # [SECTION] Plot tools
 # --------------------------------------------------------------------------- #
-DRAG_GRAB_HALF_SIZE = 4.0
+DRAG_GRAB_HALF_SIZE = 8.0
 
 
 class DragPointResult(NamedTuple):

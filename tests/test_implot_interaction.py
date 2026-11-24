@@ -387,6 +387,15 @@ def test_drag_line_x_follows_the_pointer_and_reports_it():
     assert (d.out["st"]["y"], d.out["st"]["px"]) == (5.0, 2.0), "another tool moved"
 
 
+def test_drag_line_has_a_generous_hit_area():
+    d = Driver(_tools)
+    d.move(-10, -10)
+    x, y = _px(d.out, 5.0, 8.5)
+    d.press(x + 7.0, y)
+    assert d.out["line_x"].held
+    d.release(x + 7.0, y)
+
+
 def test_drag_line_y_follows_the_pointer():
     d = Driver(_tools)
     d.move(-10, -10)
