@@ -3104,6 +3104,7 @@
      "image_triangle": "def(self, p0, p1, p2, handle, uv0=(0.0, 0.0), uv1=(1.0, 0.0), uv2=(1.0, 1.0), tint=(255, 255, 255, 255))",
      "line_height": "def(self)",
      "polyline": "def(self, points, width, colour, closed=False)",
+     "polylines": "def(self, runs, width, colour)",
      "pop_clip": "def(self)",
      "push_clip": "def(self, x, y, w, h)",
      "set_font": "def(self, value=None, size=0.0)",
@@ -6385,6 +6386,6 @@
    }
   }
  },
- "sha256": "14063872cbe9b7d8753a53ea49c67143b1dca5e4cca7e99cc8fb30c9eb3b76d8",
- "version": "0.1.49"
+ "sha256": "c53ed62f1bcb15bdec15b903649baa2612cd021c5078d8671b6419292e820d89",
+ "version": "0.1.50"
 }

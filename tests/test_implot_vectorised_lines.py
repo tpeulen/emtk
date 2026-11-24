@@ -273,7 +273,7 @@ def test_wrapping_painters_move_an_array_as_they_move_the_tuples(wrap):
     assert outs[0] == outs[1]
 
 
-@pytest.mark.parametrize("kind", ["linear", "stairs", "shaded"])
+@pytest.mark.parametrize("kind", ["linear", "log", "stairs", "shaded"])
 @pytest.mark.parametrize("scale", [1.0, 1.25])
 def test_the_gpu_vertices_are_the_per_point_renderers(monkeypatch, kind, scale):
     from emtk.quad_painter import QuadPainter
@@ -318,3 +318,41 @@ def test_gpu_triangle_batch_is_its_single_triangles_at_any_scale():
     for p0, p1, p2 in tris.tolist():
         single.fill_triangle(tuple(p0), tuple(p1), tuple(p2), (1, 2, 3, 255))
     assert np.array_equal(batch.vertices(), single.vertices())
+
+
+def test_a_trace_broken_into_many_runs_is_one_vertex_block():
+    """An anisotropy curve over sparse bins breaks into hundreds of runs: the GPU painter
+    takes them in one call, and draws the triangles a polyline per run draws."""
+    from emtk.quad_painter import QuadPainter
+
+    x = np.linspace(0.0, 10.0, 2000)
+    y = np.sin(x * 3.0) * 4.0 + 5.0
+    y[::4] = np.nan                       # ~500 runs of three points
+
+    def gui():
+        implot.begin_plot("##runs", (W - 20, H - 20), implot.FLAGS_NO_LEGEND | implot.FLAGS_NO_TITLE)
+        implot.setup_axes_limits(0.0, 10.0, 0.0, 10.0, implot.COND_ALWAYS)
+        implot.plot_line("r(t)", x, y)
+        implot.end_plot()
+
+    class Counting(QuadPainter):
+        def __init__(self, **kw):
+            super().__init__(**kw)
+            self.single = self.batched = 0
+
+        def polyline(self, *a, **k):
+            self.single += 1
+            return super().polyline(*a, **k)
+
+        def polylines(self, runs, *a, **k):
+            self.batched += 1
+            return super().polylines(runs, *a, **k)
+
+    batched = _draw(gui, Counting())
+    assert batched.batched == 1 and batched.single == 0
+
+    class PerRun(QuadPainter):
+        polylines = None
+
+    per_run = _draw(gui, PerRun())
+    assert np.array_equal(batched.vertices(), per_run.vertices())

@@ -803,8 +803,10 @@ class QuadPainter:
             pts = np.vstack([pts, pts[:1]])
         if pts.shape[0] < 2:
             return
-        a = pts[:-1]
-        b = pts[1:]
+        self._stroke_segments(pts[:-1], pts[1:], width, colour)
+
+    def _stroke_segments(self, a, b, width: float, colour: Colour) -> None:
+        """Two triangles per segment ``a[k] -> b[k]`` (float32 ``(n, 2)``), one block."""
         d = b - a
         length = np.hypot(d[:, 0], d[:, 1])
         keep = length > 0.0
@@ -831,6 +833,25 @@ class QuadPainter:
         block[:, 8:12] = (cx0, cy0, cx1, cy1)
         self._tris.append(block)
         self._note(_TRIS, n // 3)
+
+    def polylines(self, runs, width: float, colour: Colour) -> None:
+        """Stroke several open paths of one colour and width as one vertex block.
+
+        The same triangles, in the same order, as :meth:`polyline` per run: a trace that
+        the cull or its NaNs break into hundreds of short runs (an anisotropy curve over
+        sparse bins) paid the per-call setup hundreds of times a frame.
+        """
+        starts, ends = [], []
+        for points in runs:
+            pts = np.asarray(points, dtype=np.float32).reshape(-1, 2)
+            if pts.shape[0] >= 2:
+                starts.append(pts[:-1])
+                ends.append(pts[1:])
+        if not starts:
+            return
+        a = np.concatenate(starts)
+        b = np.concatenate(ends)
+        self._stroke_segments(a, b, width, colour)
 
     def fill_triangles(self, triangles, colour: Colour) -> None:
         """Fill an ``(n, 3, 2)`` block of triangles in one numpy pass."""

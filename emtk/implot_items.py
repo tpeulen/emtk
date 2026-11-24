@@ -532,11 +532,15 @@ def _render_line_strip(pts, col, colors, weight: float, skip_nan: bool, dash=Non
             for pa, pb in zip(seg_a, seg_b):
                 phase = _dashed_segment(p, tuple(pa), tuple(pb), w, col, dash, phase)
         return
-    for first, last in runs:
-        if skip_nan:
-            run = np.concatenate((a[first:first + 1], b[first:last + 1]))
-        else:
-            run = P[first:last + 2]
+    if skip_nan:
+        strokes = [np.concatenate((a[first:first + 1], b[first:last + 1])) for first, last in runs]
+    else:
+        strokes = [P[first:last + 2] for first, last in runs]
+    batch = getattr(p, "polylines", None)
+    if callable(batch) and len(strokes) > 1:   # one call for a trace broken into many runs
+        batch(strokes, w, col)
+        return
+    for run in strokes:
         _polyline(p, run, w, col)
 
 
