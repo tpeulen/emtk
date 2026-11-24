@@ -922,7 +922,11 @@ def _draw_choice(section: dict, model: Any, state: FormState, width: float) -> N
     name = section_name(section)
     values, labels = _options(section, model)
     current = getattr(model, section.get("attr", ""), None) if section.get("attr") else None
-    index = next((i for i, v in enumerate(values) if str(v) == str(current)), 0)
+    # A value that is none of the options (a device a settings file names that is not
+    # attached, say): the combo shows the first option, and picking that one must commit --
+    # else what is shown can never become what is set.
+    matched = next((i for i, v in enumerate(values) if str(v) == str(current)), None)
+    index = 0 if matched is None else matched
     style = str(section.get("style", "")).lower()
     if style in ("radio", "radio_list"):
         # "radio" puts the buttons on one line (AutoForm's inline radios);
@@ -942,7 +946,7 @@ def _draw_choice(section: dict, model: Any, state: FormState, width: float) -> N
             off = enabled is not None and i < len(enabled) and not enabled[i]
             if off:
                 _w.begin_disabled(True)
-            if _w.radio_button(_id(label, f"{name}{i}"), i == index) and i != index and not off:
+            if _w.radio_button(_id(label, f"{name}{i}"), i == matched) and i != matched and not off:
                 _commit(model, section, values[i], state)
             if off:
                 _w.end_disabled()
@@ -961,7 +965,7 @@ def _draw_choice(section: dict, model: Any, state: FormState, width: float) -> N
         _draw_editable_choice(section, model, state, width, key, values, labels, current)
         return
     picked = _overlays.take_choice(key)
-    if picked is not None and 0 <= picked < len(values) and picked != index:
+    if picked is not None and 0 <= picked < len(values) and picked != matched:
         _commit(model, section, values[picked], state)
         index = picked
     caption = labels[index] if labels else ""
