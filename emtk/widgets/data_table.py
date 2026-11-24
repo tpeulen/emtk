@@ -179,6 +179,14 @@ palette the application installs (:func:`emtk.style.use_palette`) applies.
 Values are sorted as values, never as their text, and only the visible rows are
 drawn, so a table of a hundred thousand rows costs what twenty cost.
 
+A ``source`` may also return a :class:`TableModel`: the model half of a model and
+view. The table asks it for the cells it draws and never copies its rows, so a model
+can serve a million rows from arrays and format a row only when it is shown. The
+filter box formats each row's cells once per change of the rows (or reads a model's
+:meth:`TableModel.column_text`), joins them into one search text, and tests that on
+each keystroke. A needle that contains the previous one only re-tests the rows that
+matched it, so typing narrows quickly even over half a million rows.
+
 :class:`TableBinding` owns the reading of a section against a model and the
 refresh when the source grows; :class:`DataTable` is the retained control that
 draws and takes input (``draw``/``press``/``drag``/``release``/``hover``/
@@ -233,6 +241,7 @@ def _takes_keyword(fn: Callable, name: str) -> bool:
 
 __all__ = [
     "TableColumn",
+    "TableModel",
     "DataTable",
     "TableBinding",
     "is_table_section",
@@ -532,6 +541,53 @@ def _sort_key(value: Any) -> tuple:
     return (1, 0.0, str(value).lower())
 
 
+class TableModel:
+    """Rows served on demand: the model half of a table's model and view.
+
+    A table over a model asks it for the cells it draws and never copies the rows, so a model
+    can serve a million rows from arrays, a file or a computation and format a cell only when it
+    is shown. A ``source`` that returns a :class:`TableModel` is shown through it
+    (:meth:`DataTable.set_model`).
+
+    Subclasses implement :meth:`keys`, :meth:`row_count` and :meth:`value`. They may also
+    implement :meth:`column_text` to give a whole column's text at once (a vectorised format),
+    which the filter box then reads instead of formatting every cell. A model whose rows change
+    raises :attr:`revision`.
+    """
+
+    #: Raised by the model when its rows change; the table re-reads, re-filters and re-sorts.
+    revision: int = 0
+
+    def keys(self) -> Sequence[str]:
+        """The column keys, left to right (the columns shown unless the spec lists its own)."""
+        raise NotImplementedError
+
+    def row_count(self) -> int:
+        """How many rows the model has."""
+        raise NotImplementedError
+
+    def value(self, index: int, key: str) -> Any:
+        """The value of one cell (the table formats it with the column's ``format``)."""
+        raise NotImplementedError
+
+    def column_text(self, key: str) -> Optional[Sequence[str]]:
+        """Every row's text in column *key* as the filter box matches it, or ``None``.
+
+        ``None`` (the default) lets the table format the cells itself, once per change of the
+        model; a model that can produce the column's text faster (one vectorised call) returns
+        it here.
+        """
+        return None
+
+    def __len__(self) -> int:
+        return self.row_count()
+
+
+#: Joins a row's cells in the filter's search text; no needle typed into the box contains it,
+#: so a match never spans two cells.
+_CELL_SEPARATOR = "\x00"
+
+
 class DataTable:
     """A sortable, filterable, virtualised table over records.
 
@@ -684,6 +740,18 @@ class DataTable:
         self.row_scale = float(row_scale)
         self.records: Sequence[Any] = ()
         self.arrays: Optional[Mapping[str, Sequence]] = None
+        #: The model the rows are served from (:meth:`set_model`), or ``None``.
+        self.model: Optional[TableModel] = None
+        #: The lower-cased search text of every row (its cells joined), built once per change
+        #: of the rows or columns: a keystroke in the filter box is then one substring test
+        #: per row, not a format of every cell.
+        self._search_rows: list = []
+        self._search_for: tuple = ()
+        #: ``{column key: lower-cased texts}`` for the per-column filters, same lifetime.
+        self._column_texts: dict = {}
+        #: ``(search token, needle, matching source indices)`` of the last filter: a needle
+        #: that contains it only re-tests those rows (typing narrows).
+        self._last_match: tuple = ((), "", [])
         self.sort_key_name: Optional[str] = None
         self.descending = False
         self.filter = TextInput("", "", placeholder="filter")
@@ -722,12 +790,21 @@ class DataTable:
         """Show *records*: mappings or objects, one per row."""
         self.records = records
         self.arrays = None
+        self.model = None
         self.revision += 1
 
     def set_arrays(self, arrays: Mapping[str, Sequence]) -> None:
         """Show a mapping of equal-length columns."""
         self.arrays = arrays
         self.records = ()
+        self.model = None
+        self.revision += 1
+
+    def set_model(self, model: TableModel) -> None:
+        """Show the rows *model* serves: cells are asked for as they are drawn, never copied."""
+        self.model = model
+        self.records = ()
+        self.arrays = None
         self.revision += 1
 
     def changed(self) -> None:
@@ -736,12 +813,16 @@ class DataTable:
 
     def row_count(self) -> int:
         """Rows in the source."""
+        if self.model is not None:
+            return int(self.model.row_count())
         if self.arrays is not None:
             return min((len(v) for v in self.arrays.values()), default=0)
         return len(self.records)
 
     def value(self, index: int, key: str) -> Any:
         """One cell's value."""
+        if self.model is not None:
+            return self.model.value(index, key)
         if self.arrays is not None:
             column = self.arrays.get(key)
             return column[index] if column is not None else None
@@ -798,17 +879,15 @@ class DataTable:
         needle = self.filter.text.strip().lower()
         indices = list(range(count))
         if needle:
-            indices = [
-                i for i in indices
-                if any(needle in c.text(self.value(i, c.key)).lower() for c in columns)
-            ]
+            indices = self._matching(needle, columns, count)
         by_key = {c.key: c for c in self.columns}
         for key, text in self.column_filters.items():
             needle_c = str(text).strip().lower()
             column = by_key.get(key)
             if not needle_c or column is None:
                 continue
-            indices = [i for i in indices if needle_c in column.text(self.value(i, key)).lower()]
+            texts = self._column_text(column, count)
+            indices = [i for i in indices if needle_c in texts[i]]
         if self.sort_key_name is not None:
             name = self.sort_key_name
             keyed = [(_sort_key(self.value(i, name)), i) for i in indices]
@@ -826,6 +905,51 @@ class DataTable:
         self._order = indices
         self._order_for = wanted
         return indices
+
+    def _search_token(self, columns: Sequence[TableColumn], count: int) -> tuple:
+        model_revision = getattr(self.model, "revision", None) if self.model is not None else None
+        return (self.revision, model_revision, count,
+                tuple((c.key, c.fmt, c.choices) for c in columns))
+
+    def _column_text(self, column: TableColumn, count: int) -> Sequence[str]:
+        """Every row's lower-cased text in *column*, cached until the rows or columns change."""
+        token = self._search_token(self.columns, count)
+        if self._search_for[:1] != (token,):
+            self._search_for = (token,)
+            self._search_rows = []
+            self._column_texts = {}
+        texts = self._column_texts.get(column.key)
+        if texts is None:
+            given = self.model.column_text(column.key) if self.model is not None else None
+            if given is not None and not column.fmt and not column.choices:
+                texts = [str(t).lower() for t in given]
+            else:
+                texts = [column.text(self.value(i, column.key)).lower() for i in range(count)]
+            self._column_texts[column.key] = texts
+        return texts
+
+    def _matching(self, needle: str, columns: Sequence[TableColumn], count: int) -> list[int]:
+        """Source indices of the rows whose cells (in *columns*) contain *needle*, in order.
+
+        A row's cells are formatted once per change of the rows and joined into one search
+        text, so a keystroke costs a substring test per row; a needle containing the last one
+        only re-tests the rows that matched it.
+        """
+        token = self._search_token(columns, count)
+        if self._search_for != (self._search_token(self.columns, count), token) \
+                or len(self._search_rows) != count:
+            per_column = [self._column_text(c, count) for c in columns]
+            self._search_rows = [_CELL_SEPARATOR.join(cells) for cells in zip(*per_column)] \
+                if per_column else [""] * count
+            self._search_for = (self._search_token(self.columns, count), token)
+        rows = self._search_rows
+        last_token, last_needle, last_hits = self._last_match
+        if last_token == token and last_needle and last_needle in needle:
+            hits = [i for i in last_hits if needle in rows[i]]
+        else:
+            hits = [i for i, text in enumerate(rows) if needle in text]
+        self._last_match = (token, needle, hits)
+        return hits
 
     def _tree_order(self, kept: Sequence[int], filtering: bool) -> list[int]:
         """*kept* (filtered, sorted) as a tree: children under their parent.
@@ -2154,7 +2278,9 @@ class TableBinding:
     def _column_specs(self, data: Any) -> list:
         declared = self._call(self.columns_source) if self.columns_source else None
         declared = list(declared) if declared else list(self._declared_columns)
-        if isinstance(data, Mapping):
+        if isinstance(data, TableModel):
+            keys = [str(k) for k in data.keys()]
+        elif isinstance(data, Mapping):
             keys = [str(k) for k in data]
         elif data:
             first = data[0]
@@ -2186,7 +2312,9 @@ class TableBinding:
             self.control.colour_values = str(mode) if mode in ("column", "table") else None
         data = self._call(self.source)
         size = None
-        if data is not None:
+        if isinstance(data, TableModel):
+            size = data.row_count()
+        elif data is not None:
             try:
                 size = len(data) if not isinstance(data, Mapping) else \
                     min((len(v) for v in data.values()), default=0)
@@ -2207,6 +2335,8 @@ class TableBinding:
             self._data_token = token
             if data is None:
                 self.control.set_records(())
+            elif isinstance(data, TableModel):
+                self.control.set_model(data)
             elif isinstance(data, Mapping):
                 self.control.set_arrays(data)
             else:
