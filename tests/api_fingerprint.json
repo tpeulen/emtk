@@ -1601,7 +1601,7 @@
    "set_tooltip": "def(text_)",
    "slider_float": "def(label, v, v_min, v_max, fmt='%.3f', flags=0)",
    "slider_int": "def(label, v, v_min, v_max, fmt='%d', flags=0)",
-   "small_button": "def(label)",
+   "small_button": "def(label, role=None)",
    "spacing": "def()",
    "splitter": "def(str_id, axis, thickness, long_axis_size, size1, size2, min_size1=0.0, min_size2=0.0, hover_extend=8.0, bar_margin=4.0, hover_visibility_delay=0.0)",
    "splitter_behavior": "def(box, item_id, axis, size1, size2, min_size1=0.0, min_size2=0.0, hover_extend=0.0, hover_visibility_delay=0.0, bg_col=None)",
@@ -6386,6 +6386,6 @@
    }
   }
  },
- "sha256": "c53ed62f1bcb15bdec15b903649baa2612cd021c5078d8671b6419292e820d89",
- "version": "0.1.50"
+ "sha256": "be72061afd2bb20de1aaee65bb43f5c8ec8a5a5fd0bb9dbe16e8030c0fe06811",
+ "version": "0.1.51"
 }

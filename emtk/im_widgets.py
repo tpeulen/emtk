@@ -980,11 +980,12 @@ def button(label: str, size=None, role: str | None = None) -> bool:
     return pressed
 
 
-def small_button(label: str) -> bool:
+def small_button(label: str, role: str | None = None) -> bool:
+    """``ImGui::SmallButton``: a line-high button; *role* colours it as :func:`button` does."""
     ctx = get_current_context()
     shown = _visible_label(label)
     width = ctx.draw.calc_text_size(shown)[0] + ctx.style.frame_padding[0]
-    return button(label, (width, ctx.p.line_height()))
+    return button(label, (width, ctx.p.line_height()), role=role)
 
 
 def action_button(label: str, tooltip: str, callback, accent: bool = False,

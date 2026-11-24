@@ -857,7 +857,8 @@ class ThemedButtonRole:
 
 #: The shipped roles. ``"default"`` (or ``None``) is the neutral button and has no entry.
 #: ``primary`` is the one main action of a panel (accent blue), ``success`` a confirming
-#: action (green), ``danger`` a destructive one (red). Light-theme fills are darker so the
+#: action (green), ``danger`` a destructive one (red), ``warning`` one that holds or
+#: interrupts without ending (amber). Light-theme fills are darker so the
 #: white text keeps its contrast; hover darkens there and lightens on the dark theme.
 BUTTON_ROLES: dict[str, ThemedButtonRole] = {
     "primary": ThemedButtonRole(
@@ -872,9 +873,16 @@ BUTTON_ROLES: dict[str, ThemedButtonRole] = {
         dark=ButtonRole((156, 52, 52), (172, 60, 60), (136, 44, 44)),
         light=ButtonRole((176, 48, 48), (158, 40, 40), (136, 32, 32)),
     ),
+    # an action that holds or interrupts without ending (Pause): amber, dark enough for
+    # white text on both themes
+    "warning": ThemedButtonRole(
+        dark=ButtonRole((150, 94, 8), (162, 102, 12), (132, 82, 6)),
+        light=ButtonRole((156, 92, 0), (142, 84, 0), (124, 72, 0)),
+    ),
 }
 #: Other spellings a spec may use for a role.
-ROLE_ALIASES: dict[str, str] = {"confirm": "success", "destructive": "danger", "accent": "primary"}
+ROLE_ALIASES: dict[str, str] = {"confirm": "success", "destructive": "danger", "accent": "primary",
+                                "pause": "warning", "start": "success", "stop": "danger"}
 
 
 def button_role(role: str | None, background: Colour) -> ButtonRole | None:

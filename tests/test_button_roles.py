@@ -157,3 +157,17 @@ def test_action_button_accent_is_the_success_role():
     expected = st.button_role("success", style.color(Col.WINDOW_BG))
     painter = _draw(style, lambda: im.action_button("Go", "tip", None, accent=True))
     assert expected.fill[:3] in _colours(painter)
+
+
+@pytest.mark.parametrize("dark", [True, False], ids=["dark", "light"])
+def test_a_small_button_takes_a_role_and_pause_is_amber(dark):
+    """Run bars use line-high buttons: Start green, Pause amber, Stop red."""
+    style = _style(dark)
+    background = style.color(Col.WINDOW_BG)
+    painter = _draw(style, lambda: (im.small_button("Start", role="start"), im.same_line(),
+                                    im.small_button("Pause", role="pause"), im.same_line(),
+                                    im.small_button("Stop", role="stop")))
+    colours = _colours(painter)
+    for role in ("success", "warning", "danger"):
+        assert st.button_role(role, background).fill[:3] in colours
+    assert st.button_role("pause", background) is st.button_role("warning", background)
