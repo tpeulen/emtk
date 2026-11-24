@@ -570,6 +570,11 @@
             <translation>Sous-graphiques</translation>
         </message>
         <message>
+            <location filename="emtk/widgets/chat.py" line="236" />
+            <source>System notice</source>
+            <translation>Avis du système</translation>
+        </message>
+        <message>
             <location filename="emtk/help_guide.py" line="571" />
             <source>This is the first tour step.</source>
             <translation>Ceci est la première étape de la visite.</translation>

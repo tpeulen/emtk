@@ -570,6 +570,11 @@
             <translation>Teildiagramme</translation>
         </message>
         <message>
+            <location filename="emtk/widgets/chat.py" line="236" />
+            <source>System notice</source>
+            <translation>Systemhinweis</translation>
+        </message>
+        <message>
             <location filename="emtk/help_guide.py" line="571" />
             <source>This is the first tour step.</source>
             <translation>Dies ist der erste Schritt der Tour.</translation>

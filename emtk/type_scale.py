@@ -82,6 +82,7 @@ ROLES: dict[str, int] = {
     "caption": -1,
     "body": 0,
     "code": 0,
+    "ui": 0,
     "h4": 1,
     "h3": 2,
     "h2": 3,
@@ -147,7 +148,7 @@ def factor(role: str = "body") -> float:
 
 
 #: Text role -> the :mod:`emtk.fonts` role that sets its face and size.
-_FONT_ROLE = {"body": "prose", "code": "code", "caption": "caption",
+_FONT_ROLE = {"body": "prose", "code": "code", "caption": "caption", "ui": "ui",
               "h1": "heading", "h2": "heading", "h3": "heading", "h4": "heading"}
 
 
@@ -160,8 +161,8 @@ def role_pt(role: str = "body") -> float:
     own = fonts.config().role(base_role).size
     if base_role == "caption" and own > 0:
         return float(own)
-    if base_role == "code":
-        return fonts.role_size_pt("code")
+    if base_role in ("code", "ui"):
+        return fonts.role_size_pt(base_role)
     return fonts.role_size_pt(base_role) * factor(role)
 
 

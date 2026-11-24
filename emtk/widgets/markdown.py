@@ -913,6 +913,9 @@ def render_markdown(
     content: str | list[MarkdownBlock],
     on_link: Callable[[str], None] | None = None,
     max_width: float | None = None,
+    *,
+    default_font: bool = False,
+    role: str | None = None,
 ) -> None:
     """Render Markdown blocks into the current EMTK layout with rich typography.
 
@@ -924,48 +927,74 @@ def render_markdown(
         Callback invoked when a link is clicked: ``on_link(url)``.
     max_width : float, optional
         Layout width limit in pixels.
+    default_font : bool, optional
+        When True, render paragraphs, headings and list items in the default
+        interface font (role ``ui``) instead of proportional prose.
+    role : str, optional
+        Explicit text role for body elements (e.g. ``"caption"`` or ``"body"``).
     """
     blocks = parse_markdown(content) if isinstance(content, str) else content
     if not blocks:
         return
 
     avail_w = max_width or im.get_content_region_avail()[0]
+    body_role = role or ("ui" if default_font else "body")
 
     for idx, block in enumerate(blocks):
         im.push_id(f"md_{idx}")
 
         if block.kind == "h1":
             im.dummy(0.0, 12.0)
-            push_text_style("h1")
-            im.text_colored(_style.HEADING_1, block.text)
-            pop_text_style()
+            if default_font:
+                push_text_style("ui", bold=True)
+                im.text_colored(_style.HEADING_1, block.text)
+                pop_text_style()
+            else:
+                push_text_style("h1")
+                im.text_colored(_style.HEADING_1, block.text)
+                pop_text_style()
             im.dummy(0.0, 2.0)
             im.separator()
             im.dummy(0.0, 6.0)
 
         elif block.kind == "h2":
             im.dummy(0.0, 10.0)
-            push_text_style("h2")
-            im.text_colored(_style.HEADING_2, block.text)
-            pop_text_style()
+            if default_font:
+                push_text_style("ui", bold=True)
+                im.text_colored(_style.HEADING_2, block.text)
+                pop_text_style()
+            else:
+                push_text_style("h2")
+                im.text_colored(_style.HEADING_2, block.text)
+                pop_text_style()
             im.dummy(0.0, 4.0)
 
         elif block.kind == "h3":
             im.dummy(0.0, 8.0)
-            push_text_style("h3")
-            im.text_colored(_style.HEADING_3, block.text)
-            pop_text_style()
+            if default_font:
+                push_text_style("ui", bold=True)
+                im.text_colored(_style.HEADING_3, block.text)
+                pop_text_style()
+            else:
+                push_text_style("h3")
+                im.text_colored(_style.HEADING_3, block.text)
+                pop_text_style()
             im.dummy(0.0, 3.0)
 
         elif block.kind == "h4":
             im.dummy(0.0, 6.0)
-            push_text_style("h4")
-            im.text_colored(_style.HEADING_4, block.text)
-            pop_text_style()
+            if default_font:
+                push_text_style("ui", bold=True)
+                im.text_colored(_style.HEADING_4, block.text)
+                pop_text_style()
+            else:
+                push_text_style("h4")
+                im.text_colored(_style.HEADING_4, block.text)
+                pop_text_style()
             im.dummy(0.0, 2.0)
 
         elif block.kind == "p":
-            draw_inline(block.text, on_link, f"p{idx}")
+            draw_inline(block.text, on_link, f"p{idx}", role=body_role)
             im.dummy(0.0, 4.0)
 
         elif block.kind == "math":
@@ -1042,10 +1071,10 @@ def render_markdown(
             adm_color = adm_colors.get(block.arg, _style.TEXT_NOTE)
             adm_title = block.items[0] if block.items else block.arg.capitalize()
             im.dummy(0.0, 2.0)
-            push_text_style("body", bold=True)
+            push_text_style(body_role, bold=True)
             im.text_colored(adm_color, f"[{adm_title}]")
             pop_text_style()
-            draw_inline(block.text, on_link, f"adm{idx}")
+            draw_inline(block.text, on_link, f"adm{idx}", role=body_role)
             im.dummy(0.0, 4.0)
 
         elif block.kind == "table" and block.items:
@@ -1066,15 +1095,16 @@ def render_markdown(
                                 cell_text, on_link, f"c{idx}_{r_idx}_{c_idx}",
                                 colour=_style.HEADING_1 if r_idx == 0 else None,
                                 bold=r_idx == 0,
+                                role=body_role,
                             )
                             continue
                         clean_cell, _ = _format_inline_text(cell_text)
                         if r_idx == 0:
-                            push_text_style("body", bold=True)
+                            push_text_style(body_role, bold=True)
                             _aligned_cell(clean_cell, align, _style.HEADING_1)
                             pop_text_style()
                         else:
-                            push_text_style("body")
+                            push_text_style(body_role)
                             _aligned_cell(clean_cell, align, None)
                             pop_text_style()
                 im.end_table()
@@ -1082,7 +1112,7 @@ def render_markdown(
 
         elif block.kind == "list_item":
             bullet_sym = block.arg if block.arg and not block.arg.startswith(("-", "*", "+")) else "•"
-            draw_inline(block.text, on_link, f"li{idx}", prefix=f"  {bullet_sym}  ")
+            draw_inline(block.text, on_link, f"li{idx}", prefix=f"  {bullet_sym}  ", role=body_role)
             im.dummy(0.0, 2.0)
 
         elif block.kind == "hr":

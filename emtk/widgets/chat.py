@@ -181,12 +181,20 @@ def draw_chat_transcript(
     on_insert_code: Callable[[str], None] | None = None,
     on_replace_code: Callable[[str], None] | None = None,
     on_link: Callable[[str], None] | None = None,
+    *,
+    default_font: bool = True,
 ) -> None:
     """Draw the conversation transcript inside an immediate-mode child container.
 
     Message prose is rendered as Markdown (bold, lists, headings, ``[title](target)``
     links); ``on_link(target)`` is called when a link is clicked. Without ``on_link``
     web links open in the system browser and other targets are inert.
+
+    Parameters
+    ----------
+    default_font : bool, optional
+        When True (the default), message text renders in the interface's default
+        font for visual unity across the chat and host application.
     """
     if on_link is None:
         on_link = _open_web_link
@@ -208,11 +216,76 @@ def draw_chat_transcript(
         im.end_child()
         return
 
-    for idx, msg in enumerate(messages):
-        im.push_id(f"msg_{idx}")
+    i = 0
+    n = len(messages)
+    while i < n:
+        msg = messages[i]
+        role = msg.role.lower()
+
+        if role == "system":
+            # Group consecutive system messages into a single foldable box
+            group = [msg]
+            j = i + 1
+            while j < n and messages[j].role.lower() == "system":
+                group.append(messages[j])
+                j += 1
+
+            im.push_id(f"sys_grp_{i}")
+            if len(group) == 1:
+                content = (group[0].content or "").strip()
+                first_line = content.splitlines()[0] if content else tr("System notice", domain="emtk")
+                if len(first_line) > 55:
+                    first_line = first_line[:52] + "..."
+                header_title = f"[System] {first_line}##sys_hdr"
+            else:
+                skills = []
+                for m in group:
+                    c = (m.content or "").strip()
+                    m_skill = re.search(r"Skill\s+([\w-]+)", c)
+                    if m_skill:
+                        skills.append(m_skill.group(1))
+                if skills:
+                    if len(skills) <= 2:
+                        summary = f"{len(group)} skills: {', '.join(skills)}"
+                    else:
+                        summary = f"{len(group)} skills: {skills[0]}, {skills[1]} (+{len(skills)-2} more)"
+                else:
+                    first_line = (group[0].content or "").strip().splitlines()[0] if group[0].content else ""
+                    if len(first_line) > 35:
+                        first_line = first_line[:32] + "..."
+                    summary = f"{len(group)} notifications: {first_line}"
+                header_title = f"[System] {summary}##sys_hdr"
+
+            store = im.get_current_context().get_storage(im.get_current_context().get_id("sys_hdr"))
+            is_open = im.collapsing_header(header_title, open_=store.setdefault("open", False))
+            store["open"] = is_open
+
+            if is_open:
+                im.indent(10.0)
+                from ..type_scale import pop_text_style, push_text_style
+
+                push_text_style("caption")
+                for s_idx, s_msg in enumerate(group):
+                    if s_idx > 0:
+                        im.dummy(0.0, 2.0)
+                    if s_msg.content:
+                        from .markdown import render_markdown
+
+                        render_markdown(s_msg.content, on_link=on_link, default_font=default_font, role="caption")
+                pop_text_style()
+                im.unindent(10.0)
+
+            im.dummy(0.0, 2.0)
+            im.separator()
+            im.dummy(0.0, 2.0)
+            im.pop_id()
+
+            i = j
+            continue
+
+        im.push_id(f"msg_{i}")
 
         # Sender header badge
-        role = msg.role.lower()
         if role == "user":
             im.text_colored(_style.TEXT_NOTE, tr("> You", domain="emtk"))
         elif role == "assistant":
@@ -237,15 +310,16 @@ def draw_chat_transcript(
                 if b_type == "text":
                     from .markdown import render_markdown
 
-                    render_markdown(b_content, on_link=on_link)
+                    render_markdown(b_content, on_link=on_link, default_font=default_font)
                 elif b_type == "code":
-                    im.dummy(0.0, 3.0)
+                    im.dummy(0.0, 2.0)
                     lang_tag = f" [{b_lang}]" if b_lang else ""
                     im.text_disabled(tr("Code", domain="emtk") + lang_tag)
                     im.same_line()
                     if im.small_button(tr("Copy", domain="emtk") + f"##c_{b_idx}"):
                         try:
                             from ..clipboard import set_clipboard_text
+
                             set_clipboard_text(b_content)
                         except Exception:
                             pass
@@ -265,7 +339,7 @@ def draw_chat_transcript(
                     im.push_style_color(Col.FRAME_BG, _style.CODE_BG)
                     im.text_wrapped(b_content)
                     im.pop_style_color()
-                    im.dummy(0.0, 3.0)
+                    im.dummy(0.0, 2.0)
 
         # Tool calls attached to the message
         if msg.tool_calls:
@@ -300,10 +374,11 @@ def draw_chat_transcript(
         if msg.status == "streaming":
             im.text_colored(_style.TEXT_TIP, tr("... Thinking...", domain="emtk"))
 
-        im.dummy(0.0, 4.0)
+        im.dummy(0.0, 2.0)
         im.separator()
-        im.dummy(0.0, 4.0)
+        im.dummy(0.0, 2.0)
         im.pop_id()
+        i += 1
 
     if isinstance(history, ChatHistory) and history.auto_scroll:
         im.set_scroll_here_y(1.0)

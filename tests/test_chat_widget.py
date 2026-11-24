@@ -109,3 +109,49 @@ def test_chat_transcript_link_click_routes_to_on_link():
     clicked: list[str] = []
     _transcript_frames(history, clicked.append, click_on="FRET")
     assert clicked == ["docs/a.md#The four factors"]
+
+
+def test_chat_transcript_uses_default_font():
+    """By default, chat transcript renders using the default interface font for visual unity."""
+    history = ChatHistory()
+    history.add_message("assistant", "Hello world in default font.")
+
+    # Default font enabled: font_spec is None (the default interface font)
+    p_default = RecordingPainter()
+    with emtk.frame(p_default, (0, 0, 400, 300)):
+        im.begin("Chat Panel")
+        draw_chat_transcript(history, size=(380.0, 250.0))
+        im.end()
+    assert all(m.get("font_spec") is None for m in p_default.text_metadata)
+
+    # Opting out of default font pushes the prose face (e.g. Verdana)
+    p_prose = RecordingPainter()
+    with emtk.frame(p_prose, (0, 0, 400, 300)):
+        im.begin("Chat Panel")
+        draw_chat_transcript(history, size=(380.0, 250.0), default_font=False)
+        im.end()
+    assert any(m.get("font_spec") is not None for m in p_prose.text_metadata)
+
+
+def test_system_messages_render_in_foldable_box():
+    """System messages fold into a collapsible header box rather than taking vertical space."""
+    history = ChatHistory()
+    history.add_message("user", "Run analysis")
+    history.add_message("system", "Skill grill-the-user (matched)")
+    history.add_message("system", "Skill alex-burst-analysis (matched)")
+    history.add_message("system", "Skill burst-selection (matched)")
+    history.add_message("system", "Skill burst-search (matched)")
+
+    p = RecordingPainter()
+    with emtk.frame(p, (0, 0, 400, 500)):
+        im.begin("Chat Panel")
+        draw_chat_transcript(history, size=(380.0, 450.0))
+        im.end()
+
+    drawn = " ".join(t[5] for t in p.texts)
+    assert "[System]" in drawn
+    assert "4 skills" in drawn or "grill-the-user" in drawn
+    # Closed by default: the individual body messages are folded
+    assert drawn.count("[System]") == 1  # Grouped into a single header instead of 4 separate headers
+
+
