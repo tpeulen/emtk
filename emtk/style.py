@@ -144,6 +144,8 @@ __all__ = [
     "ROLE_ALIASES",
     "button_role",
     "set_button_role",
+    "set_role_policy",
+    "role_for",
     "parse_colour",
     "relative_luminance",
     "contrast_ratio",
@@ -902,6 +904,36 @@ def button_role(role: str | None, background: Colour) -> ButtonRole | None:
         known = ", ".join(sorted({"default", *BUTTON_ROLES, *ROLE_ALIASES}))
         raise ValueError(f"{role!r} is not a button role ({known})")
     return themed.resolve(background)
+
+
+#: An application's rule for a button's role from its label (see :func:`set_role_policy`).
+_ROLE_POLICY = None
+
+
+def set_role_policy(policy):
+    """Let an application colour buttons by what they do, everywhere at once.
+
+    *policy* is ``policy(label, role) -> role``: it gets the button's visible label and the
+    role its caller declared (``None`` for none) and returns the role to draw. An application
+    with many tools uses it to keep one colour per kind of action -- Start, Run and Fit green,
+    Pause amber, Stop and Delete red -- without every caller agreeing by hand. ``None``
+    removes it. Returns the previous policy.
+    """
+    global _ROLE_POLICY
+    previous, _ROLE_POLICY = _ROLE_POLICY, policy
+    return previous
+
+
+def role_for(label: str, role: str | None) -> str | None:
+    """The role a button labelled *label* is drawn with: the application's policy's answer for
+    the declared *role* (:func:`set_role_policy`), or *role* itself without a policy."""
+    policy = _ROLE_POLICY
+    if policy is None:
+        return role
+    try:
+        return policy(label, role)
+    except Exception:  # noqa: BLE001 - a broken policy draws the declared role
+        return role
 
 
 def set_button_role(name: str, role: ThemedButtonRole) -> ThemedButtonRole | None:

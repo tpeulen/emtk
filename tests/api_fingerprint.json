@@ -3471,7 +3471,9 @@
    "most_readable": "def(background, *candidates)",
    "parse_colour": "def(value)",
    "relative_luminance": "def(colour)",
+   "role_for": "def(label, role)",
    "set_button_role": "def(name, role)",
+   "set_role_policy": "def(policy)",
    "use_palette": "def(colours)",
    "with_alpha": "def(colour, alpha)"
   },
@@ -6386,6 +6388,6 @@
    }
   }
  },
- "sha256": "be72061afd2bb20de1aaee65bb43f5c8ec8a5a5fd0bb9dbe16e8030c0fe06811",
- "version": "0.1.51"
+ "sha256": "8b1b4de828d535b7d5bc8b24797248bb9ebdea4c9e7a44b665888ea1eda186cd",
+ "version": "0.1.52"
 }

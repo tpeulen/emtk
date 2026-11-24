@@ -171,3 +171,33 @@ def test_a_small_button_takes_a_role_and_pause_is_amber(dark):
     for role in ("success", "warning", "danger"):
         assert st.button_role(role, background).fill[:3] in colours
     assert st.button_role("pause", background) is st.button_role("warning", background)
+
+
+def test_an_application_policy_colours_buttons_by_what_they_do():
+    """One rule for a whole application: the policy sees the label and the declared role."""
+    style = _style(True)
+    background = style.color(Col.WINDOW_BG)
+
+    def policy(label, role):
+        if label.split()[0] in ("Run", "Start") and role in (None, "primary"):
+            return "success"
+        return role
+
+    previous = st.set_role_policy(policy)
+    try:
+        assert st.role_for("Run", "primary") == "success" and st.role_for("Run", "danger") == "danger"
+        colours = _colours(_draw(style, lambda: (im.button("Run", role="primary"),
+                                                 im.small_button("Start##bar"))))
+        assert st.button_role("success", background).fill[:3] in colours
+        assert st.button_role("primary", background).fill[:3] not in colours
+    finally:
+        st.set_role_policy(previous)
+    assert st.role_for("Run", "primary") == "primary"
+
+
+def test_a_broken_policy_draws_the_declared_role():
+    previous = st.set_role_policy(lambda label, role: 1 / 0)
+    try:
+        assert st.role_for("Run", "danger") == "danger"
+    finally:
+        st.set_role_policy(previous)

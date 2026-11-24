@@ -938,8 +938,10 @@ def button(label: str, size=None, role: str | None = None) -> bool:
     not reach a role button -- the role is the declaration.
     """
     ctx = get_current_context()
-    roled = _role_colours(ctx, role)
+    from . import style as _style  # noqa: PLC0415
+
     shown = _visible_label(label)
+    roled = _role_colours(ctx, _style.role_for(shown, role))
     width, height = _calc_item_size(
         size,
         ctx.draw.calc_text_size(shown)[0] + ctx.style.frame_padding[0] * 2.0,
