@@ -2970,6 +2970,67 @@ def annotation(x: float, y: float, col, pix_offset=(0.0, 0.0), clamp: bool = Fal
                            (float(pix_offset[0]), float(pix_offset[1])), bg, fg, bool(clamp), text))
 
 
+class DragTextResult(NamedTuple):
+    modified: bool
+    offset: tuple
+    clicked: bool
+    hovered: bool
+    held: bool
+
+
+def drag_text(n_id: int, text: str, offset=(-8.0, 8.0), col=None, text_col=None,
+              flags: int = 0) -> DragTextResult:
+    """emtk: a text box pinned to the plot area (not to the data) that can be dragged.
+
+    What a fit-quality box (chi2, Durbin-Watson) needs: it stays where it was put
+    while the data pans and zooms under it, and the user can move it off a curve.
+    *offset* is in pixels from the plot area's top-left corner; a negative
+    component counts from the right (or bottom) edge to the box's far side, so
+    ``(-8, 8)`` keeps it in the top-right corner however the plot is resized. The
+    box never leaves the plot area. *col* fills the box (default translucent
+    blue), *text_col* colours the text (default: readable on *col*). Returns
+    ``(modified, offset, clicked, hovered, held)``; after a drag *offset* is from
+    the top-left corner.
+    """
+    plot = _require_plot("drag_text")
+    ctx = _ctx()
+    setup_lock()
+    pr = plot.plot_rect
+    pad = gp.style.annotation_padding
+    lines = str(text).split("\n")
+    width = max((I.calc_text_size(line)[0] for line in lines), default=0.0)
+    size = (width + 2 * pad[0], I.text_line_height() * len(lines) + 2 * pad[1])
+
+    def place(ox, oy):
+        x = pr[0] + ox if ox >= 0 else pr[2] + ox - size[0]
+        y = pr[1] + oy if oy >= 0 else pr[3] + oy - size[1]
+        x = min(max(x, pr[0]), max(pr[0], pr[2] - size[0]))
+        y = min(max(y, pr[1]), max(pr[1], pr[3] - size[1]))
+        return x, y
+
+    x, y = place(float(offset[0]), float(offset[1]))
+    clicked = hovered = held = modified = False
+    if not has_flag(flags, I.DRAG_TOOL_FLAGS_NO_INPUTS):
+        ctx.set_next_item_allow_overlap()
+        hovered, held, clicked = ctx.button_behavior(
+            (x, y, size[0], size[1]), (*ctx._ids, "#IMPLOT_DRAG_TEXT", n_id))
+    out = (float(offset[0]), float(offset[1]))
+    if held and _mouse_dragging():
+        dx, dy = ctx.io.mouse_delta
+        if dx or dy:
+            x, y = place(x + dx - pr[0], y + dy - pr[1])
+            out, modified = (x - pr[0], y - pr[1]), True
+    bg = _rgba(col) or (0, 0, 255, 100)
+    fg = _rgba(text_col) if text_col is not None else I.calc_text_color(bg)
+
+    def render():
+        _fill((x, y, x + size[0], y + size[1]), bg)
+        _add_text((x + pad[0], y + pad[1]), fg, "\n".join(lines))
+
+    _items._queue(render)
+    return DragTextResult(modified, out, clicked, hovered, held)
+
+
 def _tag(axis: int, v: float, col, fmt=None, *args, round: bool = False) -> None:
     plot = gp.current_plot
     setup_lock()
