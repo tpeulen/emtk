@@ -364,6 +364,16 @@ def setup_axis_scale(axis: int, scale, inverse=None, data=None) -> None:
     _apply_axis_scale(ax, scale, inverse, data)
 
 
+def axis_is_log(axis: int) -> bool:
+    """emtk: whether *axis* of the current plot draws log10 -- the user's pick in the axis menu
+    over the code's setup -- so a plot can draw what a log axis can show (nothing <= 0). Call
+    it between ``begin_plot`` and the first plot item."""
+    plot = _setup_plot("axis_is_log")
+    ax = plot.axes[axis]
+    user = getattr(ax, "user_scale", None)
+    return (user if user is not None else ax.scale) == I.SCALE_LOG10
+
+
 def _apply_axis_scale(ax, scale, inverse=None, data=None) -> None:
     if callable(scale):
         ax.scale = I.IMPLOT_AUTO
@@ -3953,7 +3963,7 @@ globals().update(_cpp_names())
 __all__ += [n for n in _cpp_names()]
 __all__ += [
     "begin_plot", "end_plot", "begin_subplots", "end_subplots", "setup_axis", "setup_axis_limits",
-    "setup_axis_format", "setup_axis_links", "setup_axis_ticks", "setup_axis_scale",
+    "setup_axis_format", "setup_axis_links", "setup_axis_ticks", "setup_axis_scale", "axis_is_log",
     "setup_axis_limits_constraints", "setup_axis_zoom_constraints", "setup_axes", "setup_axes_limits",
     "setup_legend", "setup_mouse_text", "setup_finish", "set_next_axis_limits", "set_next_axis_links",
     "set_next_axis_to_fit", "set_next_axes_limits", "set_next_axes_to_fit", "set_axis", "set_axes",

@@ -56,3 +56,24 @@ def test_a_scale_picked_in_the_axis_menu_stays():
     y.user_scale = implot.SCALE_LINEAR     # what the menu's Log Scale checkbox stores
     plot.frame(scale=implot.SCALE_LOG10)
     assert plot.axes[implot.AXIS_Y1].scale == implot.SCALE_LINEAR
+
+
+def test_axis_is_log_reports_the_user_s_pick():
+    seen = []
+    plot = _Plot()
+
+    from emtk import implot as ip
+    real = ip.plot_line
+
+    def spy(*a, **k):
+        seen.append(ip.axis_is_log(ip.AXIS_Y1))
+        return real(*a, **k)
+
+    ip.plot_line = spy
+    try:
+        plot.frame()
+        plot.axes[ip.AXIS_Y1].user_scale = ip.SCALE_LOG10    # the menu's Log Scale
+        plot.frame()
+    finally:
+        ip.plot_line = real
+    assert seen == [False, True]
