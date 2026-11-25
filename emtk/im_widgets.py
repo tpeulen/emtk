@@ -614,10 +614,17 @@ def text_colored(col, s: str) -> None:
         lines = [wrapped for line in lines for wrapped in _wrapped_lines(ctx, line, wrap_width)]
     width = max((ctx.p.text_width(line) for line in lines), default=0.0)
     height = ctx.p.line_height() * len(lines)
+    pad = 0.0
+    if getattr(ctx, "_align_text_to_frame", False):
+        # AlignTextToFramePadding: the text row is a frame tall and the text sits below its
+        # top padding -- level with the framed buttons and choices beside it
+        ctx._align_text_to_frame = False
+        pad = float(ctx.style.frame_padding[1])
+        height += 2.0 * pad
     box = ctx.layout.row(height=max(height, ctx.p.line_height()), width=width)
     ctx.item_add(box)
     for index, line in enumerate(lines):
-        ctx.draw.add_text((box[0], box[1] + index * ctx.p.line_height()), col, line)
+        ctx.draw.add_text((box[0], box[1] + pad + index * ctx.p.line_height()), col, line)
 
 
 def text_disabled(s: str) -> None:
@@ -977,8 +984,12 @@ def button(label: str, size=None, role: str | None = None) -> bool:
         _nav_ring(ctx, box, ctx.get_id(label))
     if shown:
         tw, th = ctx.draw.calc_text_size(shown)
+        # centred on the LINE, as a combo's or a framed text's label sits (frame padding above
+        # the line): a real font measures a label shorter than its line, and centring that
+        # measure put button labels a few pixels below the text beside them in a toolbar
+        line = ctx.p.line_height() if "\n" not in shown else th
         ctx.draw.add_text((box[0] + (box[2] - tw) * 0.5,
-                           box[1] + (box[3] - th) * 0.5), text_colour, shown)
+                           box[1] + (box[3] - line) * 0.5), text_colour, shown)
     return pressed
 
 
@@ -1937,7 +1948,10 @@ def combo(label: str, current: int, items: Sequence[str],
     arrow = height * 0.32
     ax = frame[0] + frame_w - ctx.style.frame_padding[0] - arrow * 1.2
     ctx.draw.push_clip_rect((frame[0], frame[1]), (ax - 2.0, frame[1] + height))
-    ctx.draw.add_text((frame[0] + ctx.style.frame_padding[0], frame[1]), _col(Col.TEXT), str(shown))
+    # the caption on the frame's line, as a button's label: frame padding above it (it sat on
+    # the frame's top edge -- 1.5 px off at the default padding, a whole step in a toolbar's)
+    ty = frame[1] + max(0.0, (height - ctx.p.line_height()) * 0.5)
+    ctx.draw.add_text((frame[0] + ctx.style.frame_padding[0], ty), _col(Col.TEXT), str(shown))
     ctx.draw.pop_clip_rect()
     cy = frame[1] + height / 2.0
     ctx.draw.add_triangle_filled((ax, cy - arrow * 0.45), (ax + arrow * 1.2, cy - arrow * 0.45),
