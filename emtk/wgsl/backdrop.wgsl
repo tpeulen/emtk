@@ -7,8 +7,9 @@
 // half resolution -- the blur hides the lost detail and costs a quarter of the taps), and
 // composited back under the modal window and everything drawn after it.
 //
-// One shader does both jobs: `step` = (0, 0) copies the texture unchanged (the same tap
-// read 2N+1 times, weights summing to one), any other step blurs along it. The
+// `fs_blur` blurs along `step`; `fs_copy` copies (one tap -- the copy runs at full size
+// every frame a modal window is open, so a blur loop with a zero step would cost 25 taps
+// and 25 exponentials a pixel for nothing). The
 // vertex stage makes a triangle covering the target from the vertex index alone, so no
 // buffer is bound.
 
@@ -53,4 +54,9 @@ fn fs_blur(in : BlurOut) -> @location(0) vec4<f32> {
         weights = weights + w;
     }
     return sum / weights;
+}
+
+@fragment
+fn fs_copy(in : BlurOut) -> @location(0) vec4<f32> {
+    return textureSampleLevel(source, linear_sampler, in.uv, 0.0);
 }

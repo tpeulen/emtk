@@ -399,7 +399,32 @@ def test_a_surface_renders_a_frame_through_the_browser_backend(js_device, modal,
     called = [entry[0] for entry in log]
     assert "queue.submit" in called
     assert "pass.draw" in called
-    # Frosted: the scene offscreen, two blur passes, the copy back, the blurred
-    # rectangle over it and the rest of the frame on top.
+    # Frosted: the scene offscreen, two blur passes, the blurred rectangle (here the whole
+    # frame, so no sharp copy under it) and the rest of the frame on top.
     passes = called.count("encoder.beginRenderPass")
-    assert passes == (6 if modal else 1), called
+    assert passes == (5 if modal else 1), called
+
+
+def test_an_unchanged_backdrop_reuses_its_blur(js_device, caplog):
+    """Behind a modal window nothing usually changes: the second frame skips rendering the
+    scene and blurring it (the copy, the blurred rectangle and the window remain); a change
+    behind blurs again."""
+    from emtk.app import ControlSurface
+
+    device, log = js_device
+    panel = _Panel(modal=True)
+    surface = ControlSurface(panel, background=(20, 20, 24))
+    surface.attach(device, "bgra8unorm", 96, 64, 1.0)
+    view = _JsLike("canvas.getCurrentTexture().createView()", log)
+
+    def passes():
+        before = len(log)
+        surface.render(view)
+        return [e[0] for e in log[before:]].count("encoder.beginRenderPass")
+
+    assert passes() == 5
+    assert passes() == 2   # reused: the blurred rectangle (the whole frame), the window over it
+    panel.draw = (lambda draw: lambda p, x, y, w, h: (p.fill_rect(x, y, 3, 3, (9, 9, 9, 255)),
+                                                       draw(p, x, y, w, h)))(panel.draw)
+    assert passes() == 5   # something behind changed: blurred again
+    assert "failed to draw" not in caplog.text, caplog.text

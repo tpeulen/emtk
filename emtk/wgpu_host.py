@@ -348,6 +348,12 @@ class WgpuRenderer:
         #: format, its layout, and the offscreen textures by ``(name, size, format)``.
         self._blur_pipelines: dict = {}
         self._blur_layout = None
+        #: What the last frosted frame blurred (:meth:`_render_frosted`): behind a modal window
+        #: nothing usually changes, so an unchanged scene reuses its blur -- two cheap passes
+        #: instead of rendering the scene and blurring it again every frame.
+        self._frost_key = None
+        #: Frosted frames that blurred, and that reused the blur (tests, profiling).
+        self.frost_stats = {"blurred": 0, "reused": 0}
         self._blur_sampler = None
         self._blur_textures: dict = {}
 
@@ -724,9 +730,10 @@ class WgpuRenderer:
         render_pass.set_vertex_buffer(0, buffer)
         render_pass.draw(count, 1, first, 0)
 
-    def _blur_pipeline(self, format: str):
-        """The fullscreen copy/blur pipeline of ``backdrop.wgsl`` for *format*."""
-        got = self._blur_pipelines.get(format)
+    def _blur_pipeline(self, format: str, entry: str = "fs_blur"):
+        """The fullscreen blur (``fs_blur``) or copy (``fs_copy``) pipeline of
+        ``backdrop.wgsl`` for *format*."""
+        got = self._blur_pipelines.get((format, entry))
         if got is not None:
             return got
         wgpu = _wgpu()
@@ -751,14 +758,14 @@ class WgpuRenderer:
         module = device.create_shader_module(label="emtk.backdrop",
                                              code=load_wgsl(BACKDROP_SHADER))
         pipeline = device.create_render_pipeline(
-            label=f"emtk.backdrop[{format}]",
+            label=f"emtk.backdrop[{format},{entry}]",
             layout=device.create_pipeline_layout(bind_group_layouts=[self._blur_layout]),
             vertex={"module": module, "entry_point": "vs_fullscreen", "buffers": []},
-            fragment={"module": module, "entry_point": "fs_blur",
+            fragment={"module": module, "entry_point": entry,
                       "targets": [{"format": format}]},
             primitive={"topology": wgpu.PrimitiveTopology.triangle_list},
         )
-        self._blur_pipelines[format] = pipeline
+        self._blur_pipelines[(format, entry)] = pipeline
         return pipeline
 
     def _blur_texture(self, name: str, width: int, height: int, format: str):
@@ -788,7 +795,7 @@ class WgpuRenderer:
         uniforms = np.array([step[0], step[1], sigma, 0.0], dtype=np.float32)
         buffer = device.create_buffer_with_data(
             data=uniforms, usage=wgpu.BufferUsage.UNIFORM)
-        pipeline = self._blur_pipeline(format)
+        pipeline = self._blur_pipeline(format, "fs_copy" if tuple(step) == (0.0, 0.0) else "fs_blur")
         group = device.create_bind_group(
             layout=self._blur_layout,
             entries=[
@@ -809,33 +816,10 @@ class WgpuRenderer:
         render_pass.draw(3, 1, 0, 0)
         render_pass.end()
 
-    def _render_frosted(self, painter, width, height, view, background, format, mark) -> int:
-        """:meth:`render` for a frame with a :meth:`~.quad_painter.QuadPainter.backdrop`.
-
-        What was drawn before the marker is rendered into a texture, blurred into a
-        half-size one (horizontal, then vertical) and drawn back: sharp everywhere,
-        blurred inside the backdrop's rectangle. Then the rest of the frame -- the
-        tint, the modal window and whatever comes after -- is drawn over it. Five
-        passes on a frame that has a modal window open, one on every other frame.
-        """
-        np = _numpy()
-        format = str(format or self.format)
-        data = np.ascontiguousarray(painter.vertices(), dtype=np.float32)
-        count = int(data.shape[0])
-        split, (bx, by, bw, bh), radius = mark
-        split = max(0, min(int(split), count))
-        self._upload_atlas()
-        self._upload_images()
-        bind = self._bind(width, height)
-        buffer = self._upload_vertices(data)
-        w, h = max(1, int(width)), max(1, int(height))
-        hw, hh = max(1, w // 2), max(1, h // 2)
-        scene = self._blur_texture("scene", w, h, format)
-        half_a = self._blur_texture("half_a", hw, hh, format)
-        half_b = self._blur_texture("half_b", hw, hh, format)
-        device = self.device
-        encoder = device.create_command_encoder(label="emtk.ui.frosted")
-
+    def _blur_scene(self, encoder, bind, buffer, split, format, background, scene, half_a,
+                    half_b, radius, w, h) -> None:
+        """Render the frame's part before the backdrop into *scene* and blur it into *half_b*
+        (horizontal into *half_a*, then vertical)."""
         attachment = {"view": scene.create_view(), "resolve_target": None,
                       "load_op": "clear", "store_op": "store",
                       "clear_value": _clear_value(background if background is not None
@@ -852,12 +836,57 @@ class WgpuRenderer:
         self._blur_pass(encoder, half_a, half_b.create_view(), format,
                         step=(0.0, spacing / h), sigma=sigma_taps)
 
+    def _render_frosted(self, painter, width, height, view, background, format, mark) -> int:
+        """:meth:`render` for a frame with a :meth:`~.quad_painter.QuadPainter.backdrop`.
+
+        What was drawn before the marker is rendered into a texture, blurred into a
+        half-size one (horizontal, then vertical) and drawn back: sharp everywhere,
+        blurred inside the backdrop's rectangle. Then the rest of the frame -- the
+        tint, the modal window and whatever comes after -- is drawn over it.
+
+        Cheap on any renderer, a software rasteriser too: the blur runs at a quarter of the
+        resolution (a Gaussian of a few pixels loses nothing there, upsampled linearly), and
+        only when what lies behind changed -- the scene's vertices, size, format, radius,
+        background and atlases are its key. An unchanged backdrop costs a full-size copy and
+        the blurred rectangle: two one-tap passes before the window.
+        """
+        np = _numpy()
+        format = str(format or self.format)
+        data = np.ascontiguousarray(painter.vertices(), dtype=np.float32)
+        count = int(data.shape[0])
+        split, (bx, by, bw, bh), radius = mark
+        split = max(0, min(int(split), count))
+        self._upload_atlas()
+        self._upload_images()
+        bind = self._bind(width, height)
+        buffer = self._upload_vertices(data)
+        w, h = max(1, int(width)), max(1, int(height))
+        # the blur's resolution: a quarter for a reach of a few pixels and more, else a half
+        down = 4 if float(radius) >= 4.0 else 2
+        hw, hh = max(1, w // down), max(1, h // down)
+        scene = self._blur_texture("scene", w, h, format)
+        half_a = self._blur_texture("half_a", hw, hh, format)
+        half_b = self._blur_texture("half_b", hw, hh, format)
+        device = self.device
+        encoder = device.create_command_encoder(label="emtk.ui.frosted")
+        key = (hash(data[:split].tobytes()), w, h, format, float(radius),
+               tuple(background) if background is not None else None,
+               self._glyph_version, self._image_version)
+        if key != self._frost_key:
+            self._blur_scene(encoder, bind, buffer, split, format, background, scene,
+                             half_a, half_b, radius, w, h)
+            self._frost_key = key
+            self.frost_stats["blurred"] += 1
+        else:
+            self.frost_stats["reused"] += 1
+
         x0, y0 = max(0, int(bx)), max(0, int(by))
         x1, y1 = min(w, int(round(bx + bw))), min(h, int(round(by + bh)))
-        self._blur_pass(encoder, scene, view, format)
+        if (x0, y0, x1, y1) != (0, 0, w, h):   # the sharp scene shows outside the backdrop
+            self._blur_pass(encoder, scene, view, format)
         if x1 > x0 and y1 > y0:
             self._blur_pass(encoder, half_b, view, format, scissor=(x0, y0, x1 - x0, y1 - y0),
-                            load=True)
+                            load=(x0, y0, x1, y1) != (0, 0, w, h))
         over = encoder.begin_render_pass(color_attachments=[
             {"view": view, "resolve_target": None, "load_op": "load", "store_op": "store"}])
         self._ui_range(over, bind, buffer, split, count - split, format)
