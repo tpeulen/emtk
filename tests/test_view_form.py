@@ -591,6 +591,18 @@ def test_a_progress_bar_is_determinate_or_sweeps():
     assert "Running…" in driver.painter.strings
 
 
+def test_a_progress_bar_writes_an_attribute_text_into_itself():
+    """text_source may name a plain attribute: its text goes into the bar, as a method's does."""
+    class Loading:
+        fraction = 0.8
+        message = "Applying the settings…"
+
+    driver = Driver({"sections": [{"type": "progress", "attr": "fraction", "text_source": "message"}]},
+                    Loading())
+    driver.frame()
+    assert "Applying the settings…" in driver.painter.strings
+
+
 def test_spin_true_adds_arrows_to_a_scientific_value():
     spec = {"sections": [{"type": "value", "attr": "don_value", "kind": "float",
                           "style": "scientific", "decimals": 2, "spin": True}]}

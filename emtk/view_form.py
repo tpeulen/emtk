@@ -1454,15 +1454,17 @@ def _draw_progress(section: dict, model: Any, width: float) -> None:
 
     ``None`` is *indeterminate*: a block that sweeps the bar, as a busy
     indicator does, while the work cannot say how far it is. ``text_source``
-    names a model method whose text is written over the bar.
+    names the model attribute or method whose text is written *into* the bar
+    -- a progress bar carries its own text, never a line beside it.
     """
     value = getattr(model, section.get("attr", ""), None) if section.get("attr") else None
     if callable(value):
         value = value()
     text = ""
     source = section.get("text_source")
-    if source and callable(getattr(model, source, None)):
-        text = str(getattr(model, source)() or "")
+    if source:
+        got = getattr(model, source, None)
+        text = str((got() if callable(got) else got) or "")
     height = _core.get_frame_height()
     if value is not None:
         _w.progress_bar(float(value), (width, height), text)
