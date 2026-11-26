@@ -312,3 +312,35 @@ def test_the_ported_burst_mle_call_draws_its_histogram():
                     for i in range(n) for j in range(n)}
     assert len(seen_colours) == 17, (
         f"17 distinct values, {len(seen_colours)} distinct cell colours")
+
+
+def test_a_live_heatmap_replays_its_runs_and_follows_new_data():
+    """A heatmap of the same values on the same pixels is drawn from the cached runs -- the
+    same picture -- and changed values or another colormap draw what they show."""
+    import numpy as np
+    from emtk import implot_items
+
+    def draw(values, cmap=None):
+        def fn():
+            if implot.begin_plot("##h", (300, 220)):
+                if cmap is not None:
+                    implot.push_colormap(cmap)
+                implot.plot_heatmap("v", values, 20, 20, 0.0, 0.0, "", (0, 0), (1, 1))
+                if cmap is not None:
+                    implot.pop_colormap()
+                implot.end_plot()
+        return _frame(fn, w=340, h=260)
+
+    implot_items._HEATMAP_RUNS.clear()
+    rng = np.random.default_rng(1)
+    a = (rng.poisson(2.0, 400)).astype(float).tolist()
+    first = draw(a)
+    assert len(implot_items._HEATMAP_RUNS) == 1
+    again = draw(a)                                   # from the cache
+    assert len(implot_items._HEATMAP_RUNS) == 1
+    assert first.px == again.px
+    b = list(a); b[17] += 5.0                          # new data: drawn anew
+    changed = draw(b)
+    assert len(implot_items._HEATMAP_RUNS) == 2 and changed.px != first.px
+    other = draw(a, cmap=implot.COLORMAP_PLASMA)       # another colormap: not the cached picture
+    assert other.px != first.px

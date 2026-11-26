@@ -1994,6 +1994,20 @@ def _render_heatmap_runs(p, vals, rows, cols, scale_min, scale_max, col_maj, cma
     import numpy as np
 
     v = np.asarray(vals, dtype=float)[: rows * cols]
+    # a live histogram is drawn every frame and changes only when data arrive: the runs of the
+    # same values on the same pixels in the same colormap are replayed, not found again
+    cmap_key = getattr(cmap_colour, "key", None)
+    key = None
+    if cmap_key is not None:
+        key = (hash(v.tobytes()), rows, cols, float(scale_min), float(scale_max), bool(col_maj),
+               tuple(round(e) for e in xe), tuple(round(e) for e in ye), tuple(cull), cmap_key)
+        cached = _HEATMAP_RUNS.get(key)
+        if cached is not None:
+            _HEATMAP_RUNS.move_to_end(key)
+            for x, y, w, h, colour in cached:
+                p.fill_rect(x, y, w, h, colour)
+            return
+    rects: list = []
     grid = v.reshape(cols, rows).T if col_maj else v.reshape(rows, cols)
     span = scale_max - scale_min
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -2034,7 +2048,18 @@ def _render_heatmap_runs(p, vals, rows, cols, scale_min, scale_max, col_maj, cma
             stop = a + 1
             while stop < b and same[stop]:
                 stop += 1
-            p.fill_rect(int(x0[a]), y0, max(int(x1[stop - 1] - x0[a]), 1), h, colours[ci[a]])
+            rect = (int(x0[a]), y0, max(int(x1[stop - 1] - x0[a]), 1), h, colours[ci[a]])
+            p.fill_rect(*rect)
+            rects.append(rect)
+    if key is not None:
+        _HEATMAP_RUNS[key] = rects
+        while len(_HEATMAP_RUNS) > 32:
+            _HEATMAP_RUNS.popitem(last=False)
+
+
+#: the runs of recent heatmaps (see _render_heatmap_runs), most recent last
+from collections import OrderedDict as _OrderedDict  # noqa: E402
+_HEATMAP_RUNS: "_OrderedDict" = _OrderedDict()
 
 
 def _flat(values) -> list:
@@ -2056,6 +2081,8 @@ def _heatmap_colour_fn():
         if tt is None:
             return I.get_colormap_color_u32(0, cmap)
         return gp.colormap_data.lerp_table(cmap, tt)
+    # what the colours depend on: a heatmap's rendered runs are reused under the same key
+    colour.key = (cmap, bool(gp.colormap_modifiers), hash(repr(stops)) if stops is not None else None)
     return colour
 
 
