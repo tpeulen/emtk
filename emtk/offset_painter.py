@@ -45,6 +45,16 @@ class OffsetPainter:
                     moved = [self._point(point) for point in vertices]
                 return operation(moved, *args, **kwargs)
             return points
+        if name == "polylines":
+            # Several runs of one stroke (a trace split at NaNs, a culled line): each run moves.
+            def runs(strokes, *args, **kwargs):
+                moved = []
+                for run in strokes:
+                    shifted = self._points(run)
+                    moved.append(shifted if shifted is not None
+                                 else [self._point(point) for point in run])
+                return operation(moved, *args, **kwargs)
+            return runs
         if name == "fill_rects":
             def rects(boxes, *args, **kwargs):
                 if hasattr(boxes, "shape") and boxes.shape[-1:] == (4,):
