@@ -113,3 +113,49 @@ def test_filtered_choice_popup_preserves_selected_value():
     ui.press(keys.KEY_RETURN)
     ui.frame(2)
     assert app.edits == [("b.ptu", "kind", "irf")]
+
+
+class ColourApp(ImApp):
+    """A colour column: choices with a ``background`` fill per value (a palette)."""
+
+    def __init__(self):
+        self.rows = [{"id": "G", "colour": "blue"}]
+        self.binding = TableBinding({
+            "type": "custom", "key": "data_table",
+            "options": {
+                "source": "rows", "row_key": "id", "height": 120, "edited_call": "edited",
+                "columns": [
+                    {"key": "id", "title": "Curve"},
+                    {"key": "colour", "title": "Colour", "editable": True, "width": 140,
+                     "choices": ["blue", "amber"],
+                     "background": {"blue": "#2050e0", "amber": "#f2b134"}},
+                ],
+            },
+        }, self)
+        super().__init__(self.gui)
+        self.io.wall_clock = False
+
+    def edited(self, record, key, value):
+        record[key] = value
+
+    def gui(self):
+        im.begin("Colours", (0, 0, 420, 160))
+        draw_table(self.binding, "colours")
+        im.end()
+
+
+def test_a_colour_choice_cell_shows_its_colour_at_full_strength():
+    """The selector's frame is not filled over a cell's ``background``: the cell is its colour
+    (not a dimmed one under ink chosen for the undimmed colour)."""
+    from emtk import testing
+
+    app = ColourApp()
+    ui = Driver(app, (420, 160))
+    ui.draw(2)
+    x, y, w, h = ui.rect("blue")
+    painter = testing.PixelPainter(420, 160)
+    app.draw(painter, 0, 0, 420, 160)
+    # a point in the cell beside the text, left of the arrow
+    px = int(x + w * 0.6), int(y + h / 2)
+    i = (px[1] * painter.width + px[0]) * 4
+    assert tuple(painter.px[i:i + 3]) == (0x20, 0x50, 0xE0)

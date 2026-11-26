@@ -1592,7 +1592,9 @@ class DataTable:
             ink = _style.CHECK_MARK if link else (ink_on_fill or colour)
             if column.choices and self.can_edit(index, column.key):
                 # a selector: a frame with a down arrow, as a combo box is drawn
-                self._draw_selector(p, col_x, y, width, h)
+                # on a background fill (a colour cell) only the frame and arrow: the fill stays
+                # as painted, so the ink chosen against it stays readable
+                self._draw_selector(p, col_x, y, width, h, on_fill=ink_on_fill)
                 shown = fit_text(p, text, width - self.CELL_PAD_X * 2.0 - indent - h * 0.6)
             p.text(col_x + self.CELL_PAD_X + indent, y + 1.0, max(width - self.CELL_PAD_X * 2.0 - indent, 1.0), text_h,
                    ALIGN_VCENTER | (ALIGN_RIGHT if right else ALIGN_LEFT), shown, ink)
@@ -1629,13 +1631,17 @@ class DataTable:
         p.fill_rect(bx, by, bw, bh, _style.BUTTON)
         p.text(bx, by, bw, bh, ALIGN_CENTER, fit_text(p, text, bw - 4.0), _style.TEXT)
 
-    def _draw_selector(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
-        """The frame and down arrow of a ``choices`` cell (drawn under its text)."""
-        p.stroke_rect(x + 1.0, y + 1.0, max(w - 2.0, 1.0), max(h - 2.0, 1.0), _style.BORDER, _style.FRAME_BG)
+    def _draw_selector(self, p: Painter, x: float, y: float, w: float, h: float,
+                       on_fill: Optional[tuple] = None) -> None:
+        """The frame and down arrow of a ``choices`` cell (drawn under its text). *on_fill*: the
+        ink of a cell with a ``background`` fill -- the frame is then not filled over it (the
+        cell shows its colour at full strength) and the arrow takes that ink."""
+        p.stroke_rect(x + 1.0, y + 1.0, max(w - 2.0, 1.0), max(h - 2.0, 1.0), _style.BORDER,
+                      None if on_fill is not None else _style.FRAME_BG)
         side = min(h * 0.32, 8.0)
         cx, cy = x + w - self.CELL_PAD_X - side, y + h / 2.0
         p.fill_triangle((cx - side / 2.0, cy - side * 0.3), (cx + side / 2.0, cy - side * 0.3),
-                        (cx, cy + side * 0.4), _style.TEXT)
+                        (cx, cy + side * 0.4), on_fill if on_fill is not None else _style.TEXT)
 
     def _draw_disclosure(self, p: Painter, x: float, y: float, h: float, open_: bool) -> None:
         """The ▸ / ▾ of a parent row, drawn as a triangle (no glyph needed)."""
