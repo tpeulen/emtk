@@ -1748,6 +1748,7 @@
    "add_colormap": "def(name, colors, size=None, qual=True)",
    "add_time": "value",
    "annotation": "def(x, y, col, pix_offset=(0.0, 0.0), clamp=False, fmt=None, *args, round=False)",
+   "axis_is_log": "def(axis)",
    "begin_aligned_plots": "def(group_id, vertical=True)",
    "begin_legend_popup": "def(label_id, mouse_button=1)",
    "begin_plot": "def(title_id, size=(-1.0, 0.0), flags=0)",
@@ -6388,6 +6389,6 @@
    }
   }
  },
- "sha256": "8b1b4de828d535b7d5bc8b24797248bb9ebdea4c9e7a44b665888ea1eda186cd",
- "version": "0.1.52"
+ "sha256": "8fb61fc66fd5ef41e85914435ce354cb3a2fed60994390f91cea7737e2f846e7",
+ "version": "0.1.53"
 }
