@@ -525,6 +525,9 @@ boot().catch((error) => {
   // Kept whole on `window` as well as logged: a Python traceback crossing into
   // the console is truncated, and the useful line is the innermost one.
   globalThis.emtkError = String((error && error.stack) || error);
-  status(`failed: ${error}`);
+  // The status line says what went wrong: a Python traceback's last line (its
+  // first is "Traceback (most recent call last)", which says nothing).
+  const lines = String((error && error.message) || error).split("\n").map((l) => l.trim()).filter(Boolean);
+  status(`failed: ${lines.length ? lines[lines.length - 1] : error}`);
   console.error(error);
 });
