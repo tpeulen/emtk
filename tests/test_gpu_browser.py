@@ -428,3 +428,41 @@ def test_an_unchanged_backdrop_reuses_its_blur(js_device, caplog):
                                                        draw(p, x, y, w, h)))(panel.draw)
     assert passes() == 5   # something behind changed: blurred again
     assert "failed to draw" not in caplog.text, caplog.text
+
+
+class JsNull:
+    """What Pyodide hands over for JavaScript's ``null`` (not ``None``)."""
+
+
+def _gpu(adapters):
+    """navigator.gpu whose requestAdapter resolves to *adapters* in turn."""
+    calls = []
+
+    async def request_adapter(*args):
+        calls.append(args)
+        return adapters[min(len(calls), len(adapters)) - 1]
+
+    return types.SimpleNamespace(requestAdapter=request_adapter), calls
+
+
+def test_a_null_adapter_is_a_clear_error_not_a_crash(fake_js, monkeypatch):
+    """Firefox can offer navigator.gpu and still resolve requestAdapter() to
+    null; that arrived as JsNull, slipped past an ``is None`` check and failed
+    in requestDevice (peulen.xyz/label, 2026-12-01)."""
+    import asyncio
+
+    gpu, calls = _gpu([JsNull(), JsNull()])
+    fake_js.navigator = types.SimpleNamespace(gpu=gpu, userAgent="Mozilla/5.0 ... Firefox/161.0")
+    with pytest.raises(RuntimeError, match="no GPU adapter: Firefox"):
+        asyncio.run(browser.request_adapter_async())
+    assert len(calls) == 2  # retried with the browser's defaults
+
+
+def test_the_default_options_are_tried_when_the_preference_is_refused(fake_js, monkeypatch):
+    import asyncio
+
+    real = types.SimpleNamespace(limits=None)
+    gpu, calls = _gpu([None, real])
+    fake_js.navigator = types.SimpleNamespace(gpu=gpu, userAgent="Chrome")
+    adapter = asyncio.run(browser.request_adapter_async())
+    assert len(calls) == 2 and adapter is not None

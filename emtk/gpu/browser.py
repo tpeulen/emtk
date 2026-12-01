@@ -120,6 +120,13 @@ def to_js(value):
     return _to_js(value, dict_converter=js.Object.fromEntries)
 
 
+def _is_null(value) -> bool:
+    """None, or JavaScript's ``null`` as Pyodide hands it over (``JsNull``,
+    which is not ``None``: an ``is None`` check let a missing adapter through
+    to ``requestDevice``, in Firefox)."""
+    return value is None or type(value).__name__ == "JsNull"
+
+
 async def request_adapter_async(power_preference: str = "high-performance"):
     """Resolve an adapter, and remember it for :func:`request_adapter_sync`.
 
@@ -149,11 +156,18 @@ async def request_adapter_async(power_preference: str = "high-performance"):
     adapter = await gpu.requestAdapter(
         to_js({"powerPreference": power_preference})
     )
-    if adapter is None:
-        raise RuntimeError(
-            "the browser has WebGPU but returned no adapter; on Linux this is "
-            "usually a driver the browser will not use without a flag"
-        )
+    if _is_null(adapter):
+        # a browser may refuse the preference and still have an adapter
+        adapter = await gpu.requestAdapter()
+    if _is_null(adapter):
+        agent = str(getattr(js.navigator, "userAgent", ""))
+        hint = ("Firefox enables WebGPU only on some systems and GPUs; "
+                "Chrome or Edge, or Firefox on a supported system, will run it"
+                if "Firefox" in agent else
+                "WebGPU may be blocked for this GPU or driver, or hardware "
+                "acceleration may be off; restarting the browser helps after "
+                "a GPU crash")
+        raise RuntimeError("the browser offers WebGPU but gave no GPU adapter: " + hint)
     _ADAPTER = _Adapter(adapter)
     return _ADAPTER
 
