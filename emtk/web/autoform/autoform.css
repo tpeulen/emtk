@@ -1,10 +1,13 @@
 /* The default look of emtk's AutoForm in HTML (autoform.ts): emtk's dark
-   theme. A page changes it through the variables, or with its own rules. */
-.af-form {
+   theme. A page changes it through the variables, or with its own rules.
+   The variables are on :root, so a button or table outside a form has them too. */
+:root {
   --af-fg: #e6e6ea; --af-dim: #8c8c96; --af-label: #bbbbc2;
   --af-field: #111114; --af-border: #3a3a42; --af-line: #2c2c32;
   --af-button: #26262c; --af-accent: #3a6ea5; --af-hover: #26303a; --af-selected: #2f4a66;
   --af-bar: #3a6ea588; --af-bar-negative: #c0504d88;
+}
+.af-form {
   display: flex; flex-direction: column; gap: 6px; color: var(--af-fg);
 }
 .af-row { display: flex; align-items: center; gap: 8px; }
