@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "emtk"
-version = "0.1.53"
+version = "0.1.54"
 description = "Dear ImGui for Python: an immediate-mode GUI toolkit that draws through a painter, with nothing to compile."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -42,11 +42,13 @@ include = ["emtk*"]
 # a menu bar. `wgsl/*.wgsl` is the same kind of thing for the GPU host: the
 # shader is read from disk at pipeline time, so a wheel without it works in
 # a checkout and fails on an install. `web/*` is the browser host's page and
-# loader, copied into every site `python -m emtk.web.serve` builds.
+# loader, copied into every site `python -m emtk.web.serve` builds;
+# `web/autoform/*` is emtk's TypeScript output, the AutoForm renderer a web page
+# takes as it is.
 # `styles/*.css` are the shipped stylesheets `theme.apply_stylesheet("dark_blue")`
 # reads by name.
 emtk = ["*.json", "*.md", "atlas/*.json", "atlas/*.png", "wgsl/*.wgsl",
-        "web/*.js", "web/*.html", "i18n/locales/*.ts", "styles/*.css"]
+        "web/*.js", "web/*.html", "web/autoform/*.ts", "web/autoform/*.css", "i18n/locales/*.ts", "styles/*.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
