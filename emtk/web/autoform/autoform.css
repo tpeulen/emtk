@@ -17,7 +17,7 @@
   flex: 1; min-width: 0; background: var(--af-field); color: var(--af-fg);
   border: 1px solid var(--af-border); border-radius: 4px; padding: 3px 6px; }
 .af-row input[type=range] { flex: 1; }
-.af-row input[type=number] { max-width: 90px; }
+.af-row input[type=number] { flex: 0 0 72px; max-width: 90px; }
 .af-toggle, .af-radio { cursor: pointer; }
 .af-radios { display: flex; flex-direction: column; gap: 2px; }
 .af-radios.af-inline { flex-direction: row; gap: 10px; }
