@@ -164,16 +164,17 @@ def test_an_expanded_table_fills_its_container(page):
         const host = document.createElement("div");
         host.style.cssText = "display:flex; flex-direction:column; height:150px";
         const many = Array.from({length: 50}, (_, k) => ({id: "A" + k, score: k / 50}));
-        const t = dataTable({source: "rows", expand: true, columns: [{key: "id", title: "Pair"}]},
+        const t = dataTable({source: "rows", expand: true, filter: true, columns: [{key: "id", title: "Pair"}]},
                             () => many, () => null, () => undefined);
         host.appendChild(t.el); document.body.appendChild(host); t.update();
         const box = t.el.querySelector(".af-table-box");
         const out = [t.el.className, box.style.maxHeight, Math.round(t.el.getBoundingClientRect().height),
-                     box.scrollHeight > box.clientHeight];
+                     box.scrollHeight > box.clientHeight,
+                     t.el.querySelector("input[type=search]").getBoundingClientRect().height < 40];
         host.remove();
         return out;
     }""")
-    assert h == ["af-table-wrap af-expand", "", 150, True]      # fills, scrolls inside
+    assert h == ["af-table-wrap af-expand", "", 150, True, True]  # fills, scrolls inside; the filter keeps its height
 
 
 def test_a_long_table_comes_in_pages(page):
