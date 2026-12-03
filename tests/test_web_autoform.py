@@ -175,6 +175,34 @@ def test_an_expanded_table_fills_its_container(page):
     }""")
     assert h == ["af-table-wrap af-expand", "", 150, True]      # fills, scrolls inside
 
+
+def test_a_long_table_comes_in_pages(page):
+    """page_size: that many rows a page, a pager; a filter or a sort goes back to page one."""
+    out = page.evaluate("""() => {
+        const many = Array.from({length: 53}, (_, k) => ({id: "A" + k, score: k}));
+        const t = dataTable({source: "rows", page_size: 10, filter: true, sort: {key: "score", descending: true},
+                             columns: [{key: "id", title: "Site"}, {key: "score", title: "Score"}]},
+                            () => many, () => null, () => undefined);
+        document.body.appendChild(t.el); t.update();
+        const first = () => t.el.querySelector("tbody td").textContent;
+        const n = () => t.el.querySelectorAll("tbody tr").length;
+        const text = () => t.el.querySelector(".af-pager-text").textContent;
+        const pages = () => Array.from(t.el.querySelectorAll(".af-page")).map((b) => b.textContent);
+        const click = (label) => Array.from(t.el.querySelectorAll(".af-page")).find((b) => b.textContent === label).click();
+        const out = [[n(), first(), text(), pages().join(" ")]];
+        click("6"); out.push([n(), first(), text(), pages().join(" ")]);
+        click("\u2039"); out.push([n(), first(), text()]);
+        const input = t.el.querySelector("input[type=search]");
+        input.value = "A5"; input.dispatchEvent(new Event("input"));
+        out.push([n(), first(), t.el.querySelector(".af-pager").style.display]);
+        t.el.remove();
+        return out;
+    }""")
+    assert out[0] == [10, "A52", "1\u201310 of 53", "\u2039 1 2 6 \u203a"]
+    assert out[1] == [3, "A2", "51\u201353 of 53", "\u2039 1 5 6 \u203a"]
+    assert out[2] == [10, "A12", "41\u201350 of 53"]
+    assert out[3] == [4, "A52", "none"]             # A5, A50-A52: one page, no pager
+
 def test_format_value():
     """Python's %.nf (a half to even) and %.6g, in the browser's numbers."""
     node = shutil.which("node")

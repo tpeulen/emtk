@@ -260,7 +260,7 @@ export function formatValue(v: any, format?: string): string {
 /** The options of a ``data_table`` section (``{"type": "custom", "key":
  *  "data_table", "options": {...}}``), as emtk's widgets/data_table.py reads them. */
 export type TableSpec = {
-  source: string; selected_call?: string; filter?: boolean; expand?: boolean; height?: number;
+  source: string; selected_call?: string; filter?: boolean; expand?: boolean; height?: number; page_size?: number;
   columns: { key: string; title: string; format?: string; display?: string; range?: [number, number]; tooltip?: string }[];
   sort?: { key: string; descending: boolean }; tooltip_key?: string; row_key?: string;
 };
@@ -276,23 +276,28 @@ const MAX_ROWS = 2000;  // drawn at once; the filter finds the others
 /** The table: a filter box, headers that sort (again flips), bars for
  *  ``display: "bar"`` columns (a range spanning zero is diverging), a row's
  *  ``tooltip_key`` field as its tooltip; a click calls ``onSelect`` with the row
- *  and its key, and ``selected()`` says which key to mark. */
+ *  and its key, and ``selected()`` says which key to mark. With ``page_size`` the
+ *  rows come in pages of that many, a pager under the table (a new filter or
+ *  sort goes back to the first page). */
 export function dataTable(spec: TableSpec, rows: () => Row[], selected: () => string | undefined,
                           onSelect: (row: Row) => void): Widget {
   let filter = "";
   let sort = spec.sort ? { key: spec.sort.key, descending: spec.sort.descending } : undefined;
   let drawn: Row[] | null = null;
   let drawnKey = "";
+  let pageNo = 0;
+  const size = spec.page_size && spec.page_size > 0 ? Math.floor(spec.page_size) : 0;
   const input = h("input", { type: "search", placeholder: "filter" }) as HTMLInputElement;
-  input.addEventListener("input", () => { filter = input.value.trim().toLowerCase(); draw(true); });
+  input.addEventListener("input", () => { filter = input.value.trim().toLowerCase(); pageNo = 0; draw(true); });
   const head = h("tr");
   const body = h("tbody");
   const note = h("div", { className: "af-dim" });
+  const pager = h("div", { className: "af-pager" });
   const box = h("div", { className: "af-table-box", style: spec.expand ? "" : `max-height:${spec.height || 260}px` },
                 h("table", { className: "af-table" }, h("thead", {}, head), body));
   // expand: no height of its own -- the table fills its container (af-expand: a flex column)
   const el = h("div", { className: spec.expand ? "af-table-wrap af-expand" : "af-table-wrap" },
-               spec.filter ? input : null, box, note);
+               spec.filter ? input : null, box, size ? pager : null, note);
 
   const num = (v: any) => (typeof v === "number" && Number.isFinite(v) ? v : -Infinity);
   function headers() {
@@ -301,6 +306,7 @@ export function dataTable(spec: TableSpec, rows: () => Row[], selected: () => st
       const th = h("th", { title: c.tooltip }, c.title + mark);
       th.addEventListener("click", () => {
         sort = sort && sort.key === c.key ? { key: c.key, descending: !sort.descending } : { key: c.key, descending: true };
+        pageNo = 0;
         draw(true);
       });
       return th;
@@ -338,14 +344,41 @@ export function dataTable(spec: TableSpec, rows: () => Row[], selected: () => st
         return descending ? -d : d;
       });
     }
-    fill(body, ...list.slice(0, MAX_ROWS).map(({ r, key: k }) => {
+    const pages = size ? Math.max(1, Math.ceil(list.length / size)) : 1;
+    pageNo = Math.min(pageNo, pages - 1);
+    const shown = size ? list.slice(pageNo * size, (pageNo + 1) * size) : list.slice(0, MAX_ROWS);
+    if (size) drawPager(pages, list.length);
+    fill(body, ...shown.map(({ r, key: k }) => {
       const tr = h("tr", { "data-key": k, title: spec.tooltip_key ? String(r[spec.tooltip_key] || "") : undefined },
                    ...spec.columns.map((c) => cell(c, r[c.key])));
       tr.addEventListener("click", () => { onSelect(Object.assign({}, r, { _key: k })); mark(); });
       return tr;
     }));
-    note.textContent = list.length > MAX_ROWS ? `${MAX_ROWS} of ${list.length} rows shown; filter to find the others.` : "";
+    note.textContent = !size && list.length > MAX_ROWS ? `${MAX_ROWS} of ${list.length} rows shown; filter to find the others.` : "";
     mark();
+  }
+  /** Previous, the page numbers (the first, the last and those around this one), next, and which rows. */
+  function drawPager(pages: number, n: number) {
+    const go = (k: number) => { pageNo = Math.max(0, Math.min(pages - 1, k)); draw(true); };
+    const button = (label: string, k: number, on = false, off = false) => {
+      const b = h("button", { type: "button", className: on ? "af-page af-current" : "af-page" }, label) as HTMLButtonElement;
+      b.disabled = off;
+      b.addEventListener("click", () => go(k));
+      return b;
+    };
+    const items: (HTMLElement | string)[] = [button("\u2039", pageNo - 1, false, pageNo === 0)];
+    let last = -1;
+    for (let k = 0; k < pages; k++) {
+      if (k !== 0 && k !== pages - 1 && Math.abs(k - pageNo) > 1) continue;
+      if (last >= 0 && k - last > 1) items.push(h("span", { className: "af-dim" }, "\u2026"));
+      items.push(button(String(k + 1), k, k === pageNo));
+      last = k;
+    }
+    items.push(button("\u203a", pageNo + 1, false, pageNo >= pages - 1));
+    const from = n ? pageNo * size + 1 : 0, to = Math.min(n, (pageNo + 1) * size);
+    items.push(h("span", { className: "af-dim af-pager-text" }, `${from}\u2013${to} of ${n}`));
+    fill(pager, ...items);
+    pager.style.display = n > size ? "" : "none";
   }
   function mark() {
     const s = selected();

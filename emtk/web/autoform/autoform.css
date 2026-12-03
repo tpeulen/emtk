@@ -45,6 +45,12 @@
 .af-table tbody tr { cursor: pointer; }
 .af-table tbody tr:hover { background: var(--af-hover); }
 .af-table tr.af-selected { background: var(--af-selected); }
+.af-pager { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.af-page { min-width: 28px; background: var(--af-button); color: var(--af-fg); border: 1px solid var(--af-border);
+  border-radius: 4px; padding: 2px 6px; cursor: pointer; }
+.af-page.af-current { background: var(--af-accent); border-color: var(--af-accent); color: #fff; }
+.af-page:disabled { opacity: 0.4; cursor: default; }
+.af-pager-text { margin-left: 6px; }
 .af-bar { position: relative; min-width: 70px; height: 16px; }
 .af-bar-fill { position: absolute; top: 2px; bottom: 2px; background: var(--af-bar); border-radius: 2px; }
 .af-bar-fill.af-negative { background: var(--af-bar-negative); }
