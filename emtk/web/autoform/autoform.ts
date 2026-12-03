@@ -290,7 +290,9 @@ export function dataTable(spec: TableSpec, rows: () => Row[], selected: () => st
   const note = h("div", { className: "af-dim" });
   const box = h("div", { className: "af-table-box", style: spec.expand ? "" : `max-height:${spec.height || 260}px` },
                 h("table", { className: "af-table" }, h("thead", {}, head), body));
-  const el = h("div", { className: "af-table-wrap" }, spec.filter ? input : null, box, note);
+  // expand: no height of its own -- the table fills its container (af-expand: a flex column)
+  const el = h("div", { className: spec.expand ? "af-table-wrap af-expand" : "af-table-wrap" },
+               spec.filter ? input : null, box, note);
 
   const num = (v: any) => (typeof v === "number" && Number.isFinite(v) ? v : -Infinity);
   function headers() {

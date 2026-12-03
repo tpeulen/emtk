@@ -35,6 +35,9 @@
 
 .af-table-wrap input[type=search] { width: 100%; box-sizing: border-box; margin-bottom: 4px; }
 .af-table-box { overflow: auto; border: 1px solid var(--af-line); border-radius: 4px; }
+/* an expanded table fills a container of bounded height (a flex column) and scrolls inside it */
+.af-table-wrap.af-expand { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.af-table-wrap.af-expand .af-table-box { flex: 1 1 auto; min-height: 0; }
 .af-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .af-table th { position: sticky; top: 0; background: var(--af-button); text-align: left; padding: 3px 6px;
   cursor: pointer; white-space: nowrap; }

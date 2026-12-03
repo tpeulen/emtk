@@ -13,6 +13,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "emtk" / "web" / "autoform" / "autoform.ts"
+STYLE = SOURCE.with_suffix(".css")
 
 STRIP = """
 const {stripTypeScriptTypes} = require("node:module");
@@ -40,7 +41,7 @@ SPEC = [
                     {"key": "score", "title": "Score", "format": "%.2f", "display": "bar", "range": [-1, 1]}]}},
 ]
 
-PAGE = """<!doctype html><meta charset="utf-8"><body><div id="root"></div><script>
+PAGE = """<!doctype html><meta charset="utf-8"><style>%(css)s</style><body><div id="root"></div><script>
 %(js)s
 const spec = %(spec)s;
 const state = {name: "1omp", n: 4, mode: "one", dyes: "488-647", dimer: false, chains: "A,B"};
@@ -78,7 +79,7 @@ def page():
     sync = pytest.importorskip("playwright.sync_api")
     js = subprocess.run([node, "-e", STRIP, str(SOURCE)], check=True, capture_output=True, text=True).stdout
     js = js.replace("export ", "")       # one classic script: the exports become globals
-    html = PAGE % {"js": js, "spec": json.dumps(SPEC)}
+    html = PAGE % {"js": js, "spec": json.dumps(SPEC), "css": STYLE.read_text()}
     with sync.sync_playwright() as p:
         try:
             browser = p.chromium.launch()
@@ -153,6 +154,26 @@ def test_data_table_sorts_filters_selects(page):
     assert cells() == ["A2-A7"]
     page.fill(".af-table-wrap input[type=search]", "")
 
+
+
+def test_an_expanded_table_fills_its_container(page):
+    """A table without expand has its height; with expand it fills a bounded flex column."""
+    assert page.get_attribute(".af-table-wrap", "class") == "af-table-wrap"
+    assert page.eval_on_selector(".af-table-box", "b => b.style.maxHeight") == "260px"
+    h = page.evaluate("""() => {
+        const host = document.createElement("div");
+        host.style.cssText = "display:flex; flex-direction:column; height:150px";
+        const many = Array.from({length: 50}, (_, k) => ({id: "A" + k, score: k / 50}));
+        const t = dataTable({source: "rows", expand: true, columns: [{key: "id", title: "Pair"}]},
+                            () => many, () => null, () => undefined);
+        host.appendChild(t.el); document.body.appendChild(host); t.update();
+        const box = t.el.querySelector(".af-table-box");
+        const out = [t.el.className, box.style.maxHeight, Math.round(t.el.getBoundingClientRect().height),
+                     box.scrollHeight > box.clientHeight];
+        host.remove();
+        return out;
+    }""")
+    assert h == ["af-table-wrap af-expand", "", 150, True]      # fills, scrolls inside
 
 def test_format_value():
     """Python's %.nf (a half to even) and %.6g, in the browser's numbers."""
