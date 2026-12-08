@@ -300,9 +300,14 @@ def atlas_coverage(atlas):
         baked_w, baked_h, baked = png_decode(atlas.image_path.read_bytes())
         flat = np.frombuffer(baked, dtype=np.uint8).reshape(baked_h, baked_w, 4)[..., 3]
     else:
-        with Image.open(atlas.image_path) as image:
-            rgba = image if image.mode == "RGBA" else image.convert("RGBA")
-            flat = np.asarray(rgba.getchannel("A"))
+        # The bake's one-channel copy: the RGBA file decodes to four times the memory.
+        baked_coverage = atlas.image_path.with_name("chrome_coverage.png")
+        if baked_coverage.is_file():
+            with Image.open(baked_coverage) as image:
+                flat = np.asarray(image)
+        else:
+            with Image.open(atlas.image_path) as image:
+                flat = np.asarray(image.convert("RGBA").getchannel("A"))
     rows, columns = min(flat.shape[0], buffer.shape[0]), min(flat.shape[1], buffer.shape[1])
     buffer[:rows, :columns] = flat[:rows, :columns]
     if atlas.cache is not None:

@@ -154,6 +154,6 @@ def test_preload_decodes_the_atlas_once_for_every_thread():
     for t in threads:
         t.join()
     image = icons._ATLAS_IMAGE
-    assert image is not None and image.size[0] > 0
+    assert image is not None and image[0].size[0] > 0
     icons.preload()
     assert icons._ATLAS_IMAGE is image  # decoded once

@@ -207,16 +207,21 @@ def _atlas_ink(icon: str):
     if cell is None:
         return None
     x, y, w, h = cell
-    return _atlas_image().crop((x, y, x + w, y + h))
+    band, top = _atlas_image()
+    return band.crop((x, y - top, x + w, y - top + h))
 
 
-#: The atlas PNG, decoded once -- every icon reads a crop of the same image.
+#: ``(image, its first row in the atlas)``, decoded once -- every icon is a crop of it.
 _ATLAS_IMAGE = None
 _ATLAS_LOCK = threading.Lock()
 
 
 def _atlas_image():
-    """The baked atlas as a Pillow image, decoded once (by whichever thread asks first)."""
+    """The baked colour band and the atlas row it starts at, decoded once.
+
+    Only the band is kept (10 MB): the whole colour atlas is 62 MB decoded. It is read
+    from the bake's ``chrome_icons.png``, or cut from ``chrome.png`` where that is absent.
+    """
     global _ATLAS_IMAGE
     with _ATLAS_LOCK:
         if _ATLAS_IMAGE is None:
@@ -225,16 +230,21 @@ def _atlas_image():
             from .font import load_atlas  # noqa: PLC0415
             from .gpu_atlas import png_decode  # noqa: PLC0415
 
-            width, height, rgba = png_decode(load_atlas().image_path.read_bytes())
-            _ATLAS_IMAGE = Image.frombytes("RGBA", (width, height), bytes(rgba))
+            atlas = load_atlas()
+            path = atlas.image_path.with_name("chrome_icons.png")
+            whole = not path.is_file()
+            width, height, rgba = png_decode((atlas.image_path if whole else path).read_bytes())
+            image = Image.frombytes("RGBA", (width, height), bytes(rgba))
+            top = min((cell[1] for cell in atlas._meta.get("icons", {}).values()), default=0)
+            _ATLAS_IMAGE = (image.crop((0, top, width, height)) if whole else image, top)
         return _ATLAS_IMAGE
 
 
 def preload() -> None:
     """Decode the baked pictograph band now -- from a background thread at start-up.
 
-    The first menu icon a window draws decodes the whole 640x2795 atlas (and imports Pillow):
-    0.3-0.5 s inside that first frame. An app that calls this from a thread as it starts finds
+    The first menu icon a window draws decodes the band (and imports Pillow)
+    inside that first frame. An app that calls this from a thread as it starts finds
     it decoded, or waits only for the rest of a decode already under way. Never raises.
     """
     try:

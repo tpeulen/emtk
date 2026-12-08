@@ -12,6 +12,6 @@ target/
 .ruff_cache/
 .DS_Store
 
-# The glyph atlas is *not* here: `emtk/atlas/chrome.{png,json}` is committed on
+# The glyph atlas is *not* here: `emtk/atlas/chrome*.{png,json}` is committed on
 # purpose, so using emtk needs no font engine and no build step. `tools/
 # bake_chrome_atlas.py` regenerates it when the font or the point size changes.

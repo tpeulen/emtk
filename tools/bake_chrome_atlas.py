@@ -436,6 +436,24 @@ def _paste_cells(path, placed):
     Image.fromarray(image).save(path)
 
 
+def write_parts(out_dir: pathlib.Path, icons: dict) -> None:
+    """The two parts of ``chrome.png`` a running window reads, as files of their own.
+
+    ``chrome_coverage.png`` is its alpha, one channel (the glyph texture);
+    ``chrome_icons.png`` the rows of the colour band. Decoding the whole RGBA atlas
+    for either takes 62 MB at every start.
+    """
+    from PIL import Image  # noqa: PLC0415
+
+    with Image.open(out_dir / "chrome.png") as image:
+        rgba = image.convert("RGBA")
+    rgba.getchannel("A").save(out_dir / "chrome_coverage.png", optimize=True)
+    if icons:
+        top = min(cell[1] for cell in icons.values())
+        right = max(cell[0] + cell[2] for cell in icons.values())
+        rgba.crop((0, top, right, rgba.height)).save(out_dir / "chrome_icons.png", optimize=True)
+
+
 def bake(out_dir: pathlib.Path | None = None) -> dict:
     """Rasterise both faces into one atlas and write it out.
 
@@ -653,6 +671,7 @@ def bake(out_dir: pathlib.Path | None = None) -> dict:
         _paste_cells(out_dir / "chrome.png", list(placed.values()))
     if colour_placed:
         _paste_cells(out_dir / "chrome.png", colour_placed)
+    write_parts(out_dir, icons)
 
     # Metrics at the size the panel is *laid out* in, not the size it was baked
     # at. Font metrics do not scale linearly -- hinting and rounding make Menlo

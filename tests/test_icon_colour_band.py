@@ -217,6 +217,6 @@ def test_a_bake_is_deterministic(tmp_path):
     one, two = tmp_path / "a", tmp_path / "b"
     baker.bake(one)
     baker.bake(two)
-    for name in ("chrome.png", "chrome.json"):
+    for name in ("chrome.png", "chrome_coverage.png", "chrome_icons.png", "chrome.json"):
         assert (one / name).read_bytes() == (two / name).read_bytes(), \
             f"{name} differs between two bakes"
