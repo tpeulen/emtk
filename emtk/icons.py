@@ -115,13 +115,11 @@ def _covers(path: str, code: int) -> bool:
     if covered is None:
         covered = set()
         try:
-            from fontTools.ttLib import TTCollection, TTFont  # noqa: PLC0415
+            from .font_cmap import codepoints, face_count  # noqa: PLC0415
 
-            faces = (TTCollection(path, lazy=True).fonts if path.lower().endswith(".ttc")
-                     else [TTFont(path, lazy=True)])
-            for face in faces:
-                covered |= set(face.getBestCmap() or {})
-        except Exception:  # noqa: BLE001 - no fontTools, or an unreadable font
+            for face in range(face_count(path)):
+                covered |= codepoints(path, face)
+        except Exception:  # noqa: BLE001 - an unreadable font
             covered = None
         _COVERAGE[path] = covered if covered is not None else False
         covered = _COVERAGE[path]

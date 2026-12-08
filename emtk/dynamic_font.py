@@ -38,6 +38,8 @@ from collections import OrderedDict
 
 import numpy as np
 
+from .font_cmap import codepoints, face_count
+
 __all__ = ["FONT_CANDIDATES", "GlyphCache"]
 
 logger = logging.getLogger(__name__)
@@ -286,15 +288,8 @@ class GlyphCache:
         covered = None
         if pathlib.Path(path).exists():
             try:
-                from fontTools.ttLib import TTCollection, TTFont  # noqa: PLC0415
-
-                if path.lower().endswith(".ttc"):
-                    faces = TTCollection(path, lazy=True).fonts
-                else:
-                    faces = [TTFont(path, lazy=True)]
-                covered = set()
-                for face in faces:
-                    covered |= set(face.getBestCmap())
+                covered = frozenset().union(
+                    *(codepoints(path, face) for face in range(face_count(path))))
             except Exception:  # noqa: BLE001 - an unreadable font is skipped
                 covered = None
         self._coverage_cache[path] = covered

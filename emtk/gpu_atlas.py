@@ -35,6 +35,7 @@ _log = logging.getLogger(__name__)
 
 __all__ = [
     "ImageAtlas",
+    "atlas_coverage",
     "atlas_pixels",
     "image_u",
     "image_texel",
@@ -282,6 +283,32 @@ def atlas_pixels(atlas):
         top = int(atlas.baked_height)
         buffer[top:top + image.shape[0], :image.shape[1]] = image
     _ATLAS_PIXELS[key] = (version, buffer)
+    return buffer
+
+
+def atlas_coverage(atlas):
+    """The alpha of :func:`atlas_pixels`, ``(h, w)`` uint8: all the shader samples.
+
+    A quarter of the RGBA bytes (19 MB, not 77, for the 2368x8181 atlas), and not
+    cached: a host uploads it once and the texture is the copy that stays.
+    """
+    np = _numpy()
+    buffer = np.zeros((int(atlas.texture_height), int(atlas.size[0])), dtype=np.uint8)
+    try:
+        from PIL import Image  # noqa: PLC0415
+    except ImportError:
+        baked_w, baked_h, baked = png_decode(atlas.image_path.read_bytes())
+        flat = np.frombuffer(baked, dtype=np.uint8).reshape(baked_h, baked_w, 4)[..., 3]
+    else:
+        with Image.open(atlas.image_path) as image:
+            rgba = image if image.mode == "RGBA" else image.convert("RGBA")
+            flat = np.asarray(rgba.getchannel("A"))
+    rows, columns = min(flat.shape[0], buffer.shape[0]), min(flat.shape[1], buffer.shape[1])
+    buffer[:rows, :columns] = flat[:rows, :columns]
+    if atlas.cache is not None:
+        alpha = atlas.cache.image[..., 3]
+        top = int(atlas.baked_height)
+        buffer[top:top + alpha.shape[0], :alpha.shape[1]] = alpha
     return buffer
 
 

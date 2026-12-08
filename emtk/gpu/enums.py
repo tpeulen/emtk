@@ -183,6 +183,7 @@ class TextureFormat:
     0.09 comes back as 85 instead of 23 and every colour washes out.
     """
 
+    r8unorm = "r8unorm"
     rgba8unorm = "rgba8unorm"
     bgra8unorm = "bgra8unorm"
     depth24plus = "depth24plus"

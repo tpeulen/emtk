@@ -16,6 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .font import DEFAULT_FONT_PT, PX_PER_PT
+from .font_cmap import codepoints
 from .grapheme import display
 
 logger = logging.getLogger(__name__)
@@ -573,9 +574,7 @@ def _layout_metrics(spec: FontSpec) -> tuple[float, float]:
 def _cmap(path: str, index: int):
     """Codepoints a face covers, or ``None`` when its tables cannot be read."""
     try:
-        from fontTools.ttLib import TTFont  # noqa: PLC0415
-
-        return frozenset(TTFont(path, fontNumber=index, lazy=True).getBestCmap())
+        return codepoints(path, index)
     except Exception:  # noqa: BLE001 - unknown coverage is "assume covered"
         return None
 

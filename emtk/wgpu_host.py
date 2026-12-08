@@ -95,7 +95,7 @@ from .gpu_atlas import (
     IMAGE_ATLAS_SIZE,
     VERTEX_BYTES,
     ImageAtlas,
-    atlas_pixels,
+    atlas_coverage,
     image_texel,
     image_u,
 )
@@ -112,6 +112,7 @@ __all__ = [
     "ui_bind_group_layout_entries",
     "ui_bind_group_entries",
     "ui_samplers",
+    "coverage_shader",
     "make_wgpu_control_host",
     "default_device",
     "image_u",
@@ -199,6 +200,19 @@ def default_device():
 # --------------------------------------------------------------------------- #
 # The shader's bindings, for anyone who draws with it
 # --------------------------------------------------------------------------- #
+def coverage_shader() -> str:
+    """``ui.wgsl`` for a one-channel (``r8unorm``) glyph texture.
+
+    The file reads the coverage from alpha, which is right for an application that
+    uploads the RGBA atlas itself; this renderer uploads only the coverage
+    (:func:`~.gpu_atlas.atlas_coverage`), which a one-channel texture returns in red.
+    """
+    source = load_wgsl(UI_SHADER)
+    if source.count(").a;") != 1:
+        raise RuntimeError("ui.wgsl no longer reads the glyph coverage in one place")
+    return source.replace(").a;", ").r;")
+
+
 def ui_bind_group_layout_entries() -> list:
     """The group-1 bind-group layout ``ui.wgsl`` declares, as layout entries.
 
@@ -405,7 +419,7 @@ class WgpuRenderer:
         """The compiled ``ui.wgsl`` module, built once per renderer."""
         if self._module is None:
             self._module = self.device.create_shader_module(
-                label="emtk.ui", code=load_wgsl(UI_SHADER)
+                label="emtk.ui", code=coverage_shader()
             )
         return self._module
 
@@ -507,7 +521,10 @@ class WgpuRenderer:
         *combined* space, so a host holding only the baked half samples past
         the end of its texture for any character the baker never saw -- out
         of bounds a hard failure, in bounds silently the **wrong glyph**.
-        See :func:`~.gpu_atlas.atlas_pixels`.
+        See :func:`~.gpu_atlas.atlas_coverage`.
+
+        One channel (``r8unorm``): the shader reads only the coverage; see
+        :func:`coverage_shader`.
 
         The baked rows are uploaded once; only the cache rows underneath are
         re-written, and only when a character has been rasterised since the
@@ -523,19 +540,19 @@ class WgpuRenderer:
             # written again; the bind group follows the texture, the uniforms its size.
             self._atlas_texture = None
         if self._atlas_texture is None:
-            pixels = atlas_pixels(self.atlas)
+            pixels = atlas_coverage(self.atlas)
             height, width = int(pixels.shape[0]), int(pixels.shape[1])
             self._atlas_texture = self.device.create_texture(
                 label="emtk.ui.glyphs",
                 size=(width, height, 1),
-                format=wgpu.TextureFormat.rgba8unorm,
+                format=wgpu.TextureFormat.r8unorm,
                 usage=(wgpu.TextureUsage.TEXTURE_BINDING
                        | wgpu.TextureUsage.COPY_DST),
             )
             self.device.queue.write_texture(
                 {"texture": self._atlas_texture, "origin": (0, 0, 0)},
-                np.ascontiguousarray(pixels),
-                {"bytes_per_row": width * 4, "rows_per_image": height},
+                pixels,
+                {"bytes_per_row": width, "rows_per_image": height},
                 (width, height, 1),
             )
             self._atlas_size = (width, height)
@@ -544,7 +561,7 @@ class WgpuRenderer:
 
         if version == self._glyph_version or cache is None:
             return
-        patch = np.ascontiguousarray(cache.image)
+        patch = np.ascontiguousarray(cache.image[..., 3])
         rows, width = int(patch.shape[0]), int(patch.shape[1])
         if rows <= 0:
             return
@@ -552,7 +569,7 @@ class WgpuRenderer:
             {"texture": self._atlas_texture,
              "origin": (0, int(self.atlas.baked_height), 0)},
             patch,
-            {"bytes_per_row": width * 4, "rows_per_image": rows},
+            {"bytes_per_row": width, "rows_per_image": rows},
             (width, rows, 1),
         )
         self._glyph_version = version
