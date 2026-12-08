@@ -14,6 +14,8 @@ specification -- which is what a second backend will be written against.
 """
 from __future__ import annotations
 
+import copy
+import re
 from typing import Optional
 
 __all__ = ["is_available", "request_adapter_sync", "name"]
@@ -40,6 +42,32 @@ def is_available() -> bool:
     return True
 
 
+def _parse_only_named_types(ffi) -> None:
+    """Make *ffi*'s type lookups declare only the typedefs the lookup names.
+
+    To resolve one ``"WGPUExtent3D *"`` cffi has pycparser parse a ``typedef int X;``
+    line for *every* typedef of the header. wgpu-py asks for about 70 types before the
+    first frame, which made it 0.7-1.2 s of start-up on the UI thread. A typedef the
+    source does not mention cannot change how it parses, so those are left out.
+
+    cffi holds its own lock around a parse, and the parser itself is not modified: each
+    parse runs on a shallow copy. Without the internals this expects, nothing changes.
+    """
+    parser = getattr(ffi, "_parser", None)
+    original = getattr(type(parser), "_parse", None)
+    if original is None or not hasattr(parser, "_declarations") or "_parse" in vars(parser):
+        return
+
+    def parse(source):
+        view = copy.copy(parser)
+        names = set(re.findall(r"\w+", source))
+        view._declarations = {key: value for key, value in parser._declarations.items()
+                              if key.startswith("typedef ") and key[8:] in names}
+        return original(view, source)
+
+    parser._parse = parse
+
+
 def request_adapter_sync(power_preference: Optional[str] = "high-performance"):
     """Return a GPU adapter.
 
@@ -63,4 +91,10 @@ def request_adapter_sync(power_preference: Optional[str] = "high-performance"):
     """
     import wgpu
 
+    try:
+        from wgpu.backends.wgpu_native._ffi import ffi
+    except ImportError:  # another wgpu-py layout: slower, not broken
+        pass
+    else:
+        _parse_only_named_types(ffi)
     return wgpu.gpu.request_adapter_sync(power_preference=power_preference)
