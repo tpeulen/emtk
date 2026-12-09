@@ -77,6 +77,44 @@ def test_ts_parsing_keeps_only_finished_singular_translations(app_catalogue):
     assert [m.numerus for m in messages if m.source == "%n files"] == [True]
 
 
+SOURCE_LANGUAGE_TS = """<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1">
+<context><name>app</name>
+  <message><source>Open</source><translation type="unfinished" /></message>
+  <message><source>Save &amp; close</source><translation>Save &amp; close</translation></message>
+  <message><source>Draft</source><translation type="unfinished">Entwurf</translation></message>
+</context>
+</TS>
+"""
+
+
+def test_a_catalogue_that_translates_nothing_is_not_parsed(tmp_path, monkeypatch):
+    """The sources' own language (all unfinished, or repeating the source) costs no XML parse."""
+    parsed = []
+    real = catalogue.read_catalogue
+    monkeypatch.setattr(catalogue, "read_catalogue", lambda p: parsed.append(p) or real(p))
+    (tmp_path / "srcapp_en.ts").write_text(SOURCE_LANGUAGE_TS, encoding="utf-8")
+    i18n.add_catalogue("srcapp", tmp_path)
+    i18n.set_language("en")
+    assert i18n.tr("Save & close", domain="srcapp") == "Save & close"
+    assert i18n.tr("Draft", domain="srcapp") == "Draft"
+    assert parsed == []
+    assert real(tmp_path / "srcapp_en.ts") == {"app": {"Save & close": "Save & close"}}
+
+
+@pytest.mark.parametrize("translation", [
+    "<translation>Speichern &amp; schließen</translation>",            # a real translation
+    '<translation><numerusform>a</numerusform></translation>',          # a plural form
+    '<translation variants="yes">Save &amp; close</translation>',      # an attribute not known
+])
+def test_a_catalogue_with_anything_to_say_is_parsed(tmp_path, translation):
+    text = SOURCE_LANGUAGE_TS.replace("<translation>Save &amp; close</translation>", translation)
+    (tmp_path / "other_de.ts").write_text(text, encoding="utf-8")
+    assert not i18n._translates_nothing(tmp_path / "other_de.ts")
+    assert i18n._translates_nothing(tmp_path / "x.json") is False
+
+
 def test_tr_domain_context_and_placeholders(app_catalogue):
     i18n.set_language("de")
     assert i18n.tr("Open", domain="app") == "Öffnen"

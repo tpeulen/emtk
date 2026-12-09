@@ -105,6 +105,9 @@ def set_window_icon(canvas: Any, source) -> bool:
     window = getattr(canvas, "_window", None)
     if window is None or type(canvas).__module__.rsplit(".", 1)[-1] != "glfw":
         return False
+    if sys.platform == "darwin":
+        # glfw ignores a window icon on macOS; decoding every size cost a splash 0.18 s.
+        return False
     try:
         import glfw  # noqa: PLC0415
 
