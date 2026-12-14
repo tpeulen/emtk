@@ -847,7 +847,8 @@ def _render_auto_range(plot) -> None:
 
 
 def _interacted(axis) -> None:
-    """emtk: the user moved this axis -- it stops following its data."""
+    """emtk: the user moves this axis -- it stops following its data and the code's ALWAYS
+    range. Called before the new limits are set: until then that range holds the axis."""
     axis.follow = False
     axis.fit_this_frame = False
 
@@ -933,11 +934,11 @@ def _update_input(plot) -> bool:
                 if dx != 0 and not x_axis.is_pan_locked(increasing):
                     plot_l = x_axis.pixels_to_plot(pr[0] - dx)
                     plot_r = x_axis.pixels_to_plot(pr[2] - dx)
+                    _interacted(x_axis)
                     x_axis.set_min(plot_r if x_axis.is_inverted() else plot_l)
                     x_axis.set_max(plot_l if x_axis.is_inverted() else plot_r)
                     if axis_equal and x_axis.ortho_axis is not None:
                         x_axis.ortho_axis.set_aspect(x_axis.get_aspect())
-                    _interacted(x_axis)
                     changed = True
         for i, y_axis in enumerate(ys_):
             if y_held[i] and not y_axis.is_input_locked():
@@ -945,11 +946,11 @@ def _update_input(plot) -> bool:
                 if dy != 0 and not y_axis.is_pan_locked(increasing):
                     plot_t = y_axis.pixels_to_plot(pr[1] - dy)
                     plot_b = y_axis.pixels_to_plot(pr[3] - dy)
+                    _interacted(y_axis)
                     y_axis.set_min(plot_t if y_axis.is_inverted() else plot_b)
                     y_axis.set_max(plot_b if y_axis.is_inverted() else plot_t)
                     if axis_equal and y_axis.ortho_axis is not None:
                         y_axis.ortho_axis.set_aspect(y_axis.get_aspect())
-                    _interacted(y_axis)
                     changed = True
     if any_hov and has_flag(mods, imap.zoom_mod):
         # One notch zooms by ImPlot's ZoomRate; n notches in one frame by n of them
@@ -970,11 +971,11 @@ def _update_input(plot) -> bool:
             if x_hov[i] and not x_axis.is_input_locked() and not equal_locked and zoom_rate != 0.0:
                 plot_l = x_axis.pixels_to_plot(pr[0] - rw * tx * zoom_rate)
                 plot_r = x_axis.pixels_to_plot(pr[2] + rw * (1 - tx) * zoom_rate)
+                _interacted(x_axis)
                 x_axis.set_min(plot_r if x_axis.is_inverted() else plot_l)
                 x_axis.set_max(plot_l if x_axis.is_inverted() else plot_r)
                 if equal_zoom:
                     equal_ref = x_axis
-                _interacted(x_axis)
                 changed = True
         for i, y_axis in enumerate(ys_):
             equal_zoom = axis_equal and y_axis.ortho_axis is not None
@@ -982,11 +983,11 @@ def _update_input(plot) -> bool:
             if y_hov[i] and not y_axis.is_input_locked() and not equal_locked and zoom_rate != 0.0:
                 plot_t = y_axis.pixels_to_plot(pr[1] - rh * ty * zoom_rate)
                 plot_b = y_axis.pixels_to_plot(pr[3] + rh * (1 - ty) * zoom_rate)
+                _interacted(y_axis)
                 y_axis.set_min(plot_t if y_axis.is_inverted() else plot_b)
                 y_axis.set_max(plot_b if y_axis.is_inverted() else plot_t)
                 if equal_zoom:
                     equal_ref = y_axis
-                _interacted(y_axis)
                 changed = True
         if equal_ref is not None and equal_ref.ortho_axis is not None:
             equal_ref.ortho_axis.set_aspect(equal_ref.get_aspect())
@@ -1000,17 +1001,17 @@ def _update_input(plot) -> bool:
                 if not x_axis.is_input_locked() and x_can_change:
                     p1 = x_axis.pixels_to_plot(plot.select_start[0])
                     p2 = x_axis.pixels_to_plot(mx)
+                    _interacted(x_axis)
                     x_axis.set_min(min(p1, p2))
                     x_axis.set_max(max(p1, p2))
-                    _interacted(x_axis)
                     changed = True
             for y_axis in ys_:
                 if not y_axis.is_input_locked() and y_can_change:
                     p1 = y_axis.pixels_to_plot(plot.select_start[1])
                     p2 = y_axis.pixels_to_plot(my)
+                    _interacted(y_axis)
                     y_axis.set_min(min(p1, p2))
                     y_axis.set_max(max(p1, p2))
-                    _interacted(y_axis)
                     changed = True
             if x_can_change or y_can_change or (has_flag(mods, imap.select_horz_mod)
                                                 and has_flag(mods, imap.select_vert_mod)):
@@ -1983,7 +1984,7 @@ def show_axis_context_menu(axis, equal_axis=None, time_allowed: bool = False) ->
     its limits as the plain numbers they are.
     """
     _w.push_item_width(75)
-    always_locked = axis.is_range_locked() or axis.is_auto_fitting()
+    always_locked = axis.is_auto_fitting()   # emtk: an ALWAYS range gives way to the user
     label, grid = axis.has_label(), axis.has_grid_lines()
     ticks, labels = axis.has_tick_marks(), axis.has_tick_labels()
     drag_speed = I.DBL_EPSILON * 1.0e13 if axis.range_size() <= I.DBL_EPSILON else 0.01 * axis.range_size()
@@ -1991,18 +1992,20 @@ def show_axis_context_menu(axis, equal_axis=None, time_allowed: bool = False) ->
         flag = I.AXIS_FLAGS_LOCK_MIN if which == "Min" else I.AXIS_FLAGS_LOCK_MAX
         _w.begin_disabled(always_locked)
         _changed, axis.flags = _w.checkbox_flags("##Lock" + which, axis.flags, flag)
+        if _changed and has_flag(axis.flags, flag):
+            axis.follow = False                     # held where it is: the code's range waits
         _w.end_disabled()
         _w.same_line()
-        locked = (axis.is_locked_min() if which == "Min" else axis.is_locked_max()) or always_locked
+        locked = axis.is_input_locked_min() if which == "Min" else axis.is_input_locked_max()
         _w.begin_disabled(locked)
         value = axis.range_min if which == "Min" else axis.range_max
         changed, value = _w.drag_float(which, value, drag_speed, None, None, "%.3g")
         if changed and not locked:
+            axis.follow = False
             if which == "Min":
                 axis.set_min(min(value, axis.range_max - I.DBL_EPSILON), True)
             else:
                 axis.set_max(max(value, axis.range_min + I.DBL_EPSILON), True)
-            axis.follow = False
             if equal_axis is not None:
                 equal_axis.set_aspect(axis.get_aspect())
         _w.end_disabled()
