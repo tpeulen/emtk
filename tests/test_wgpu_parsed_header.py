@@ -42,21 +42,7 @@ def _run(cache) -> dict:
     return json.loads(lines[-1][2:])
 
 
-def _known_layout() -> bool:
-    """Whether the installed wgpu-py parses its header in the lines emtk replaces."""
-    import importlib.util
-    import pathlib
-
-    from emtk.gpu import native
-
-    package = pathlib.Path(importlib.util.find_spec("wgpu").origin).parent
-    source = package / "backends" / "wgpu_native" / "_ffi.py"
-    return source.is_file() and source.read_text(encoding="utf-8").count(native._PARSE_LINES) == 1
-
-
 def test_the_header_is_parsed_once_and_then_loaded(tmp_path):
-    if not _known_layout():
-        pytest.skip("another wgpu-py layout (Python 3.10 gets an older one): parsed every time")
     first = _run(tmp_path)
     written = sorted(p.name for p in tmp_path.iterdir())
     assert len(written) == 1 and written[0].startswith("wgpu_header_") and written[0].endswith(".py")

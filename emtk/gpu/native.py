@@ -117,7 +117,7 @@ class _ParsedHeaderLoader:
     def exec_module(self, module) -> None:
         cached, path = None, None
         try:
-            path = _parsed_header_path()
+            path = _parsed_header_path(self.source)
             if path.is_file():
                 cached = _load_parsed_header(path)
         except Exception:  # noqa: BLE001 - parse the header, as wgpu-py does
@@ -132,17 +132,26 @@ class _ParsedHeaderLoader:
             _write_parsed_header(module.__dict__.get("ffi"), path)
 
 
-def _parsed_header_path():
+def _parsed_header_path(source: str):
+    """Where the parsed form of the headers *source* reads is kept.
+
+    One ``combined_header.h`` since wgpu-py 0.32, ``webgpu.h`` and ``wgpu.h`` before.
+    """
     import hashlib
+    import pathlib
 
     import cffi
     from wgpu._coreutils import get_header_filename
 
     from .._cache import cache_dir
 
-    with open(get_header_filename("combined_header.h"), "rb") as handle:
-        digest = hashlib.sha256(handle.read() + cffi.__version__.encode()).hexdigest()[:20]
-    return cache_dir() / f"wgpu_header_{digest}.py"
+    names = re.findall(r'get_header_filename\("([^"]+)"\)', source)
+    if not names:
+        raise LookupError("wgpu-py names no header file")
+    digest = hashlib.sha256(cffi.__version__.encode())
+    for name in names:
+        digest.update(pathlib.Path(get_header_filename(name)).read_bytes())
+    return cache_dir() / f"wgpu_header_{digest.hexdigest()[:20]}.py"
 
 
 def _load_parsed_header(path):
