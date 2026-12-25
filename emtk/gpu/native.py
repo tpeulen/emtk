@@ -17,12 +17,17 @@ from __future__ import annotations
 import copy
 import re
 import sys
+import threading
 from typing import Optional
 
 __all__ = ["is_available", "request_adapter_sync", "name"]
 
 #: What :func:`emtk.gpu.backend_name` reports for this backend.
 name = "native"
+
+#: Held while an adapter is requested: requests at the same time abort the process inside wgpu's
+#: EGL code (Linux: ``BadAccess`` in ``wgpuInstanceRequestAdapter``), where nothing can be caught.
+_ADAPTER_LOCK = threading.Lock()
 
 
 def is_available() -> bool:
@@ -209,14 +214,17 @@ def request_adapter_sync(power_preference: Optional[str] = "high-performance"):
     device to the engine rather than inside it -- keeping the engine's own code
     free of ``await`` is the reason this function returns an adapter rather
     than taking a callback.
-    """
-    _use_parsed_header()
-    import wgpu
 
-    try:
-        from wgpu.backends.wgpu_native._ffi import ffi
-    except ImportError:  # another wgpu-py layout: slower, not broken
-        pass
-    else:
-        _parse_only_named_types(ffi)
-    return wgpu.gpu.request_adapter_sync(power_preference=power_preference)
+    Threads may call it at the same time: they are served one after the other.
+    """
+    with _ADAPTER_LOCK:
+        _use_parsed_header()
+        import wgpu
+
+        try:
+            from wgpu.backends.wgpu_native._ffi import ffi
+        except ImportError:  # another wgpu-py layout: slower, not broken
+            pass
+        else:
+            _parse_only_named_types(ffi)
+        return wgpu.gpu.request_adapter_sync(power_preference=power_preference)

@@ -87,6 +87,7 @@ Binding one empty group is what one shader costs instead of two.
 """
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 
 from .gpu_atlas import (
@@ -168,6 +169,7 @@ def _wgpu():
 #: file that made one per test spends more time in the driver than in the
 #: tests.
 _DEVICE = None
+_DEVICE_LOCK = threading.Lock()
 
 
 def default_device():
@@ -187,14 +189,17 @@ def default_device():
     global _DEVICE
     if _DEVICE is not None:
         return _DEVICE
-    wgpu = _wgpu()
-    adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance")
-    if adapter is None:  # pragma: no cover - a machine with no GPU at all
-        raise RuntimeError(
-            "no wgpu adapter on this machine; emtk.qt_host is the fallback"
-        )
-    _DEVICE = adapter.request_device_sync()
-    return _DEVICE
+    with _DEVICE_LOCK:  # two threads asking first get the same device
+        if _DEVICE is not None:
+            return _DEVICE
+        wgpu = _wgpu()
+        adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance")
+        if adapter is None:  # pragma: no cover - a machine with no GPU at all
+            raise RuntimeError(
+                "no wgpu adapter on this machine; emtk.qt_host is the fallback"
+            )
+        _DEVICE = adapter.request_device_sync()
+        return _DEVICE
 
 
 # --------------------------------------------------------------------------- #
