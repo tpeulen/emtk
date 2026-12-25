@@ -327,8 +327,16 @@ class GlyphCache:
         try:
             from PIL import Image, ImageDraw  # noqa: PLC0415
 
-            if "emoji" in str(getattr(font, "path", "")).lower():
+            name = str(getattr(font, "path", "")).lower()
+            if "emoji" in name:
                 return self._rasterise_strike(char, font)
+            if "seguiemj" in name:
+                # Segoe UI Emoji is scalable: its pictures have colour layers, its plain
+                # signs (a cross, a half circle) are outlines and are set like text below.
+                # Set like text, a picture is only the hairline around it.
+                cell = self._rasterise_strike(char, font, outlines=False)
+                if cell is not None:
+                    return cell
 
             # Measured first: a glyph wider than one advance is narrowed to
             # fit it rather than allowed to run into its neighbour, because the
@@ -364,7 +372,7 @@ class GlyphCache:
             return None
         return self._cell_from_alpha(alpha)
 
-    def _rasterise_strike(self, char: str, font):
+    def _rasterise_strike(self, char: str, font, outlines: bool = True):
         """A colour-bitmap glyph (an emoji) as a one-colour mask.
 
         Colour emoji fonts only load at fixed bitmap strikes (160 px for Apple
@@ -374,6 +382,8 @@ class GlyphCache:
         down. The atlas draws monochrome masks, so the picture becomes one:
         the glyph's alpha is its silhouette and its darker pixels (outlines,
         the details inside the shape) are kept, its light fill is thinned.
+
+        With *outlines* off, a glyph without colour of its own is ``None``.
         """
         try:
             from PIL import Image, ImageDraw, ImageFont  # noqa: PLC0415
@@ -394,10 +404,19 @@ class GlyphCache:
                 except Exception:  # noqa: BLE001 - a size the font refuses
                     continue
                 side = int(strike * 1.6)
-                canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-                ImageDraw.Draw(canvas).text(
-                    (side // 2, side // 2), char, font=face, anchor="mm", embedded_color=True
-                )
+
+                def draw(fill, face=face, side=side):
+                    canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+                    ImageDraw.Draw(canvas).text((side // 2, side // 2), char, font=face,
+                                                fill=fill, anchor="mm", embedded_color=True)
+                    return canvas
+
+                canvas = draw((255, 255, 255, 255))
+                if not outlines:
+                    from .icons import _is_outline_only  # noqa: PLC0415
+
+                    if _is_outline_only(canvas, draw):
+                        return None
                 bbox = canvas.getbbox()
                 if bbox is not None:
                     break
