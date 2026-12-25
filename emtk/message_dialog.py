@@ -307,7 +307,7 @@ class MessageDialogs:
         self.pending.pop(0)
         if question.window is not None:
             question.window.hide()
-        _log.info("%s: answered %r", question.title, value)
+        _log.info("%s: %s", question.title, self._said(question, value))
         if question.on_answer is not None:
             question.on_answer(value)
         if self.wake is not None:
@@ -322,6 +322,17 @@ class MessageDialogs:
         if question.kind == "message":
             return None
         return key
+
+    @staticmethod
+    def _said(question: Question, value: Any) -> str:
+        """The answer in the words the user pressed (a host shows the log's last line)."""
+        if question.kind == "message":
+            return "closed"
+        if question.kind == "confirm":
+            value = "yes" if value else "no"
+        elif value is None:
+            return "cancelled"
+        return dict(question.options).get(value, str(value)) if question.kind != "text" else str(value)
 
     # -- drawing ----------------------------------------------------------- #
     def draw(self, frame: Rect) -> None:
