@@ -142,7 +142,9 @@ class DialogWindow:
             # first frames (size[1] is only a guess until then), so it is centred again on
             # that height until the user moves it -- else it grows down from a top placed
             # for the guess and sits low.
-            self.pos = (fx + (fw - w) / 2.0, fy + (fh - h) / 2.0)
+            # On a whole pixel: on half of one the text rows round differently, the content
+            # measures another height, and the window moves and is measured again for ever.
+            self.pos = (float(round(fx + (fw - w) / 2.0)), float(round(fy + (fh - h) / 2.0)))
         # Clamp the complete window, not merely a visible title/header strip. A
         # dialog can outlive a host resize (or a host can be recreated smaller),
         # so the saved position must never leave Apply/Close controls unreachable.
