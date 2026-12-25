@@ -348,7 +348,7 @@ def test_a_panel_spans_columns_of_the_grid():
     pdf = fig.pdf_bytes()
     assert pdf[:4] == b"%PDF" and b"%%EOF" in pdf[-32:]
     import io
-    import pymupdf
+    pymupdf = pytest.importorskip("pymupdf")
     words = [w[4] for w in pymupdf.open("pdf", pdf)[0].get_text("words")]
     assert "full width row" in " ".join(words)
 
@@ -373,7 +373,7 @@ def test_left_aligned_text_keeps_its_column():
     ax.set_ylim(0.0, 1.0)
     ax.text(0.1, 0.7, "alpha", align="left")
     ax.text(0.1, 0.3, "beta-beta-beta", align="left")
-    import pymupdf
+    pymupdf = pytest.importorskip("pymupdf")
     words = {w[4]: (w[0], w[1]) for w in pymupdf.open("pdf", fig.pdf_bytes())[0].get_text("words")}
     assert abs(words["alpha"][0] - words["beta-beta-beta"][0]) < 1.5  # same left edge
     assert words["alpha"][1] != words["beta-beta-beta"][1]  # different lines
@@ -404,7 +404,7 @@ def test_joint_plot_marginal_leaves_the_column_group():
     label in the same column (another row's panel) cannot push it off its
     density."""
     import numpy as np
-    import pymupdf
+    pymupdf = pytest.importorskip("pymupdf")
 
     fig = Figure(rows=2, cols=2, size=(300, 200), hgap=[0], vgap=[4])
     dens = fig.ax(0, 0)

@@ -16,6 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .font import DEFAULT_FONT_PT, PX_PER_PT
+from .font_cmap import codepoints
 from .grapheme import display
 
 logger = logging.getLogger(__name__)
@@ -52,19 +53,9 @@ def _face_cache_path() -> Path:
 
     ``EMTK_CACHE_DIR`` overrides; otherwise the platform user cache directory.
     """
-    override = os.environ.get("EMTK_CACHE_DIR")
-    if override:
-        return Path(override) / "font_faces.json"
-    xdg = os.environ.get("XDG_CACHE_HOME")
-    if xdg:
-        base = Path(xdg)
-    elif sys.platform == "darwin":
-        base = Path.home() / "Library" / "Caches"
-    elif os.name == "nt":
-        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-    else:
-        base = Path.home() / ".cache"
-    return base / "emtk" / "font_faces.json"
+    from ._cache import cache_dir
+
+    return cache_dir() / "font_faces.json"
 
 
 def _scan_file(path: Path, image_font) -> list[list]:
@@ -573,9 +564,7 @@ def _layout_metrics(spec: FontSpec) -> tuple[float, float]:
 def _cmap(path: str, index: int):
     """Codepoints a face covers, or ``None`` when its tables cannot be read."""
     try:
-        from fontTools.ttLib import TTFont  # noqa: PLC0415
-
-        return frozenset(TTFont(path, fontNumber=index, lazy=True).getBestCmap())
+        return codepoints(path, index)
     except Exception:  # noqa: BLE001 - unknown coverage is "assume covered"
         return None
 

@@ -412,8 +412,50 @@ def _read_file(path: Path) -> Mapping[str, Mapping[str, str]]:
         return read_catalogue(path)
     found = _parsed.get(key)
     if found is None:
-        found = _parsed[key] = read_catalogue(path)
+        found = _parsed[key] = {} if _translates_nothing(path) else read_catalogue(path)
     return found
+
+
+#: A finished, plain translation of a ``.ts`` file, and any other ``<translation`` tag.
+_TS_FINISHED = re.compile(rb"<translation>(.*?)</translation>", re.S)
+_TS_TAG = re.compile(rb"<translation\b([^>]*)>")
+
+
+def _translates_nothing(path: Path) -> bool:
+    """Whether the ``.ts`` file *path* translates no string into anything else.
+
+    The catalogue of the language the sources are written in (``myapp_en.ts``) is all
+    unfinished, or repeats its sources: parsing its XML is most of a window's first frame
+    (80 ms for 3 MB) and gives nothing to look up. A finished translation that differs from
+    its source, a plural form or an unexpected attribute means the file is read as usual.
+    """
+    if path.suffix != ".ts":
+        return False
+    import html
+
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return False
+    for match in _TS_FINISHED.finditer(data):
+        text = match.group(1)
+        if b"<" in text:
+            return False  # numerus forms
+        start = data.rfind(b"<source>", 0, match.start())
+        end = data.find(b"</source>", start)
+        if start < 0 or end < 0 or end > match.start():
+            return False
+        source = data[start + len(b"<source>"):end]
+        if html.unescape(text.decode("utf-8")) != html.unescape(source.decode("utf-8")):
+            return False
+    for match in _TS_TAG.finditer(data):
+        attributes = match.group(1)
+        if attributes.rstrip().endswith(b"/"):
+            continue  # <translation/> or <translation type="unfinished"/>: nothing
+        if attributes.strip() and b'type="unfinished"' not in attributes \
+                and b'type="vanished"' not in attributes and b'type="obsolete"' not in attributes:
+            return False
+    return True
 
 
 def _load(domain: str, code: str) -> tuple[dict[str, dict[str, str]], dict[str, str]]:

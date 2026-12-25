@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import emtk
+import pytest
 from emtk.dialog_window import DialogWindow
 from emtk.keys import KEY_ESCAPE
 from emtk.testing import RecordingPainter
@@ -127,3 +128,27 @@ def test_saved_position_is_fully_clamped_after_a_viewport_shrinks():
     assert fy <= y
     assert x + width <= fx + frame_width
     assert y + height <= fy + frame_height
+
+
+
+@pytest.mark.parametrize("frame_height", [600.0, 601.0, 777.0])
+def test_a_fitted_window_comes_to_rest_whatever_its_height(frame_height):
+    """Centred on an odd height the window stood on half a pixel, its content measured one
+    pixel more, the height changed and the window moved: it was drawn anew for ever."""
+    frame = (0.0, 0.0, 800.0, frame_height)
+    for lines in (1, 2, 5):
+        for extra in (0.0, 0.5, 1.0, 7.3):
+            window = DialogWindow("Fit", size=(400, 160), fit_height=True)
+            window.show()
+            io, storage, boxes = emtk.IO(), {}, []
+            for _ in range(12):
+                with emtk.frame(RecordingPainter(), frame, io=io, storage=storage):
+                    window.begin(frame)
+                    for line in range(lines):
+                        emtk.text_wrapped(f"line {line}")
+                    emtk.dummy((10.0, extra))
+                    emtk.button("Close")
+                    window.end()
+                boxes.append(window.box)
+            assert len(set(boxes[4:])) == 1, (lines, extra, boxes)
+            assert window.box[1] == int(window.box[1]), "on a whole pixel"

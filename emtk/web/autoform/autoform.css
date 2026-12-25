@@ -1,0 +1,58 @@
+/* The default look of emtk's AutoForm in HTML (autoform.ts): emtk's dark
+   theme. A page changes it through the variables, or with its own rules.
+   The variables are on :root, so a button or table outside a form has them too. */
+:root {
+  --af-fg: #e6e6ea; --af-dim: #8c8c96; --af-label: #bbbbc2;
+  --af-field: #111114; --af-border: #3a3a42; --af-line: #2c2c32;
+  --af-button: #26262c; --af-accent: #3a6ea5; --af-hover: #26303a; --af-selected: #2f4a66;
+  --af-bar: #3a6ea588; --af-bar-negative: #c0504d88;
+}
+.af-form {
+  display: flex; flex-direction: column; gap: 6px; color: var(--af-fg);
+}
+.af-row { display: flex; align-items: center; gap: 8px; }
+.af-row.af-column { flex-direction: column; align-items: stretch; }
+.af-label { min-width: 120px; color: var(--af-label); }
+.af-row input[type=text], .af-row input[type=number], .af-row select, .af-table-wrap input[type=search] {
+  flex: 1; min-width: 0; background: var(--af-field); color: var(--af-fg);
+  border: 1px solid var(--af-border); border-radius: 4px; padding: 3px 6px; }
+.af-row input[type=range] { flex: 1; }
+.af-row input[type=number] { flex: 0 0 72px; max-width: 90px; }
+.af-toggle, .af-radio { cursor: pointer; }
+.af-radios { display: flex; flex-direction: column; gap: 2px; }
+.af-radios.af-inline { flex-direction: row; gap: 10px; }
+.af-panel { border: 1px solid var(--af-line); border-radius: 4px; padding: 4px 8px; }
+.af-panel > summary { cursor: pointer; color: var(--af-label); }
+.af-panel-body { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; }
+.af-text { white-space: pre-wrap; color: var(--af-label); }
+.af-dim { color: var(--af-dim); white-space: pre-wrap; }
+.af-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+.af-button { background: var(--af-button); color: var(--af-fg); border: 1px solid var(--af-border);
+  border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+.af-button:disabled { opacity: 0.5; cursor: default; }
+.af-button.af-primary { background: var(--af-accent); border-color: var(--af-accent); color: #fff; flex: 1; }
+.af-progress progress { width: 100%; }
+
+.af-table-wrap input[type=search] { width: 100%; box-sizing: border-box; margin-bottom: 4px; }
+.af-table-box { overflow: auto; border: 1px solid var(--af-line); border-radius: 4px; }
+/* an expanded table fills a container of bounded height (a flex column) and scrolls inside it */
+.af-table-wrap.af-expand { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.af-table-wrap.af-expand .af-table-box { flex: 1 1 auto; min-height: 0; }
+.af-table-wrap.af-expand > input[type=search], .af-table-wrap.af-expand > .af-pager { flex: none; }
+.af-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.af-table th { position: sticky; top: 0; background: var(--af-button); text-align: left; padding: 3px 6px;
+  cursor: pointer; white-space: nowrap; }
+.af-table td { padding: 2px 6px; border-top: 1px solid var(--af-button); white-space: nowrap; }
+.af-table tbody tr { cursor: pointer; }
+.af-table tbody tr:hover { background: var(--af-hover); }
+.af-table tr.af-selected { background: var(--af-selected); }
+.af-pager { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.af-page { min-width: 28px; background: var(--af-button); color: var(--af-fg); border: 1px solid var(--af-border);
+  border-radius: 4px; padding: 2px 6px; cursor: pointer; }
+.af-page.af-current { background: var(--af-accent); border-color: var(--af-accent); color: #fff; }
+.af-page:disabled { opacity: 0.4; cursor: default; }
+.af-pager-text { margin-left: 6px; }
+.af-bar { position: relative; min-width: 70px; height: 16px; }
+.af-bar-fill { position: absolute; top: 2px; bottom: 2px; background: var(--af-bar); border-radius: 2px; }
+.af-bar-fill.af-negative { background: var(--af-bar-negative); }
+.af-bar > span { position: relative; }

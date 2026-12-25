@@ -128,7 +128,7 @@ def test_one_baseline_for_the_whole_line(device):
 
 def test_subscripts_and_superscripts_sit_below_and_above_the_line():
     spec = _spec()
-    canvas, boxes = _composite(spec, "S₁ 10⁻⁶", 2.0)
+    canvas, boxes = _composite(spec, "S₁ 10⁻⁶", 4.0, size=(1280, 160))
     by_char = dict(zip("S₁10⁻⁶", boxes))
 
     def ink_rows(box):
@@ -137,10 +137,13 @@ def test_subscripts_and_superscripts_sit_below_and_above_the_line():
         return Y + int(rows[0]), Y + int(rows[-1])
 
     s_top, s_bottom = ink_rows(by_char["S"])
+    # A round letter overshoots the baseline; the flat foot of the 1 stands on it.
+    baseline = ink_rows(by_char["1"])[1]
     sub_top, sub_bottom = ink_rows(by_char["₁"])
     sup_top, sup_bottom = ink_rows(by_char["⁶"])
-    assert sub_bottom > s_bottom, "a subscript descends below the baseline"
-    assert sub_top > s_top, "a subscript starts below the capital's top"
+    # How far a subscript descends is the font's choice: Menlo's stands on the baseline.
+    assert sub_bottom >= baseline, "a subscript stands on the baseline or below it"
+    assert sub_top - s_top > (baseline - s_top) / 4, "a subscript starts well below the capital's top"
     assert sup_top <= s_top + 1, "a superscript reaches the capital's top"
     assert sup_bottom < s_bottom, "a superscript ends above the baseline"
 

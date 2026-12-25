@@ -1735,7 +1735,9 @@ class Axis:
                 and self.linked_min is None and self.linked_max is None)
 
     def is_range_locked(self) -> bool:
-        return self.has_range and self.range_cond == COND_ALWAYS
+        """The code sets the range every frame (``COND_ALWAYS``) and the user has not moved the
+        axis. Holds the range against fits and aspect; never against the user's input."""
+        return self.has_range and self.range_cond == COND_ALWAYS and self.follow
 
     def is_locked_min(self) -> bool:
         return not self.enabled or self.is_range_locked() or has_flag(self.flags, AXIS_FLAGS_LOCK_MIN)
@@ -1746,14 +1748,18 @@ class Axis:
     def is_locked(self) -> bool:
         return self.is_locked_min() and self.is_locked_max()
 
+    # emtk: an ALWAYS range does not lock the input: the user's axis wins (setup_axis_limits).
+    # A plot that must not move says so with AXIS_FLAGS_LOCK or FLAGS_NO_INPUTS.
     def is_input_locked_min(self) -> bool:
-        return self.is_locked_min() or self.is_auto_fitting()
+        return (not self.enabled or has_flag(self.flags, AXIS_FLAGS_LOCK_MIN)
+                or self.is_auto_fitting())
 
     def is_input_locked_max(self) -> bool:
-        return self.is_locked_max() or self.is_auto_fitting()
+        return (not self.enabled or has_flag(self.flags, AXIS_FLAGS_LOCK_MAX)
+                or self.is_auto_fitting())
 
     def is_input_locked(self) -> bool:
-        return self.is_locked() or self.is_auto_fitting()
+        return self.is_input_locked_min() and self.is_input_locked_max()
 
     def has_menus(self) -> bool:
         return not has_flag(self.flags, AXIS_FLAGS_NO_MENUS)

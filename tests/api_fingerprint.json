@@ -797,6 +797,10 @@
    "available_fonts": "def(monospaced=False)",
    "load_atlas": "def(name='chrome')"
   },
+  "emtk.font_cmap": {
+   "codepoints": "def(path, index=0)",
+   "face_count": "def(path)"
+  },
   "emtk.font_render": {
    "Face": {
     "bases": [],
@@ -1066,6 +1070,7 @@
     "members": {
      "bgra8unorm": "attribute",
      "depth24plus": "attribute",
+     "r8unorm": "attribute",
      "rgba8unorm": "attribute"
     }
    },
@@ -1113,6 +1118,7 @@
    "MAX_IMAGE_ATLAS_SIZE": "value",
    "MAX_IMAGE_SIDE": "value",
    "VERTEX_BYTES": "value",
+   "atlas_coverage": "def(atlas)",
    "atlas_pixels": "def(atlas)",
    "image_texel": "def(u, width)",
    "image_u": "def(texel_x, width)",
@@ -4010,6 +4016,7 @@
      "render": "def(self, vertices, width, height, view, background=None, format=None)"
     }
    },
+   "coverage_shader": "def()",
    "default_device": "def()",
    "image_texel": "from .gpu_atlas import image_texel",
    "image_u": "from .gpu_atlas import image_u",
@@ -6389,6 +6396,6 @@
    }
   }
  },
- "sha256": "8fb61fc66fd5ef41e85914435ce354cb3a2fed60994390f91cea7737e2f846e7",
- "version": "0.1.53"
+ "sha256": "6105cc3a0eacd9fd5646360cb36c3fd1239c1c32963f8022b896002207c63a38",
+ "version": "0.1.58"
 }

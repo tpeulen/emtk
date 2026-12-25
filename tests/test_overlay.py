@@ -192,7 +192,7 @@ def test_a_frame_the_app_asked_for_later_is_drawn_when_due():
     s.over.render(None)
     s.over.render(None)                 # not yet due: last frame's drawing
     assert len(drawn) == 1
-    time.sleep(0.06)
+    time.sleep(0.1)                     # past the delay by more than one 16 ms Windows clock tick
     s.over.render(None)                 # due: drawn although no event came
     assert len(drawn) == 2
     s.over.render(None)

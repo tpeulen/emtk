@@ -174,6 +174,62 @@ SHIFT_MAP = {
 # --------------------------------------------------------------------------- #
 # Backends
 # --------------------------------------------------------------------------- #
+def _import_glfw() -> None:
+    """Import ``glfw`` with the library it chose last time, not with a second Python.
+
+    pyGLFW picks its library by starting a Python interpreter per candidate file to read its
+    version (~0.1 s before a first window). Its ``PYGLFW_LIBRARY`` loads one file directly:
+    the file the full search found is remembered in :func:`emtk._cache.cache_dir`, keyed by
+    the installed package, and named for the import only (child processes do not inherit it).
+    No record, a changed package, a missing file or a failed load: the search, as before.
+    """
+    if "glfw" in sys.modules or os.environ.get("PYGLFW_LIBRARY"):
+        return
+    import importlib.util  # noqa: PLC0415
+    import json  # noqa: PLC0415
+
+    from ._cache import cache_dir  # noqa: PLC0415
+
+    try:
+        spec = importlib.util.find_spec("glfw")
+        origin = spec.origin if spec is not None else None
+        if not origin:
+            return
+        key = f"{origin}:{os.stat(origin).st_mtime_ns}"
+        record = cache_dir() / "glfw_library.json"
+        try:
+            known = json.loads(record.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            known = {}
+    except Exception:  # noqa: BLE001 - the plain import below
+        return
+    library = known.get("library") if isinstance(known, dict) and known.get("key") == key else None
+    if library and os.path.isfile(library):
+        os.environ["PYGLFW_LIBRARY"] = library
+        try:
+            import glfw  # noqa: F401, PLC0415
+
+            return
+        except Exception:  # noqa: BLE001 - search the usual way
+            for name in [n for n in sys.modules if n == "glfw" or n.startswith("glfw.")]:
+                del sys.modules[name]
+        finally:
+            os.environ.pop("PYGLFW_LIBRARY", None)
+    try:
+        import glfw  # noqa: PLC0415
+    except Exception:  # noqa: BLE001 - canvas_module reports it
+        return
+    found = getattr(getattr(glfw, "_glfw", None), "_name", None)
+    if isinstance(found, str) and os.path.isfile(found):
+        try:
+            record.parent.mkdir(parents=True, exist_ok=True)
+            temporary = record.with_name(f"{record.name}.{os.getpid()}.tmp")
+            temporary.write_text(json.dumps({"key": key, "library": found}), encoding="utf-8")
+            os.replace(temporary, record)
+        except OSError:
+            pass
+
+
 def canvas_module(backend: str | None = None, env: str = "EMTK_CANVAS"):
     """Import and return the ``rendercanvas`` backend module to draw on.
 
@@ -193,6 +249,8 @@ def canvas_module(backend: str | None = None, env: str = "EMTK_CANVAS"):
         A module exposing ``RenderCanvas`` and ``loop``.
     """
     name = (backend or os.environ.get(env, "")).strip()
+    if name == "glfw" or (not name and "glfw" in INTERACTIVE_BACKENDS):
+        _import_glfw()
     if name:
         return importlib.import_module(f"rendercanvas.{name}")
     for candidate in INTERACTIVE_BACKENDS:

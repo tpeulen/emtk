@@ -25,6 +25,7 @@ from emtk.font import load_atlas
 from emtk.gpu_atlas import (
     DIRTY_LOG,
     ImageAtlas,
+    atlas_coverage,
     atlas_pixels,
     image_texel,
     image_u,
@@ -409,6 +410,13 @@ def test_the_buffer_is_rebuilt_when_the_cache_grows():
         pytest.skip("this checkout's rasteriser has no glyph for it")
     pixels = atlas_pixels(atlas)
     assert pixels[atlas.baked_height:, :, 3].any()
+
+
+def test_the_coverage_is_the_alpha_of_the_combined_atlas():
+    """What the renderer uploads, one channel, is what the shader used to sample."""
+    atlas = load_atlas()
+    atlas.cell_of("Ж")
+    np.testing.assert_array_equal(atlas_coverage(atlas), atlas_pixels(atlas)[..., 3])
 
 
 def test_the_decoder_needs_no_toolkit_and_agrees_with_the_one_that_does():

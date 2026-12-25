@@ -53,6 +53,22 @@ def test_a_window_icon_needs_a_glfw_window():
     assert 16 in WINDOW_ICON_SIZES and 256 in WINDOW_ICON_SIZES
 
 
+def test_macos_does_not_decode_an_icon_it_ignores(monkeypatch):
+    """glfw ignores a window icon on macOS: decoding one cost the splash 0.18 s."""
+    import emtk.logo as logo
+
+    class Glfw:
+        _window = object()
+
+    Glfw.__module__ = "rendercanvas.glfw"
+    decoded = []
+    monkeypatch.setattr(logo, "load_logo", lambda *a: decoded.append(a))
+    monkeypatch.setattr(logo.sys, "platform", "darwin")
+    assert not set_window_icon(Glfw(), b"")
+    assert decoded == []
+    assert 16 in WINDOW_ICON_SIZES and 256 in WINDOW_ICON_SIZES
+
+
 def test_an_ico_is_written_with_every_size(tmp_path):
     from emtk.logo import write_ico
 

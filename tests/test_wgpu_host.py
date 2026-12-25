@@ -96,6 +96,10 @@ def test_the_shader_lives_in_emtk_and_says_what_it_must():
     assert "discard" in source
     # coverage comes from alpha, so the vertex colour decides the look
     assert ").a;" in source
+    # emtk's own renderer samples a one-channel texture: the same line, red
+    from emtk.wgpu_host import coverage_shader
+
+    assert coverage_shader() == source.replace(").a;", ").r;")
     # and the image branch is the sign of u
     assert "in.uv.x < -0.5" in source
     # group 1, so an application whose prelude owns group 0 can load this

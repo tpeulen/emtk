@@ -35,3 +35,16 @@ def test_an_emoji_is_a_shape_not_a_filled_cell(char):
     lit = float(np.count_nonzero(alpha > 32)) / alpha.size
     assert 0.05 < lit < 0.85, f"{char!r} covers {lit:.0%} of its cell"
     assert alpha[0].max() == 0 and alpha[-1].max() == 0, "glyph reaches the cell edge"
+
+
+def test_a_glyph_without_colour_is_left_to_the_text_path():
+    """Segoe UI Emoji's ✕ and ◐ are plain outlines: they are set on the baseline like text."""
+    from PIL import ImageFont
+
+    from emtk import font_render, type_scale
+
+    cache = _cache_or_skip()
+    path = font_render._face(font_render.font_spec(type_scale.text_font("body"))).path
+    font = ImageFont.truetype(str(path), 40)
+    assert cache._rasterise_strike("S", font, outlines=False) is None
+    assert cache._rasterise_strike("S", font) is not None

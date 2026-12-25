@@ -140,6 +140,27 @@ def test_questions_queue_and_are_drawn_oldest_first():
     assert answers == [None]
 
 
+def test_the_log_says_the_answer_in_the_words_of_the_buttons(caplog):
+    """A host shows the last log line as its status: "Done: answered None" told nobody anything."""
+    dialogs = MessageDialogs()
+    with caplog.at_level("INFO", logger="emtk.message_dialog"):
+        dialogs.message("Done", "Saved.")
+        dialogs.answer(key="ok")
+        dialogs.confirm("Remove", "Sure?", lambda _answer: None)
+        dialogs.answer(key="no")
+        dialogs.choice("Unsaved", "Save?", {"save": "Save all", "cancel": "Cancel"},
+                       lambda _answer: None)
+        dialogs.answer(key="save")
+        dialogs.text("Name", "Name?", lambda _answer: None)
+        dialogs.answer(key="cancel")
+    last = [r.getMessage() for r in caplog.records]
+    assert "Done: closed" in last
+    assert "Remove: No" in last
+    assert "Unsaved: Save all" in last
+    assert "Name: cancelled" in last
+    assert "None" not in caplog.text
+
+
 def test_auto_answer_answers_without_drawing_and_defaults_are_safe(caplog):
     answers = []
     dialogs = MessageDialogs()

@@ -209,6 +209,7 @@ def test_a_bake_is_deterministic(tmp_path):
     icon on every re-run and buries real diffs. It needs the pinned emoji font
     (fetched and hash-verified by the baker) and Qt for the monospace faces.
     """
+    pytest.importorskip("qtpy")
     baker = _baker()
     try:
         baker._emoji_font()
@@ -217,6 +218,6 @@ def test_a_bake_is_deterministic(tmp_path):
     one, two = tmp_path / "a", tmp_path / "b"
     baker.bake(one)
     baker.bake(two)
-    for name in ("chrome.png", "chrome.json"):
+    for name in ("chrome.png", "chrome_coverage.png", "chrome_icons.png", "chrome.json"):
         assert (one / name).read_bytes() == (two / name).read_bytes(), \
             f"{name} differs between two bakes"

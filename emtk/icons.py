@@ -115,13 +115,11 @@ def _covers(path: str, code: int) -> bool:
     if covered is None:
         covered = set()
         try:
-            from fontTools.ttLib import TTCollection, TTFont  # noqa: PLC0415
+            from .font_cmap import codepoints, face_count  # noqa: PLC0415
 
-            faces = (TTCollection(path, lazy=True).fonts if path.lower().endswith(".ttc")
-                     else [TTFont(path, lazy=True)])
-            for face in faces:
-                covered |= set(face.getBestCmap() or {})
-        except Exception:  # noqa: BLE001 - no fontTools, or an unreadable font
+            for face in range(face_count(path)):
+                covered |= codepoints(path, face)
+        except Exception:  # noqa: BLE001 - an unreadable font
             covered = None
         _COVERAGE[path] = covered if covered is not None else False
         covered = _COVERAGE[path]
@@ -155,8 +153,28 @@ def _ink(canvas):
     return canvas.crop(box) if box else None
 
 
+def _is_outline_only(canvas, draw) -> bool:
+    """Whether the glyph on *canvas* has no colour of its own.
+
+    A colour font also carries plain outlines (Segoe UI Emoji's ``✕`` and
+    ``◐``), which PIL fills with the drawing colour. Such a glyph takes the text
+    colour, as a mask does. Grey ink may still be a grey emoji, so it is drawn
+    once more in magenta: an outline is then magenta throughout.
+    """
+    from PIL import ImageChops  # noqa: PLC0415
+
+    red, green, blue, _alpha = canvas.split()
+    if ImageChops.difference(red, green).getbbox() or ImageChops.difference(green, blue).getbbox():
+        return False
+    red, green, blue, _alpha = draw((255, 0, 255, 255)).split()
+    return green.getbbox() is None and ImageChops.difference(red, blue).getbbox() is None
+
+
 def _rasterise_colour(icon: str):
-    """The pictogram drawn by the first colour-emoji font that has it, cropped to its ink."""
+    """The pictogram drawn by the first colour-emoji font that has it, cropped to its ink.
+
+    ``None`` when no such font has it in colour.
+    """
     from PIL import Image, ImageDraw  # noqa: PLC0415
 
     code = ord(icon[0])
@@ -170,10 +188,17 @@ def _rasterise_colour(icon: str):
         for text in _forms(icon):
             if not text:
                 continue
-            canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-            try:
+
+            def draw(fill, text=text, font=font, side=side):
+                canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
                 ImageDraw.Draw(canvas).text((side // 2, side // 2), text, font=font,
-                                            anchor="mm", embedded_color=True)
+                                            fill=fill, anchor="mm", embedded_color=True)
+                return canvas
+
+            try:
+                canvas = draw((255, 255, 255, 255))
+                if _is_outline_only(canvas, draw):
+                    continue
             except Exception:  # noqa: BLE001 - a glyph is not worth a frame
                 logger.debug("could not rasterise icon %r from %s", text, path, exc_info=True)
                 continue
@@ -209,16 +234,21 @@ def _atlas_ink(icon: str):
     if cell is None:
         return None
     x, y, w, h = cell
-    return _atlas_image().crop((x, y, x + w, y + h))
+    band, top = _atlas_image()
+    return band.crop((x, y - top, x + w, y - top + h))
 
 
-#: The atlas PNG, decoded once -- every icon reads a crop of the same image.
+#: ``(image, its first row in the atlas)``, decoded once -- every icon is a crop of it.
 _ATLAS_IMAGE = None
 _ATLAS_LOCK = threading.Lock()
 
 
 def _atlas_image():
-    """The baked atlas as a Pillow image, decoded once (by whichever thread asks first)."""
+    """The baked colour band and the atlas row it starts at, decoded once.
+
+    Only the band is kept (10 MB): the whole colour atlas is 62 MB decoded. It is read
+    from the bake's ``chrome_icons.png``, or cut from ``chrome.png`` where that is absent.
+    """
     global _ATLAS_IMAGE
     with _ATLAS_LOCK:
         if _ATLAS_IMAGE is None:
@@ -227,16 +257,21 @@ def _atlas_image():
             from .font import load_atlas  # noqa: PLC0415
             from .gpu_atlas import png_decode  # noqa: PLC0415
 
-            width, height, rgba = png_decode(load_atlas().image_path.read_bytes())
-            _ATLAS_IMAGE = Image.frombytes("RGBA", (width, height), bytes(rgba))
+            atlas = load_atlas()
+            path = atlas.image_path.with_name("chrome_icons.png")
+            whole = not path.is_file()
+            width, height, rgba = png_decode((atlas.image_path if whole else path).read_bytes())
+            image = Image.frombytes("RGBA", (width, height), bytes(rgba))
+            top = min((cell[1] for cell in atlas._meta.get("icons", {}).values()), default=0)
+            _ATLAS_IMAGE = (image.crop((0, top, width, height)) if whole else image, top)
         return _ATLAS_IMAGE
 
 
 def preload() -> None:
     """Decode the baked pictograph band now -- from a background thread at start-up.
 
-    The first menu icon a window draws decodes the whole 640x2795 atlas (and imports Pillow):
-    0.3-0.5 s inside that first frame. An app that calls this from a thread as it starts finds
+    The first menu icon a window draws decodes the band (and imports Pillow)
+    inside that first frame. An app that calls this from a thread as it starts finds
     it decoded, or waits only for the rest of a decode already under way. Never raises.
     """
     try:
