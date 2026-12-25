@@ -297,6 +297,14 @@ def test_a_realistic_screenshot_is_what_the_person_sees_under_zoom():
     from emtk.testing import png_decode
     from emtk.testing_realistic import RealisticDriver
 
+    pytest.importorskip("wgpu", reason="the GPU host needs the wgpu binding")
+    from emtk.wgpu_host import WgpuRenderer
+
+    try:
+        _ = WgpuRenderer().device
+    except Exception as exc:  # pragma: no cover - a machine with no GPU
+        pytest.skip(f"no usable wgpu adapter here: {exc}")
+
     def gui():
         im.begin("w")
         im.dummy((560.0, 400.0))

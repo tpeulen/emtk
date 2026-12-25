@@ -153,8 +153,28 @@ def _ink(canvas):
     return canvas.crop(box) if box else None
 
 
+def _is_outline_only(canvas, draw) -> bool:
+    """Whether the glyph on *canvas* has no colour of its own.
+
+    A colour font also carries plain outlines (Segoe UI Emoji's ``✕`` and
+    ``◐``), which PIL fills with the drawing colour. Such a glyph takes the text
+    colour, as a mask does. Grey ink may still be a grey emoji, so it is drawn
+    once more in magenta: an outline is then magenta throughout.
+    """
+    from PIL import ImageChops  # noqa: PLC0415
+
+    red, green, blue, _alpha = canvas.split()
+    if ImageChops.difference(red, green).getbbox() or ImageChops.difference(green, blue).getbbox():
+        return False
+    red, green, blue, _alpha = draw((255, 0, 255, 255)).split()
+    return green.getbbox() is None and ImageChops.difference(red, blue).getbbox() is None
+
+
 def _rasterise_colour(icon: str):
-    """The pictogram drawn by the first colour-emoji font that has it, cropped to its ink."""
+    """The pictogram drawn by the first colour-emoji font that has it, cropped to its ink.
+
+    ``None`` when no such font has it in colour.
+    """
     from PIL import Image, ImageDraw  # noqa: PLC0415
 
     code = ord(icon[0])
@@ -168,10 +188,17 @@ def _rasterise_colour(icon: str):
         for text in _forms(icon):
             if not text:
                 continue
-            canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-            try:
+
+            def draw(fill, text=text, font=font, side=side):
+                canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
                 ImageDraw.Draw(canvas).text((side // 2, side // 2), text, font=font,
-                                            anchor="mm", embedded_color=True)
+                                            fill=fill, anchor="mm", embedded_color=True)
+                return canvas
+
+            try:
+                canvas = draw((255, 255, 255, 255))
+                if _is_outline_only(canvas, draw):
+                    continue
             except Exception:  # noqa: BLE001 - a glyph is not worth a frame
                 logger.debug("could not rasterise icon %r from %s", text, path, exc_info=True)
                 continue

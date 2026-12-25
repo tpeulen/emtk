@@ -33,6 +33,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -199,10 +200,12 @@ def package_version() -> str:
 
 def project_version() -> str:
     """``[project] version`` in ``pyproject.toml`` -- what pip records for an install."""
-    import tomllib  # noqa: PLC0415
-
-    with open(ROOT / "pyproject.toml", "rb") as handle:
-        return str(tomllib.load(handle)["project"]["version"])
+    # Read as text: tomllib starts with Python 3.11, emtk supports 3.10.
+    project = (ROOT / "pyproject.toml").read_text(encoding="utf-8").split("\n[project]\n", 1)[1]
+    found = re.search(r'^version\s*=\s*"([^"]+)"', project.split("\n[", 1)[0], re.MULTILINE)
+    if found is None:
+        raise LookupError("pyproject.toml declares no [project] version")
+    return found.group(1)
 
 
 def load_snapshot() -> dict:

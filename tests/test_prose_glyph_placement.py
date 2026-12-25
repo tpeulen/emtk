@@ -137,9 +137,11 @@ def test_subscripts_and_superscripts_sit_below_and_above_the_line():
         return Y + int(rows[0]), Y + int(rows[-1])
 
     s_top, s_bottom = ink_rows(by_char["S"])
+    # A round letter overshoots the baseline; the flat foot of the 1 stands on it.
+    baseline = ink_rows(by_char["1"])[1]
     sub_top, sub_bottom = ink_rows(by_char["₁"])
     sup_top, sup_bottom = ink_rows(by_char["⁶"])
-    assert sub_bottom > s_bottom, "a subscript descends below the baseline"
+    assert sub_bottom > baseline, "a subscript descends below the baseline"
     assert sub_top > s_top, "a subscript starts below the capital's top"
     assert sup_top <= s_top + 1, "a superscript reaches the capital's top"
     assert sup_bottom < s_bottom, "a superscript ends above the baseline"

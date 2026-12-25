@@ -72,6 +72,15 @@ def test_a_glyph_no_colour_font_has_is_a_mask_tinted_with_the_text():
     assert painter.images[-1][5] == (10, 20, 30, 255)
 
 
+def test_an_outline_glyph_of_a_colour_font_is_not_a_colour_icon(monkeypatch):
+    """Segoe UI Emoji draws ✕ and ◐ as plain outlines: they take the text colour."""
+    from emtk import font_render, type_scale
+
+    path = font_render._face(font_render.font_spec(type_scale.text_font("body"))).path
+    monkeypatch.setattr(icons, "EMOJI_FONTS", ((str(path), (40,)),))
+    assert icons._rasterise_colour("S") is None
+
+
 @needs_emoji
 def test_icons_are_rasterised_at_the_device_scale():
     class Device(RecordingPainter):
