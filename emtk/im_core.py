@@ -28,7 +28,6 @@ scaffolder ``tools/port_imgui_widget.py`` emits both shapes.
 """
 from __future__ import annotations
 
-import logging
 import threading
 import time
 import weakref
@@ -1795,12 +1794,15 @@ class Context:
                 for key, draw in queued:
                     # One that raises is gone: an overlay that stayed "open"
                     # because it failed would hold every later frame's input.
+                    mark = self.stack_mark()
                     try:
                         if draw(self):
                             still_open.append(key)
-                    except Exception:  # noqa: BLE001 - logged; the input is released
-                        logging.getLogger(__name__).exception(
-                            "emtk: overlay %r failed to draw and was dropped", key)
+                    except Exception as error:  # noqa: BLE001 - reported; the input is released
+                        from .frame_errors import report_frame_error  # noqa: PLC0415
+
+                        self.unwind(mark)  # the overlays after it start from a clean state
+                        report_frame_error(error, f"the overlay {key!r} failed to draw and was closed")
                         self.request_frame()
             finally:
                 self.in_overlay = False

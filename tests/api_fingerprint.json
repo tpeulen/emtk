@@ -956,7 +956,7 @@
    "draw_control": "def(control, painter, x, y, w, h)",
    "draw_error_panel": "def(painter, x, y, w, h, record, whole_frame=True)",
    "remove_frame_error_handler": "def(handler)",
-   "report_frame_error": "def(error)"
+   "report_frame_error": "def(error, what='a frame failed to draw; the window shows the error instead')"
   },
   "emtk.gallery": {
    "Page": {
@@ -6556,6 +6556,6 @@
    }
   }
  },
- "sha256": "707c01672d1a68a262c66746d0b0d19fd43fa08e1e550f7b7b653c2c741e6061",
- "version": "0.1.60"
+ "sha256": "38ff265b6a260f40719d0f8dc83340dddc328a7da6f1c6c714f7c0860b07f75b",
+ "version": "0.1.61"
 }

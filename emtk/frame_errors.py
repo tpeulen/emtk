@@ -83,15 +83,18 @@ def _key(error: BaseException) -> tuple:
     return (type(error).__name__, str(error), where)
 
 
-def report_frame_error(error: BaseException) -> FrameError:
-    """Log *error* and notify the handlers, once per distinct error; return its record."""
+def report_frame_error(error: BaseException,
+                       what: str = "a frame failed to draw; the window shows the error instead") -> FrameError:
+    """Log *error* and notify the handlers, once per distinct error; return its record.
+
+    *what* is the first line in the log: which part failed, and what the user sees of it.
+    """
     key = _key(error)
     count = _seen.get(key, 0) + 1
     _seen[key] = count
     record = FrameError(error, count)
     if count == 1:
-        logger.error("a frame failed to draw; the window shows the error instead\n%s",
-                     record.text.rstrip())
+        logger.error("%s\n%s", what, record.text.rstrip())
         for handler in list(_handlers):
             try:
                 handler(record)
