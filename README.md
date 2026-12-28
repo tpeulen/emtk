@@ -270,7 +270,7 @@ port provably draws what the hand-checked port draws.
 
 A second batch of fixtures covers one category each from the same wiki page:
 ImGradient (gradient editors), ImCurveEdit (curve editors), imgui_markdown
-(markdown), ImGuiFileDialog (file dialogs), imgui_hex (hex editors) and
+(markdown), L2DFileDialog (file dialogs), imgui_hex (hex editors) and
 ImGui_Arc_ProgressBar (progress widgets). They forced the porter to grow
 honest rules -- C++ character literals, ternaries nested in parentheses,
 `T* out_...`/`T& v` out-parameters, `operator+` on vectors (component-wise
