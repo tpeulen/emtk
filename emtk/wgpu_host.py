@@ -117,6 +117,11 @@ __all__ = [
     "coverage_shader",
     "make_wgpu_control_host",
     "default_device",
+    "is_lost",
+    "device_is_lost",
+    "replace_device",
+    "OPTIONAL_FEATURES",
+    "MAX_LOSSES",
     "image_u",
     "image_texel",
     "UI_SHADER",
@@ -179,8 +184,34 @@ _DEVICE_LOCK = threading.Lock()
 MAX_LOSSES = 3
 
 
+#: Features asked for when the adapter has them. ``timestamp-query`` measures what a pass costs on
+#: the graphics device; emtk itself draws without it.
+OPTIONAL_FEATURES = ("timestamp-query",)
+
+
+def _request_device(adapter):
+    """A device with :data:`OPTIONAL_FEATURES`, as far as the adapter has them, or without any."""
+    offered = getattr(adapter, "features", None) or ()
+    wanted = [name for name in OPTIONAL_FEATURES if name in offered]
+    if wanted:
+        try:
+            return adapter.request_device_sync(required_features=wanted)
+        except Exception as error:  # noqa: BLE001 - offered, and refused all the same
+            logger.info("the graphics device comes without %s: %s", ", ".join(wanted), error)
+    return adapter.request_device_sync()
+
+
 def default_device():
-    """The process-wide ``GPUDevice``, requested once.
+    """The ``GPUDevice`` of this process: one for all windows, renderers and computations.
+
+    It is requested once. A program that draws or computes with emtk's device asks for it here
+    each time rather than keeping it: when the device was lost (:func:`is_lost`, asked in every
+    call; some 20 µs) a new one is returned, the same to everybody. What was made on the old one
+    -- textures, buffers, pipelines -- has to be made again; ``device is not the_one_before`` says
+    when. emtk never destroys the device, nor does it give it up when the last window closes.
+
+    Its limits are those of the adapter. :data:`OPTIONAL_FEATURES` are there where the machine has
+    them (``"timestamp-query" in device.features``).
 
     Returns
     -------
@@ -194,19 +225,38 @@ def default_device():
         something that does not mention the GPU.
     """
     global _DEVICE
-    if _DEVICE is not None:
-        return _DEVICE
+    device = _DEVICE
+    if device is not None and not is_lost(device):
+        return device
     with _DEVICE_LOCK:  # two threads asking first get the same device
-        if _DEVICE is not None:
+        if _DEVICE is not None and _DEVICE is not device:
             return _DEVICE
+        if device is not None:
+            logger.warning("the graphics device was lost; a new one takes its place")
+            _DEVICE = None
         wgpu = _wgpu()
         adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance")
         if adapter is None:  # pragma: no cover - a machine with no GPU at all
             raise RuntimeError(
                 "no wgpu adapter on this machine; emtk.qt_host is the fallback"
             )
-        _DEVICE = adapter.request_device_sync()
+        _DEVICE = _request_device(adapter)
         return _DEVICE
+
+
+def is_lost(device) -> bool:
+    """Whether *device* is gone, found out by asking it for four bytes.
+
+    In a browser the answer to that comes later, as a message; there this is always ``False``.
+    """
+    try:
+        buffer = device.create_buffer(size=4, usage=_wgpu().BufferUsage.COPY_DST)
+    except Exception as error:  # noqa: BLE001 - only one of them means "lost"
+        return device_is_lost(error)
+    destroy = getattr(buffer, "destroy", None)
+    if callable(destroy):
+        destroy()
+    return False
 
 
 def device_is_lost(error: BaseException) -> bool:

@@ -50,6 +50,60 @@ def test_a_renderer_with_a_device_of_the_program_leaves_it_to_the_program():
         _picture(renderer)
 
 
+def test_a_program_that_asks_each_time_gets_a_device_that_works():
+    """A viewer that computes on the shared device asks before each picture; no renderer has failed yet."""
+    old = wgpu_host.default_device()
+    assert not wgpu_host.is_lost(old) and wgpu_host.default_device() is old
+    old.destroy()
+    assert wgpu_host.is_lost(old)
+    new = wgpu_host.default_device()
+    assert new is not old and not wgpu_host.is_lost(new)
+    assert wgpu_host.default_device() is new and wgpu_host.replace_device(old) is new
+
+
+def test_an_error_that_is_not_a_loss_keeps_the_device():
+    class Full:
+        def create_buffer(self, **_kw):
+            raise RuntimeError("Validation Error: Not enough memory left")
+
+    assert not wgpu_host.is_lost(Full())
+
+
+@pytest.mark.parametrize("offered, refused, asked", [
+    ({"timestamp-query", "shader-f16"}, False, [["timestamp-query"]]),
+    ({"timestamp-query"}, True, [["timestamp-query"], None]),
+    ({"shader-f16"}, False, [None])], ids=["offered", "offered but refused", "not there"])
+def test_time_stamps_are_asked_for_and_never_needed(offered, refused, asked):
+    calls = []
+
+    class Adapter:
+        features = offered
+
+        def request_device_sync(self, required_features=None):
+            calls.append(required_features)
+            if required_features and refused:
+                raise RuntimeError("unsupported features")
+            return "device"
+
+    assert wgpu_host._request_device(Adapter()) == "device"
+    assert calls == asked
+
+
+def test_the_shared_device_has_time_stamps_where_the_adapter_has_them():
+    device = wgpu_host.default_device()
+    for name in wgpu_host.OPTIONAL_FEATURES:
+        assert (name in device.features) == (name in device.adapter.features)
+
+
+def test_closing_the_last_window_keeps_the_device():
+    window = _window(lambda: im.text("x"))
+    window.draw_frame()
+    device = window.device
+    window.canvas.close()
+    del window
+    assert wgpu_host.default_device() is device and not wgpu_host.is_lost(device)
+
+
 def _window(gui):
     pytest.importorskip("rendercanvas")
     from emtk.native import NativeHost

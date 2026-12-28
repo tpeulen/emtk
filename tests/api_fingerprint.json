@@ -500,6 +500,39 @@
    "stuck_group": "def(frames, key, slack=TOUCH_SLACK)",
    "tile_grid": "def(count, width, height, min_tile=MIN_TILE)"
   },
+  "emtk.drawing": {
+   "Drawing": {
+    "bases": [],
+    "decorators": [],
+    "members": {
+     "__init__": "def(self, calls, box, background=None)",
+     "draw": "def(self, painter)",
+     "png": "def(self, scale=2.0)",
+     "size": "@property def(self)",
+     "svg": "def(self)"
+    }
+   },
+   "Recorder": {
+    "bases": [],
+    "decorators": [],
+    "members": {
+     "__init__": "def(self, painter)",
+     "fill_convex": "def(self, points, colour)",
+     "fill_rect": "def(self, x, y, w, h, colour)",
+     "fill_triangle": "def(self, p0, p1, p2, colour)",
+     "fill_triangles": "def(self, triangles, colour)",
+     "gradient_rect": "def(self, x, y, w, h, stops, edge=None)",
+     "gradient_triangle": "def(self, p0, p1, p2, c0, c1, c2)",
+     "image": "def(self, x, y, w, h, handle, uv0=(0.0, 0.0), uv1=(1.0, 1.0), tint=(255, 255, 255, 255))",
+     "polyline": "def(self, points, width, colour, closed=False)",
+     "pop_clip": "def(self)",
+     "push_clip": "def(self, x, y, w, h)",
+     "stroke_rect": "def(self, x, y, w, h, edge, fill=None, *, width=1.0)",
+     "text": "def(self, x, y, w, h, align, string, colour, bold=False)",
+     "text_rotated": "def(self, x, y, w, h, align, string, colour, degrees=0.0)"
+    }
+   }
+  },
   "emtk.drawlist": {
    "DRAW_FLAGS_CLOSED": "value",
    "DRAW_FLAGS_ROUND_CORNERS_ALL": "value",
@@ -1808,6 +1841,7 @@
    "begin_subplots": "def(title_id, rows, cols, size, flags=0, row_ratios=None, col_ratios=None)",
    "bust_plot_cache": "def()",
    "cancel_plot_selection": "def()",
+   "capture_plot": "def(then, plot=None)",
    "ceil_time": "value",
    "colormap_button": "def(label, size=(0.0, 0.0), cmap=I.IMPLOT_AUTO)",
    "colormap_icon": "def(cmap)",
@@ -4115,6 +4149,8 @@
    "BAKED_FONT_PT": "from .gpu_atlas import BAKED_FONT_PT",
    "IMAGE_ATLAS_SIZE": "from .gpu_atlas import IMAGE_ATLAS_SIZE",
    "ImageAtlas": "from .gpu_atlas import ImageAtlas",
+   "MAX_LOSSES": "value",
+   "OPTIONAL_FEATURES": "value",
    "TEXTURE_FORMAT": "value",
    "UI_SHADER": "from .wgsl import UI_SHADER",
    "UNIFORM_FLOATS": "value",
@@ -4134,9 +4170,12 @@
    },
    "coverage_shader": "def()",
    "default_device": "def()",
+   "device_is_lost": "def(error)",
    "image_texel": "from .gpu_atlas import image_texel",
    "image_u": "from .gpu_atlas import image_u",
+   "is_lost": "def(device)",
    "make_wgpu_control_host": "value",
+   "replace_device": "def(lost)",
    "ui_bind_group_entries": "def(uniform_buffer, atlas_view, image_view, linear_sampler, nearest_sampler)",
    "ui_bind_group_layout_entries": "def()",
    "ui_samplers": "def(device)",
@@ -6517,6 +6556,6 @@
    }
   }
  },
- "sha256": "7458d46f9c012325eff9e2e906637ee5519c232397dbe6f83c171a6fe81cebf2",
+ "sha256": "707c01672d1a68a262c66746d0b0d19fd43fa08e1e550f7b7b653c2c741e6061",
  "version": "0.1.60"
 }
