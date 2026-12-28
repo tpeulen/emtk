@@ -129,24 +129,27 @@ fn fs_ui(in : UiOut) -> @location(0) vec4<f32> {
     }
     if (in.uv.x < -0.5) {
         // An image quad: u decodes to a fraction of the image atlas, v is
-        // a texel row of it. Premultiplied in, tinted, premultiplied out.
+        // a texel row of it. Premultiplied in, tinted, premultiplied out: the
+        // tint has straight alpha, so its colour is multiplied by its alpha
+        // here, or a faded picture would come out too bright.
         // `textureSampleLevel` because a varying branch is non-uniform
         // control flow and the implicit-LOD `textureSample` may not enter
         // one; these atlases have no mips, so level 0 is exact.
         // A negative v is a texture drawn texel by texel (`filter
         // "nearest"`, `ImageAtlas.region`): v is `-(1 + row)`, sampled with
         // the nearest-texel sampler so a bin stays a sharp block.
+        let tint = vec4<f32>(in.colour.rgb * in.colour.a, in.colour.a);
         if (in.uv.y < -0.5) {
             let nuv = vec2<f32>(-(in.uv.x) - 1.0, (-(in.uv.y) - 1.0) / ui.atlas2.y);
             // One sampler per image: wgpu's OpenGL backend rejects a texture
             // sampled with two different samplers. Snap to the texel centre
             // instead of binding a second (nearest) sampler.
             let snapped = (floor(nuv * ui.atlas2) + vec2<f32>(0.5)) / ui.atlas2;
-            return textureSampleLevel(uiTex2, uiSampler2, snapped, 0.0) * in.colour;
+            return textureSampleLevel(uiTex2, uiSampler2, snapped, 0.0) * tint;
         }
         let iuv = vec2<f32>(-(in.uv.x) - 1.0, in.uv.y / ui.atlas2.y);
         let texel = textureSampleLevel(uiTex2, uiSampler2, iuv, 0.0);
-        return texel * in.colour;
+        return texel * tint;
     }
     if (in.uv.y < -0.5) {
         let soft = in.colour.a * soft_coverage(in.uv, across.x);
