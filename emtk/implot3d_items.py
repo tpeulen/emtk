@@ -136,8 +136,8 @@ def register_or_get_item(label_id: str, flags: int):
     if item.seen_this_frame:
         return item, just_created
     item.seen_this_frame = True
+    item.last_frame = _p._im().io.frame_count
     idx = items.get_item_index(item)
-    item.id = item_id
     if not im_has_flag(flags, ITEM_FLAGS_NO_LEGEND) and _p._display_text(label_id):
         items.legend.indices.append(idx)
         item.name = label_id

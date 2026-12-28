@@ -578,6 +578,10 @@ def hold_open(mark: Callable[["Context"], Any], unwind: Callable[["Context", Any
     _HELD_OPEN.append((mark, unwind))
 
 
+#: So many entries of a context's storage are never looked through for empty ones.
+STORE_FLOOR = 4096
+
+
 class Context:
     """The ambient state an ImGui-style function reads, made explicit and per-call.
 
@@ -736,6 +740,8 @@ class Context:
         """
         # Counted down first, so a frame whose overlays raise still closes.
         self.io.frames_open = max(self.io.frames_open - 1, 0)
+        if len(self.storage) > self.storage.get("__store_limit__", STORE_FLOOR):
+            self._drop_empty_stores()
         outermost = self.io.frames_open == 0
         # The root region is done: a fill (an expanding table) that learned what
         # follows it lays itself out again in the next frame.
@@ -989,6 +995,13 @@ class Context:
         """
         k = ("__store__", *self._ids, key)
         return self.storage.setdefault(k, {})
+
+    def _drop_empty_stores(self) -> None:
+        """Forget the items that remember nothing. A button whose label counts up is a new item in
+        every frame, and each left an empty bucket behind for good."""
+        for key in [k for k, v in self.storage.items() if type(k) is tuple and k[:1] == ("__store__",) and not v]:
+            del self.storage[key]
+        self.storage["__store_limit__"] = max(STORE_FLOOR, 2 * len(self.storage))
 
     def state(self, key: Any) -> dict:
         """Context-wide state, keyed by *name alone*.

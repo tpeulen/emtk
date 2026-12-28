@@ -214,6 +214,9 @@ def begin_plot(title_id: str, size=(-1.0, 0.0), flags: int = 0) -> bool:
         plot = plots[plot_id] = I.Plot()
     gp.current_plot = plot
     plot.id = plot_id
+    plot.last_frame = frame
+    if just_created:
+        plots.trim(frame)
     plot.items.id = ("##items", plot_id)
     plot.just_created = just_created
     plot.setup_locked = False
@@ -788,6 +791,7 @@ def setup_finish() -> None:
             axis.follow = True
     plot.snapshot = [_copy.copy(ax) for ax in plot.axes]
     plot.items.legend.reset()
+    plot.items.trim(plot.last_frame)
 
 
 # --------------------------------------------------------------------------- #
@@ -2752,6 +2756,9 @@ def begin_subplots(title_id: str, rows: int, cols: int, size, flags: int = 0,
     sp = subplots.setdefault(sp_id, I.Subplot())
     gp.current_subplot = sp
     sp.id = sp_id
+    sp.last_frame = _core.get_frame_count()
+    if just_created:
+        subplots.trim(sp.last_frame)
     sp.items.id = ("##subplot_items", sp_id)
     sp.has_title = bool(I.split_label(title_id))
     ctx.push_id(("##subplots", sp_id))
@@ -2824,6 +2831,7 @@ def begin_subplots(title_id: str, rows: int, cols: int, size, flags: int = 0,
     for a in sp.row_alignment_data + sp.col_alignment_data:
         a.begin()
     sp.items.legend.reset()
+    sp.items.trim(sp.last_frame)
     _subplot_set_cell(0, 0)
     return True
 

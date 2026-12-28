@@ -56,7 +56,7 @@ from . import im_core as _core
 from . import painter as _painter
 from .painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_VCENTER
 from .i18n import mark
-from .implot_internal import SERIES_COLOURS, exponent_text
+from .implot_internal import KEPT_IDLE, SERIES_COLOURS, Pool, exponent_text, idle_first
 
 IMPLOT3D_VERSION = "0.5 WIP"
 IMPLOT3D_VERSION_NUM = 500
@@ -963,6 +963,8 @@ class Item:
         self.show = True
         self.legend_hovered = False
         self.seen_this_frame = False
+        self.last_frame = 0             #: the frame that drew it last
+        self.index = 0                  #: its place in the group's ``order``
 
 
 class Legend:
@@ -995,6 +997,7 @@ class ItemGroup:
         self.id = None
         self.items: dict = {}
         self.order: list[Item] = []
+        self.limit = KEPT_IDLE
         self.legend = Legend()
         self.colormap_idx = 0
         self.marker_idx = 0
@@ -1009,14 +1012,27 @@ class ItemGroup:
         item = self.items.get(item_id)
         if item is None:
             item = self.items[item_id] = Item()
+            item.id = item_id
+            item.index = len(self.order)
             self.order.append(item)
         return item
+
+    def trim(self, frame: int) -> None:
+        """Forget series that are long gone, where the legend starts again (as in :mod:`emtk.implot`)."""
+        if len(self.order) <= self.limit:
+            return
+        gone = {id(item) for item in idle_first(self.order, frame)[:len(self.order) - KEPT_IDLE // 2]}
+        self.order = [item for item in self.order if id(item) not in gone]
+        self.items = {item.id: item for item in self.order}
+        for index, item in enumerate(self.order):
+            item.index = index
+        self.limit = max(KEPT_IDLE, 2 * len(self.order))
 
     def get_item_by_index(self, i: int) -> Item:
         return self.order[i]
 
     def get_item_index(self, item: Item) -> int:
-        return self.order.index(item)
+        return item.index
 
     def get_legend_count(self) -> int:
         return len(self.legend.indices)
@@ -1301,6 +1317,7 @@ class Plot:
 
     def __init__(self) -> None:
         self.id = None
+        self.last_frame = 0             #: the frame that drew it last
         self.flags = self.previous_flags = FLAGS_NONE
         self.title = ""
         self.just_created = True
@@ -1382,7 +1399,7 @@ class Context:
     """``ImPlot3DContext``."""
 
     def __init__(self) -> None:
-        self.plots: dict = {}
+        self.plots = Pool()
         self.current_plot: Plot | None = None
         self.current_items: ItemGroup | None = None
         self.current_item: Item | None = None
@@ -2689,6 +2706,9 @@ def begin_plot(title_id: str, size=(-1.0, 0.0), flags: int = 0) -> bool:
     gp.current_items = plot.items
     gp.current_owner = owner
     plot.id = plot_id
+    plot.last_frame = ctx.io.frame_count
+    if just_created:
+        gp.plots.trim(plot.last_frame)
     plot.items.id = (plot_id, "##items")
     plot.just_created = just_created
     if just_created:
@@ -2718,6 +2738,7 @@ def begin_plot(title_id: str, size=(-1.0, 0.0), flags: int = 0) -> bool:
         gp.current_plot = gp.current_items = gp.current_item = None
         return False
     plot.items.legend.reset()
+    plot.items.trim(plot.last_frame)
     for axis in plot.axes:
         axis.reset()
     ctx.draw.push_clip_rect(plot.frame_rect[:2], plot.frame_rect[2:], True)
@@ -3821,7 +3842,7 @@ def initialize_context(ctx: Context) -> None:
 
 
 def reset_context(ctx: Context) -> None:
-    ctx.plots = {}
+    ctx.plots = Pool()
     ctx.current_plot = ctx.current_items = ctx.current_item = None
     ctx.next_item_data.reset()
     ctx.style = Style()

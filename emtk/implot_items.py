@@ -197,6 +197,7 @@ def register_or_get_item(label_id: str, flags: int):
     if item.seen_this_frame:
         return item, just_created
     item.seen_this_frame = True
+    item.last_frame = _core.get_frame_count()
     idx = items.get_item_index(item)
     shown = I.split_label(label_id)
     if not has_flag(flags, I.ITEM_FLAGS_NO_LEGEND) and shown:

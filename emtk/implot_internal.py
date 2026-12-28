@@ -1957,6 +1957,8 @@ class Item:
         self.show = True
         self.legend_hovered = False
         self.seen_this_frame = False
+        self.last_frame = 0             #: the frame that drew it last
+        self.index = 0                  #: its place in the group's ``items``
         #: What the legend swatch draws: ``"fill"`` (a filled square: bars,
         #: shaded areas, images), ``"line"`` (a short stroke with the series'
         #: width and dash) or ``"marker"`` (the series' marker). A swatch that
@@ -1999,12 +2001,38 @@ class Legend:
         self.indices = []
 
 
+#: Plots of one window, and series of one plot, that are kept although they are no longer drawn.
+KEPT_IDLE = 500
+
+
+def idle_first(entries, frame: int) -> list:
+    """Those of *entries* that neither this frame nor the one before drew, the longest idle first."""
+    return sorted((e for e in entries if e.last_frame < frame - 1), key=lambda e: e.last_frame)
+
+
+class Pool(dict):
+    """Plots by id. A plot that is not drawn keeps its zoom, for the tab that is opened again; beyond
+    :data:`KEPT_IDLE` the longest idle ones go, or a title with a running number in it would
+    leave a plot behind in every frame."""
+
+    limit = KEPT_IDLE
+
+    def trim(self, frame: int) -> None:
+        """Call it when a plot is added."""
+        if len(self) <= self.limit:
+            return
+        for plot in idle_first(self.values(), frame)[:len(self) - KEPT_IDLE // 2]:
+            self.pop(plot.id, None)
+        self.limit = max(KEPT_IDLE, 2 * len(self))
+
+
 class ItemGroup:
     """``ImPlotItemGroup``: the items of a plot (or a subplot) and its legend."""
 
     def __init__(self) -> None:
         self.id: Any = None
         self.legend = Legend()
+        self.limit = KEPT_IDLE
         self.items: list[Item] = []
         self.by_id: dict = {}
         self.colormap_idx = 0
@@ -2021,15 +2049,28 @@ class ItemGroup:
         if item is None:
             item = Item()
             item.id = item_id
+            item.index = len(self.items)
             self.by_id[item_id] = item
             self.items.append(item)
         return item
+
+    def trim(self, frame: int) -> None:
+        """Forget series that are long gone. Call it where the legend starts again: its entries are
+        indices into :attr:`items`."""
+        if len(self.items) <= self.limit:
+            return
+        gone = {id(item) for item in idle_first(self.items, frame)[:len(self.items) - KEPT_IDLE // 2]}
+        self.items = [item for item in self.items if id(item) not in gone]
+        self.by_id = {item.id: item for item in self.items}
+        for index, item in enumerate(self.items):
+            item.index = index
+        self.limit = max(KEPT_IDLE, 2 * len(self.items))
 
     def get_item_by_index(self, i: int) -> Item:
         return self.items[i]
 
     def get_item_index(self, item: Item) -> int:
-        return self.items.index(item)
+        return item.index
 
     def get_legend_count(self) -> int:
         return len(self.legend.indices)
@@ -2056,6 +2097,7 @@ class Plot:
 
     def __init__(self) -> None:
         self.id: Any = None
+        self.last_frame = 0             #: the frame that drew it last
         self.flags = FLAGS_NONE
         self.previous_flags = FLAGS_NONE
         self.mouse_text_location = LOCATION_SOUTH | LOCATION_EAST
@@ -2123,6 +2165,7 @@ class Subplot:
 
     def __init__(self) -> None:
         self.id: Any = None
+        self.last_frame = 0
         self.flags = SUBPLOT_FLAGS_NONE
         self.previous_flags = SUBPLOT_FLAGS_NONE
         self.items = ItemGroup()
@@ -2257,8 +2300,8 @@ gp = PlotContext()
 def pools() -> dict:
     """The per-storage pools: plots, subplots and alignment groups by id."""
     state = _core.get_current_context().state("implot")
-    state.setdefault("plots", {})
-    state.setdefault("subplots", {})
+    if "plots" not in state:
+        state["plots"], state["subplots"] = Pool(), Pool()
     state.setdefault("alignment", {})
     return state
 
