@@ -452,7 +452,7 @@ def load_states(path, fields: Optional[Sequence[str]] = None) -> dict:
     if path is None:
         return {}
     try:
-        raw = json.loads(pathlib.Path(path).read_text())
+        raw = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
     except Exception:  # noqa: BLE001 - a bad file is a fresh start, not a crash
@@ -477,7 +477,7 @@ def save_states(states: dict, path) -> bool:
     try:
         path = pathlib.Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(states, indent=2, sort_keys=True))
+        path.write_text(json.dumps(states, indent=2, sort_keys=True), encoding="utf-8")
         return True
     except Exception:  # noqa: BLE001
         logger.debug("emtk.docking: could not save the layout to %s", path, exc_info=True)
@@ -2639,10 +2639,9 @@ class DockManager:
             tw = wanted
             shown_title = title
             if wanted < full_tw:
-                from .widgets.menus import _ellipsize  # noqa: PLC0415
+                from .style import fit_text  # noqa: PLC0415
 
-                avail_text_w = max(wanted - extra_w, 0.0)
-                shown_title = _ellipsize(ctx.p, title, avail_text_w)
+                shown_title = fit_text(ctx.p, title, max(wanted - extra_w, 0.0))
             tab = (cursor, y + 1.0, tw, th - 1.0)
             rects.append((key, tab))
 

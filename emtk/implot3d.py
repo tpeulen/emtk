@@ -56,6 +56,7 @@ from . import im_core as _core
 from . import painter as _painter
 from .painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_VCENTER
 from .i18n import mark
+from .implot_internal import SERIES_COLOURS, exponent_text
 
 IMPLOT3D_VERSION = "0.5 WIP"
 IMPLOT3D_VERSION_NUM = 500
@@ -138,7 +139,7 @@ _ENUMS = (
         ("Deep", 0), ("Dark", 1), ("Pastel", 2), ("Paired", 3), ("Viridis", 4),
         ("Plasma", 5), ("Hot", 6), ("Cool", 7), ("Pink", 8), ("Jet", 9),
         ("Twilight", 10), ("RdBu", 11), ("BrBG", 12), ("PiYG", 13), ("Spectral", 14),
-        ("Greys", 15)]),
+        ("Greys", 15), ("Clear", 16)]),
 )
 
 
@@ -734,7 +735,7 @@ class Style:
             setattr(self, name, default)
         self.colors = [IMPLOT3D_AUTO_COL] * COL_COUNT
         style_colors_auto(self)
-        self.colormap = COLORMAP_DEEP
+        self.colormap = COLORMAP_CLEAR
 
     def get_color(self, idx: int):
         return self.colors[idx]
@@ -2321,8 +2322,13 @@ def render_plot_box(draw_list, plot: Plot) -> None:
 # [SECTION] Formatter
 # --------------------------------------------------------------------------- #
 def formatter_default(value: float, data) -> str:
-    """``Formatter_Default``: *data* is a printf format (``"%g"``)."""
-    return (data or IMPLOT3D_LABEL_FORMAT) % value
+    """``Formatter_Default``: *data* is a printf format (``"%g"``).
+
+    Without a format of the caller's own, a power of ten is written as one (``3×10⁻⁹``).
+    """
+    if data is None or data == IMPLOT3D_LABEL_FORMAT:
+        return exponent_text(IMPLOT3D_LABEL_FORMAT % value)
+    return data % value
 
 
 # --------------------------------------------------------------------------- #
@@ -3777,6 +3783,7 @@ COLORMAPS = (
                          _rgb(171, 221, 164), _rgb(102, 194, 165), _rgb(50, 136, 189),
                          _rgb(94, 79, 162))),
     ("Greys", False, (IM_COL32_WHITE, IM_COL32_BLACK)),
+    ("Clear", True, tuple(_rgb(*c) for c in SERIES_COLOURS)),
 )
 
 

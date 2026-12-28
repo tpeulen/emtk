@@ -49,7 +49,7 @@ _DASHES = {"-": None, "solid": None, "--": (6.0, 4.0), "dashed": (6.0, 4.0),
 _LEGEND_AT = {"nw": "LOCATION_NORTH_WEST", "ne": "LOCATION_NORTH_EAST",
               "sw": "LOCATION_SOUTH_WEST", "se": "LOCATION_SOUTH_EAST",
               "n": "LOCATION_NORTH", "s": "LOCATION_SOUTH", "e": "LOCATION_EAST",
-              "w": "LOCATION_WEST", "c": "LOCATION_CENTER"}
+              "w": "LOCATION_WEST", "c": "LOCATION_CENTER", "best": "LOCATION_BEST"}
 
 #: Width of a colour bar beside a heatmap, in pixels.
 _COLORBAR_WIDTH = 70.0
@@ -452,7 +452,10 @@ class Axes:
         return self
 
     def legend(self, at: str = "ne") -> Axes:
-        """Show the labelled items' legend in a corner (``"ne"``, ``"nw"``, ``"se"``...)."""
+        """Show the labelled items' legend in a corner (``"ne"``, ``"nw"``, ``"se"``...).
+
+        ``"best"`` takes the corner in which it covers the least of the data.
+        """
         if at not in _LEGEND_AT:
             raise ValueError(f"legend position is one of {sorted(_LEGEND_AT)}, got {at!r}")
         self.legend_at = at

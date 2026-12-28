@@ -103,6 +103,7 @@ from typing import Any
 from . import im_core as _core
 from . import im_widgets as _w
 from . import overlays as _overlays
+from . import style as _style
 from .flags import InputTextFlags
 from .i18n import tr
 from .keys import KEY_DOWN, KEY_ESCAPE, KEY_UP
@@ -883,24 +884,15 @@ def _stepper(name: str, width: float) -> int:
     height = _core.get_frame_height()
     box = ctx.layout.row(height=height, width=width)
     x, y, w, h = box
-    draw = _core.get_window_draw_list()
-    delta = 0
+    delta = hot = down = 0
     for sign, top in ((1, y), (-1, y + h / 2.0)):
         half = (x, top, w, h / 2.0)
         hovered, held, pressed = ctx.button_behavior(half, ctx.get_id(f"##{name}.step{sign}"))
-        colour = _w._col(_core.Col.BUTTON_ACTIVE if held else
-                         _core.Col.BUTTON_HOVERED if hovered else _core.Col.FRAME_BG)
-        draw.add_rect_filled((x, top), (x + w, top + h / 2.0), colour)
-        cx, cy, s = x + w / 2.0, top + h / 4.0, min(w, h / 2.0) * 0.28
-        ink = _w._col(_core.Col.TEXT)
-        if sign > 0:
-            draw.add_triangle_filled((cx - s, cy + s * 0.6), (cx + s, cy + s * 0.6),
-                                     (cx, cy - s * 0.6), ink)
-        else:
-            draw.add_triangle_filled((cx - s, cy - s * 0.6), (cx + s, cy - s * 0.6),
-                                     (cx, cy + s * 0.6), ink)
-        if pressed:
-            delta = sign
+        hot = sign if hovered else hot
+        down = sign if held else down
+        delta = sign if pressed else delta
+    _w._paint_field(ctx, box)
+    _w._stepper_arrows(ctx, box, hot, down)
     ctx._last_item = box
     ctx._last_id = ctx.get_id(f"##{name}.stepper")
     return delta
@@ -1013,21 +1005,8 @@ def _draw_editable_choice(section: dict, model: Any, state: FormState, width: fl
     _overlays.combo_list(key, list(labels), index, below=below, filter=section.get("filter"))
 
 def _fit_text(text: str, room: float) -> str:
-    """*text*, or its longest prefix plus "…" that fits in *room* logical px.
-
-    A closed combo box used to clip its caption at the arrow, so a long
-    parameter name lost its tail without a hint that it had one.
-    """
-    if _w.calc_text_size(text)[0] <= room:
-        return text
-    lo, hi = 0, len(text)
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        if _w.calc_text_size(text[:mid].rstrip() + "…")[0] <= room:
-            lo = mid
-        else:
-            hi = mid - 1
-    return text[:lo].rstrip() + "…" if lo else "…"
+    """*text*, or as much of it as fits in *room* logical px, with an ellipsis for the rest."""
+    return _style.elide(lambda t: _w.calc_text_size(t)[0], text, room)
 
 
 def _combo_field(item_id: str, caption: str, width: float) -> bool:
@@ -1040,12 +1019,9 @@ def _combo_field(item_id: str, caption: str, width: float) -> bool:
     x, y, w, h = box
     draw = _core.get_window_draw_list()
     style = ctx.style
-    draw.add_rect_filled((x, y), (x + w, y + h),
-                         _w._col(_core.Col.FRAME_BG_HOVERED if hovered else _core.Col.FRAME_BG),
-                         style.frame_rounding)
-    _w._frame_border(ctx, box)
-    arrow = max(h * 0.25, 3.5)
-    ax = x + w - style.frame_padding[0] - arrow * 1.1
+    _w._paint_field(ctx, box, ctx.get_id(item_id), hovered)
+    arrow = max(h * 0.4, 4.0)
+    ax = x + w - style.frame_padding[0] - arrow
     # room ends a padding short of the arrow: a glyph cut flush against it
     # reads as part of the arrow ("rati▾")
     room = max(ax - 2.0 - (x + style.frame_padding[0]), 1.0)
@@ -1059,10 +1035,20 @@ def _combo_field(item_id: str, caption: str, width: float) -> bool:
         draw.pop_clip_rect()
     if hovered and shown != caption:
         _w.set_tooltip(caption)
-    cy = y + h / 2.0
-    draw.add_triangle_filled((ax, cy - arrow * 0.4), (ax + arrow * 1.0, cy - arrow * 0.4),
-                             (ax + arrow * 0.5, cy + arrow * 0.4), _w._col(_core.Col.TEXT))
+    _w._arrow(ctx, ax + arrow * 0.5, y + h * 0.5, arrow * 0.5, _w.Dir.DOWN, _w._col(_core.Col.TEXT))
     return pressed
+
+
+def _section_title(title: str) -> None:
+    """The title of a group of fields: the caption and a rule to the end of the line.
+
+    As a line of text alone it could not be told from the caption of a field.
+    """
+    ctx = _core.get_current_context()
+    if _w.calc_text_size(title)[0] < ctx.layout.avail()[0] - 8.0:
+        _w.separator_text(title)
+    else:
+        _w.text(title)
 
 
 def _draw_toggle(section: dict, model: Any, state: FormState, label: str) -> None:
@@ -1403,15 +1389,7 @@ def _one_line(text: str, width: float) -> str:
     if line != stripped:
         line = line.rstrip()
     if width > 0 and _w.calc_text_size(line)[0] > width:
-        ell = "\u2026"
-        lo, hi = 0, len(line)
-        while lo < hi:   # the longest prefix that fits with the ellipsis
-            mid = (lo + hi + 1) // 2
-            if _w.calc_text_size(line[:mid].rstrip() + ell)[0] <= width:
-                lo = mid
-            else:
-                hi = mid - 1
-        line = line[:lo].rstrip() + ell
+        line = _fit_text(line, width)
     elif line != stripped and not line.endswith("\u2026"):
         line += " \u2026"   # more on hover
     return line if line != stripped else text
@@ -1706,7 +1684,7 @@ def _draw_table_section(section: dict, model: Any, state: FormState) -> None:
     if binding is None or binding.model is not model:
         binding = state.tables[name] = TableBinding(section, model)
     if section.get("title") and str(section.get("type", "")).lower() == "custom":
-        _w.text(tr(str(section["title"])))
+        _section_title(tr(str(section["title"])))
         _tooltip(section)
     draw_table(binding, name)
     _remember(state, name)
@@ -1799,7 +1777,7 @@ def _draw_tabs(section: dict, model: Any, state: FormState, path: tuple,
         if not _fold(section, state):
             return
     elif titles and section.get("title"):
-        _w.text(tr(str(section["title"])))
+        _section_title(tr(str(section["title"])))
         _tooltip(section)
     before = dict(state.rects)
     ctx = _core.get_current_context()
@@ -1930,7 +1908,7 @@ def _draw_sections(sections: Sequence, model: Any, state: FormState, n_col: int,
                 if not _fold(section, state):
                     continue
             elif titles and section.get("title"):
-                _w.text(tr(str(section["title"])))
+                _section_title(tr(str(section["title"])))
                 _tooltip(section)
             draw_sections(section.get("sections") or [], model, state,
                           int(section.get("n_col") or 1), titles,
@@ -1981,7 +1959,7 @@ def _draw_code_editor(section: dict, model: Any, state: FormState) -> None:
         editor._bound_text = None
     text = str(getattr(model, attr, "") or "") if attr else ""
     if section.get("title"):
-        _w.text(tr(str(section["title"])))
+        _section_title(tr(str(section["title"])))
 
     ctx = _core.get_current_context()
     avail_w, avail_h = _w.get_content_region_avail()[:2]

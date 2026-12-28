@@ -233,7 +233,7 @@ MARKER_NAMES = ("Circle", "Square", "Diamond", "Up", "Down", "Left", "Right", "C
 (COLORMAP_DEEP, COLORMAP_DARK, COLORMAP_PASTEL, COLORMAP_PAIRED, COLORMAP_VIRIDIS,
  COLORMAP_PLASMA, COLORMAP_HOT, COLORMAP_COOL, COLORMAP_PINK, COLORMAP_JET,
  COLORMAP_TWILIGHT, COLORMAP_RDBU, COLORMAP_BRBG, COLORMAP_PIYG, COLORMAP_SPECTRAL,
- COLORMAP_GREYS) = range(16)
+ COLORMAP_GREYS, COLORMAP_CLEAR) = range(17)
 
 # ImPlotLocation_
 LOCATION_CENTER = 0
@@ -245,6 +245,8 @@ LOCATION_NORTH_WEST = LOCATION_NORTH | LOCATION_WEST
 LOCATION_NORTH_EAST = LOCATION_NORTH | LOCATION_EAST
 LOCATION_SOUTH_WEST = LOCATION_SOUTH | LOCATION_WEST
 LOCATION_SOUTH_EAST = LOCATION_SOUTH | LOCATION_EAST
+#: emtk's own, for a legend: the corner in which it covers the least of the data.
+LOCATION_BEST = 1 << 4
 
 # ImPlotBin_
 BIN_SQRT, BIN_STURGES, BIN_RICE, BIN_SCOTT = -1, -2, -3, -4
@@ -468,9 +470,76 @@ def format_printf(fmt: str, value) -> str:
         return f"{value:g}"
 
 
+_RAISED = "⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹"
+_SUPERSCRIPT = str.maketrans("+-0123456789", _RAISED)
+
+
+def power_text(mantissa: str, exponent: int) -> str:
+    """``3×10⁻⁹`` for ``("3", -9)``; a mantissa of one is left out."""
+    power = "10" + str(int(exponent)).translate(_SUPERSCRIPT)
+    if mantissa in ("1", "-1"):
+        return mantissa[:-1] + power
+    return f"{mantissa}×{power}"
+
+
+def exponent_text(text: str) -> str:
+    """*text*, a number as ``%g`` writes it, with ``3e-09`` as ``3×10⁻⁹``."""
+    mantissa, e, exponent = str(text).partition("e")
+    if not e:
+        return text
+    try:
+        return power_text(mantissa, int(exponent))
+    except ValueError:
+        return text
+
+
 def formatter_default(value, data=None) -> str:
-    """``Formatter_Default``: *data* is the printf format."""
-    return format_printf(data or IMPLOT_LABEL_FORMAT, value)
+    """``Formatter_Default``: *data* is the printf format.
+
+    Without a format of the caller's own, a power of ten is written as one (``3×10⁻⁹``).
+    """
+    if data is None or data == IMPLOT_LABEL_FORMAT:
+        return exponent_text(format_printf(IMPLOT_LABEL_FORMAT, value))
+    return format_printf(data, value)
+
+
+def tidy_labels(ticks, log: bool = False) -> bool:
+    """Give the automatic labels of one axis one notation; whether any label changed.
+
+    ``%g`` decides for each number alone: an axis read 500000, 1e+06, 1.5e+06, and one zoomed
+    into 1000001 to 1000005 read 1e+06 at every tick. Where that happens all labels get the
+    same power of ten, or as many digits as tell them apart.
+    """
+    ticks = [t for t in ticks if t.show_label and t.text and math.isfinite(t.plot_pos)]
+    values = sorted({t.plot_pos for t in ticks})
+    if len(values) < 1:
+        return False
+    if not any(t.text[-1] in _RAISED for t in ticks) and len({t.text for t in ticks}) >= len(values):
+        return False
+    top = max(abs(v) for v in values)
+    if top <= 0.0:
+        return False
+    order = int(math.floor(math.log10(top) + 1e-12))
+    steps = [b - a for a, b in zip(values, values[1:]) if b - a > top * 1e-15]
+    digits = 6
+    if steps:
+        digits = min(max(order - int(math.floor(math.log10(min(steps)) + 1e-9)) + 1, 1), 16)
+    for t in ticks:
+        value = t.plot_pos
+        if value == 0.0:
+            t.text = "0"
+        elif log:
+            own = int(math.floor(math.log10(abs(value)) + 1e-9))
+            t.text = power_text(f"{value / 10.0 ** own:.3g}", own)
+        elif -4 <= order < 6 or (digits > 6 and 0 <= order < 15):
+            t.text = f"{value:.{max(digits, order + 1, 6)}g}"
+        else:
+            t.text = power_text(f"{value / 10.0 ** order:.{digits}g}", order) if order < 300 else t.text
+            if t.text.startswith(("10", "-10")) and len(ticks) > 1:
+                # beside 0.5×10⁶ and 1.5×10⁶ the one in between keeps its mantissa
+                t.text = ("-1" if value < 0 else "1") + "×" + t.text.lstrip("-")
+        t.label_size = calc_text_size(t.text)
+    return True
 
 
 def formatter_logit(value, _data=None) -> str:
@@ -611,7 +680,7 @@ class PlotStyle:
         self.digital_padding = 20.0
         self.digital_spacing = 4.0
         self.colors: list = [None] * COL_COUNT
-        self.colormap = COLORMAP_DEEP
+        self.colormap = COLORMAP_CLEAR
         self.use_local_time = False
         self.use_iso8601 = False
         self.use_24_hour_clock = False
@@ -673,6 +742,10 @@ def _rgb(r, g, b):
     return (r, g, b, 255)
 
 
+#: The colours of plotted series, in the order they are given out.
+SERIES_COLOURS = ((76, 120, 184), (229, 128, 27), (65, 180, 134), (208, 69, 25), (128, 132, 224),
+                  (145, 117, 103), (218, 138, 191), (140, 141, 142), (200, 183, 112), (34, 186, 224))
+
 _BUILTIN_COLORMAPS = (
     ("Deep", True, [_rgb(76, 114, 176), _rgb(221, 132, 82), _rgb(85, 168, 104), _rgb(196, 78, 82), _rgb(129, 114, 179), _rgb(147, 120, 96), _rgb(218, 139, 195), _rgb(140, 140, 140), _rgb(204, 185, 116), _rgb(100, 181, 205)]),
     ("Dark", True, [_rgb(228, 26, 28), _rgb(55, 126, 184), _rgb(77, 175, 74), _rgb(152, 78, 163), _rgb(255, 127, 0), _rgb(255, 255, 51), _rgb(166, 86, 40), _rgb(247, 129, 191), _rgb(153, 153, 153)]),
@@ -690,6 +763,10 @@ _BUILTIN_COLORMAPS = (
     ("PiYG", False, [_rgb(142, 1, 82), _rgb(197, 27, 125), _rgb(222, 119, 174), _rgb(241, 182, 218), _rgb(253, 224, 239), _rgb(247, 247, 247), _rgb(230, 245, 208), _rgb(184, 225, 134), _rgb(127, 188, 65), _rgb(77, 146, 33), _rgb(39, 100, 25)]),
     ("Spectral", False, [_rgb(158, 1, 66), _rgb(213, 62, 79), _rgb(244, 109, 67), _rgb(253, 174, 97), _rgb(254, 224, 139), _rgb(255, 255, 191), _rgb(230, 245, 152), _rgb(171, 221, 164), _rgb(102, 194, 165), _rgb(50, 136, 189), _rgb(94, 79, 162)]),
     ("Greys", False, [(255, 255, 255, 255), (0, 0, 0, 255)]),
+    # emtk's own, and its default: the hues of "Deep" in the same order, moved apart in
+    # lightness so that readers with any colour blindness tell the curves apart. In "Deep" blue
+    # and purple, and red and brown, are one colour to them.
+    ("Clear", True, [_rgb(*c) for c in SERIES_COLOURS]),
 )
 
 
@@ -1465,6 +1542,8 @@ class Axis:
         self.formatter: Optional[Callable] = None
         self.formatter_data: Any = None
         self.format_spec = ""
+        #: 1 where the plot is too small for the axis title, 2 where also for the numbers.
+        self.squeezed = 0
         self.locator: Optional[Callable] = None
         self.linked_min = None  # (owner, key) of the linked value
         self.linked_max = None
@@ -1712,6 +1791,14 @@ class Axis:
     def has_tick_labels(self) -> bool:
         return not has_flag(self.flags, AXIS_FLAGS_NO_TICK_LABELS)
 
+    def shows_label(self) -> bool:
+        """The title is wanted and the plot is large enough for it."""
+        return self.squeezed < 1 and self.has_label()
+
+    def shows_tick_labels(self) -> bool:
+        """The numbers are wanted and the plot is large enough for them."""
+        return self.squeezed < 2 and self.has_tick_labels()
+
     def has_tick_marks(self) -> bool:
         return not has_flag(self.flags, AXIS_FLAGS_NO_TICK_MARKS)
 
@@ -1862,7 +1949,12 @@ class Legend:
         self.flags = LEGEND_FLAGS_NONE
         self.previous_flags = LEGEND_FLAGS_NONE
         self.location = LOCATION_NORTH_WEST
-        self.previous_location = LOCATION_NORTH_WEST
+        self.previous_location = LOCATION_BEST
+        #: The corner is chosen from the data (nobody asked for one).
+        self.best = True
+        self.best_moves = 0
+        self.best_key: Any = None       #: what the choice was made for
+        self.best_at = -1.0             #: and when, in :attr:`~emtk.im_core.IO.now`
         self.scroll = (0.0, 0.0)
         self.indices: list[int] = []
         self.rect = (0.0, 0.0, 0.0, 0.0)
@@ -1967,6 +2059,9 @@ class Plot:
         self.queue: list = []
         #: emtk: what each item plotted this frame, in plot units.
         self.records: list = []
+        #: emtk: where the items lie, for the legend: ``(x axis, y axis, joined, points, points)``.
+        self.outlines: list = []
+        self.fitted_this_frame = False
         #: emtk: an open context menu, as ``(kind, index, (x, y))``.
         self.context_menu = None
 
@@ -2288,12 +2383,18 @@ def get_location_pos(outer, inner_size, loc: int, pad=(0.0, 0.0)):
     return (float(round(x)), float(round(y)))
 
 
-def calc_legend_size(items: ItemGroup, pad, spacing, vertical: bool):
-    """``CalcLegendSize``."""
+#: Between the swatch of a legend entry and its label, in pixels.
+LEGEND_ICON_GAP = 3.0
+
+
+def calc_legend_size(items: ItemGroup, pad, spacing, vertical: bool, labels=None):
+    """``CalcLegendSize``. *labels* are the shown labels where they are not the whole ones."""
     n = items.get_legend_count()
     txt_ht = text_line_height()
-    icon_size = txt_ht
-    widths = [calc_text_size(items.get_legend_label(i))[0] for i in range(n)]
+    if labels is None:
+        labels = [items.get_legend_label(i) for i in range(n)]
+    icon_size = txt_ht + (LEGEND_ICON_GAP if any(labels) else 0.0)
+    widths = [calc_text_size(label)[0] for label in labels]
     max_w = max(widths, default=0.0)
     sum_w = sum(widths)
     if vertical:

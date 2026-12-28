@@ -85,7 +85,7 @@ def _format_indices(name: str, idx) -> str:
 
 
 def main(path: str) -> None:
-    source = pathlib.Path(path).expanduser().read_text()
+    source = pathlib.Path(path).expanduser().read_text(encoding="utf-8")
     parts = [HEADER]
     for mesh in ("cube", "sphere", "duck"):
         vtx = _vertices(source, f"{mesh}_vtx")
@@ -102,7 +102,7 @@ def main(path: str) -> None:
         "sphere_vtx, sphere_idx = SPHERE_VTX, SPHERE_IDX\n"
         "duck_vtx, duck_idx = DUCK_VTX, DUCK_IDX\n"
     )
-    OUT.write_text("".join(parts))
+    OUT.write_text("".join(parts), encoding="utf-8")
     print(f"wrote {OUT}")
 
 

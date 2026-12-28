@@ -18,7 +18,7 @@ INIT = ROOT / "emtk" / "__init__.py"
 
 
 def family_modules() -> tuple[str, ...]:
-    tree = ast.parse(INIT.read_text())
+    tree = ast.parse(INIT.read_text(encoding="utf-8"))
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "CONTROL_MODULES" for t in node.targets):
             return tuple(e.value for e in node.value.elts)

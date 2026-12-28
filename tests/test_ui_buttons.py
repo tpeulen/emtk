@@ -17,6 +17,7 @@ class RecordingPainter:
 
     def __init__(self) -> None:
         self.fills: list[tuple] = []
+        self.triangles: list[tuple] = []
         self.strokes: list[tuple] = []
         self.strings: list[str] = []
         self.clips: list[tuple] = []
@@ -26,6 +27,9 @@ class RecordingPainter:
 
     def stroke_rect(self, x, y, w, h, edge, fill=None) -> None:
         self.strokes.append((x, y, w, h, edge, fill))
+
+    def fill_triangle(self, a, b, c, colour) -> None:
+        self.triangles.append((a, b, c, colour))
 
     def gradient_rect(self, x, y, w, h, stops, edge=None) -> None:
         self.fills.append((x, y, w, h, stops[0] if stops else None))
@@ -277,7 +281,7 @@ def test_checkbox_flags_release_clears_the_hold_without_changing_the_mask():
 
 
 def test_checkbox_flags_draws_a_block_for_mixed_and_a_tick_for_all():
-    """The mixed state is one filled square; the checked state is a staircase tick."""
+    """The mixed state is one filled square; the checked state is a tick."""
     mixed_painter = RecordingPainter()
     buttons.CheckboxFlags("f", 0b0010, 0b0110).draw(mixed_painter, 0.0, 0.0, 200.0, 18.0)
     all_painter = RecordingPainter()
@@ -285,9 +289,9 @@ def test_checkbox_flags_draws_a_block_for_mixed_and_a_tick_for_all():
     off_painter = RecordingPainter()
     buttons.CheckboxFlags("f", 0b0000, 0b0110).draw(off_painter, 0.0, 0.0, 200.0, 18.0)
 
-    assert len(mixed_painter.fills) == 1
-    assert len(all_painter.fills) > 1
-    assert off_painter.fills == []
+    assert len(mixed_painter.fills) == 1 and mixed_painter.triangles == []
+    assert len(all_painter.triangles) == 4 and all_painter.fills == []
+    assert off_painter.fills == off_painter.triangles == []
 
 
 # ----------------------------------------------------------------- RadioButton

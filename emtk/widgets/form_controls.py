@@ -61,28 +61,23 @@ def checkbox_tristate(label: str, value: bool | None,
     shown = _w._visible_label(label)
     box, lines, line_h = _w._labelled_row(ctx, height, shown)
     item_id = ctx.get_id(label)
-    hovered, _held, pressed = ctx.button_behavior(box, item_id)
+    hovered, held, pressed = ctx.button_behavior(box, item_id)
     mark = (box[0], box[1], height, height)
-    ctx.draw.add_rect_filled((mark[0], mark[1]), (mark[0] + height, mark[1] + height),
-                             _w._col(Col.BUTTON_HOVERED) if hovered else _w._col(Col.FRAME_BG),
-                             ctx.style.frame_rounding)
-    _w._frame_border(ctx, mark)
-    _w._nav_ring(ctx, box, item_id)
+    fill = _w._paint_field(ctx, mark, None, hovered, held)
+    _w._nav_ring(ctx, box, item_id, outside=2.0)
     new = value
     if pressed:
         if user_tristate:
             new = None if value is False else value is None
         else:
             new = not bool(value) if value is not None else True
+    ink = _w._ink_on(ctx, fill, preferred=_w._col(Col.CHECK_MARK))
     pad = height * 0.28
     if new is None:
         ctx.draw.add_rect_filled((mark[0] + pad, mark[1] + height * 0.42),
-                                 (mark[0] + height - pad, mark[1] + height * 0.58), _w._col(Col.CHECK_MARK))
+                                 (mark[0] + height - pad, mark[1] + height * 0.58), ink)
     elif new:
-        ctx.draw.add_line((mark[0] + pad, mark[1] + height * 0.5),
-                          (mark[0] + height * 0.45, mark[1] + height - pad), _w._col(Col.CHECK_MARK), 2.0)
-        ctx.draw.add_line((mark[0] + height * 0.45, mark[1] + height - pad),
-                          (mark[0] + height - pad, mark[1] + pad), _w._col(Col.CHECK_MARK), 2.0)
+        _w._check_mark(ctx, mark, ink)
     _w._draw_label_lines(ctx, box, height, lines, line_h)
     return (pressed and new != value), new
 

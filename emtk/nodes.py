@@ -1889,13 +1889,11 @@ def _elide(draw, text: str, limit: float) -> str:
         the baked atlas's own -- a glyph the atlas lacks draws as nothing in
         the application while looking perfect in a screenshot.
     """
-    if limit <= 0.0 or draw.calc_text_size(text)[0] <= limit:
+    if limit <= 0.0:
         return text
-    for cut in range(len(text) - 1, 0, -1):
-        candidate = text[:cut] + "\u2026"
-        if draw.calc_text_size(candidate)[0] <= limit:
-            return candidate
-    return "\u2026"
+    from .style import elide  # noqa: PLC0415
+
+    return elide(lambda t: draw.calc_text_size(t)[0], text, limit)
 
 
 def begin_node_title_bar() -> None:

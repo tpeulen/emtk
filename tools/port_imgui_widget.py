@@ -496,13 +496,13 @@ def render_test(module: str, cls: str) -> str:
 
 def _register(module: str) -> bool:
     path = UI_DIR / "__init__.py"
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     if f'"{module}"' in text:
         return False
     marker = '    "keys",\n)'
     if marker not in text:
         raise SystemExit("CONTROL_MODULES marker not found in emtk/__init__.py")
-    path.write_text(text.replace(marker, f'    "{module}",\n{marker}', 1))
+    path.write_text(text.replace(marker, f'    "{module}",\n{marker}', 1), encoding="utf-8")
     return True
 
 
@@ -518,7 +518,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
 
-    text = "\n".join(one.read_text(errors="replace") for one in args.sources)
+    text = "\n".join(one.read_text(encoding="utf-8", errors="replace") for one in args.sources)
     cls = args.cls or "".join(part.capitalize() for part in args.module.split("_"))
     enums = extract_enums(text)
     palettes = extract_palettes(text)
@@ -546,7 +546,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"refusing to overwrite {path} (use --force)", file=sys.stderr)
             return 1
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(body)
+        path.write_text(body, encoding="utf-8")
         print(f"wrote {path}")
     if _register(args.module):
         print(f"registered {args.module!r} in CONTROL_MODULES")

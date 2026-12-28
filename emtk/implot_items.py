@@ -299,8 +299,46 @@ def begin_item_ex(label_id: str, fitter, spec, item_col=None, item_mkr: int = I.
         plot = gp.current_plot
         if plot.fit_this_frame and not has_flag(spec.flags, I.ITEM_FLAGS_NO_FIT):
             fitter(plot.axes[plot.current_x], plot.axes[plot.current_y])
+        shape = getattr(fitter, "shape", None)
+        if shape is not None:
+            plot.outlines.append((plot.current_x, plot.current_y, icon == "line", *shape))
         return True
     return False
+
+
+#: Points looked at per item, and steps between two that belong together, for the legend.
+_SAMPLES, _BETWEEN = 200, 12
+
+
+def covered_points(plot, rects) -> list:
+    """How much of the plotted data lies in each of *rects* (pixels): a count of sampled points.
+
+    A curve is sampled along its lines and a bar or band between its two ends, so one long line
+    through a corner counts there even with no data point in it.
+    """
+    counts = [0.0] * len(rects)
+    for xi, yi, joined, first, second in plot.outlines:
+        fx, fy = plot.axes[xi].plot_to_pixels, plot.axes[yi].plot_to_pixels
+        n = len(first) if second is None else min(len(first), len(second))
+        if not n:
+            continue
+        step = max(1, n // _SAMPLES)
+        try:
+            a = [(fx(first[i][0]), fy(first[i][1])) for i in range(0, n, step)]
+            b = a[1:] if second is None else [(fx(second[i][0]), fy(second[i][1])) for i in range(0, n, step)]
+        except (TypeError, ValueError, OverflowError, IndexError):
+            continue
+        points = [p for p in a if math.isfinite(p[0]) and math.isfinite(p[1])]
+        if second is not None or joined:
+            pairs = len(b)
+            between = _BETWEEN if pairs <= 40 else 5 if second is not None else 0
+            for (x0, y0), (x1, y1) in zip(a, b) if between else ():
+                if math.isfinite(x0 + y0 + x1 + y1):
+                    points += [(x0 + (x1 - x0) * k / between, y0 + (y1 - y0) * k / between)
+                               for k in range(1, between + 1)]
+        for r, (left, top, right, bottom) in enumerate(rects):
+            counts[r] += sum(1 for x, y in points if left <= x <= right and top <= y <= bottom)
+    return counts
 
 
 def end_item() -> None:
@@ -369,6 +407,7 @@ def _fit_points(xa, ya, points) -> None:
 def _fitter1(points):
     def fit(xa, ya):
         _fit_points(xa, ya, points)
+    fit.shape = (points, None)
     return fit
 
 
@@ -376,6 +415,7 @@ def _fitter2(points1, points2):
     def fit(xa, ya):
         for pts in (points1, points2):
             _fit_points(xa, ya, pts)
+    fit.shape = (points1, points2)
     return fit
 
 
@@ -1542,6 +1582,7 @@ def _plot_bars_ex(label_id, pts1, pts2, size, horizontal, spec) -> None:
             xa.extend_fit_with(ya, x2, y2)
             ya.extend_fit_with(xa, y2, x2)
 
+    fitter.shape = (pts1, pts2)
     if begin_item_ex(label_id, fitter, spec, spec.fill_color):
         if len(pts1) <= 0 or len(pts2) <= 0:
             end_item()

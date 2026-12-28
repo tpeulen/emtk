@@ -70,6 +70,7 @@ from .implot_internal import *  # noqa: F401,F403  (the enumerations)
 from .implot_internal import gp, has_flag
 from .implot_internal import rgba as _rgba
 from .implot_items import *  # noqa: F401,F403  (the items)
+from .style import elide as _elide
 from .painter import line as _line
 from .i18n import mark, tr
 
@@ -218,6 +219,7 @@ def begin_plot(title_id: str, size=(-1.0, 0.0), flags: int = 0) -> bool:
     plot.setup_locked = False
     plot.queue = []
     plot.records = []
+    plot.outlines = []
     plot.setup_dirty = False
     if just_created or flags != plot.previous_flags:
         plot.flags = int(flags)
@@ -428,13 +430,20 @@ def setup_axes_limits(x_min, x_max, y_min, y_max, cond: int = I.COND_ONCE) -> No
     setup_axis_limits(I.AXIS_Y1, y_min, y_max, cond)
 
 
-def setup_legend(location: int = I.LOCATION_NORTH_WEST, flags: int = 0) -> None:
-    """``SetupLegend``; also right after ``begin_subplots`` with shared items."""
+def setup_legend(location: int = I.LOCATION_BEST, flags: int = 0) -> None:
+    """``SetupLegend``; also right after ``begin_subplots`` with shared items.
+
+    Without a *location*, as without this call, the legend takes the corner in which it covers
+    the least of the data (:data:`LOCATION_BEST`; the reference takes the upper left one).
+    """
     if gp.current_items is None:
         return
     legend = gp.current_items.legend
     if location != legend.previous_location:
-        legend.location = location
+        legend.best = location == I.LOCATION_BEST
+        legend.best_key = None
+        if not legend.best:
+            legend.location = location
         legend.offset = None
     legend.previous_location = location
     if flags != legend.previous_flags:
@@ -502,7 +511,7 @@ def _pad_and_datum_axes_x(plot, pad_t: float, pad_b: float, align):
         axis = plot.x_axis(i)
         if not axis.enabled:
             continue
-        label, ticks, opp = axis.has_label(), axis.has_tick_labels(), axis.is_opposite()
+        label, ticks, opp = axis.shows_label(), axis.shows_tick_labels(), axis.is_opposite()
         time = axis.scale == I.SCALE_TIME
         if opp:
             if count_t > 0:
@@ -556,7 +565,7 @@ def _pad_and_datum_axes_y(plot, pad_l: float, pad_r: float, align):
         axis = plot.y_axis(i)
         if not axis.enabled:
             continue
-        label, ticks, opp = axis.has_label(), axis.has_tick_labels(), axis.is_opposite()
+        label, ticks, opp = axis.shows_label(), axis.shows_tick_labels(), axis.is_opposite()
         if opp:
             if count_r > 0:
                 pad_r += K + P
@@ -614,11 +623,42 @@ def _locate_ticks(axis, pixels: float, vertical: bool, first_pass: bool) -> None
     if custom is not None:
         I.add_ticks_custom(custom[0], custom[1], ticker, axis.formatter, axis.formatter_data)
     if axis.will_render() and axis.show_default_ticks and pixels > 0:
+        start = len(ticker.ticks)
         axis.locator(ticker, axis.range, pixels, vertical, axis.formatter, axis.formatter_data)
+        if (axis.formatter is I.formatter_default and axis.formatter_data in (None, I.IMPLOT_LABEL_FORMAT)
+                and axis.scale != I.SCALE_TIME
+                and I.tidy_labels(ticker.ticks[start:], axis.scale == I.SCALE_LOG10)):
+            shown = [t.label_size for t in ticker.ticks if t.show_label]
+            least = getattr(ticker, "reset_max_size", (0.0, 0.0))
+            ticker.max_size = (max([least[0], *(w for w, _h in shown)]),
+                               max([least[1], *(h for _w, h in shown)]))
 
 
 def _layout(plot, first_pass: bool) -> None:
-    """The layout half of ``SetupFinish``: rects, tickers, pixel spans."""
+    """The layout half of ``SetupFinish``: rects, tickers, pixel spans.
+
+    In a plot too small for its axis titles and numbers the data come first: the titles go, then
+    the numbers. A plot among aligned ones keeps what its neighbours have.
+    """
+    line = I.text_line_height()
+    for i, axis in enumerate(plot.axes):
+        axis.squeezed = 0
+    _lay_out(plot, first_pass)
+    if gp.current_alignment_h is not None or gp.current_alignment_v is not None:
+        return
+    for level in (1, 2):
+        pr = plot.plot_rect
+        narrow, flat = pr[2] - pr[0] < 3.0 * line, pr[3] - pr[1] < 1.5 * line
+        if not (narrow or flat):
+            return
+        for i, axis in enumerate(plot.axes):
+            if flat if i < I.AXIS_Y1 else narrow:
+                axis.squeezed = level
+        _lay_out(plot, first_pass)
+
+
+def _lay_out(plot, first_pass: bool) -> None:
+    """One pass of :func:`_layout`."""
     style = gp.style
     fr = plot.frame_rect
     ov = getattr(plot, "pad_override", None)
@@ -1104,17 +1144,7 @@ _ROTATION_SIGNATURE: dict = {}
 
 def _fit_label(label: str, room: float) -> str:
     """The shown part of axis *label*, ended with "…" where it is longer than *room* pixels."""
-    text = I.split_label(label)
-    if not text or I.calc_text_size(text)[0] <= room:
-        return text
-    lo, hi = 0, len(text)
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        if I.calc_text_size(text[:mid].rstrip() + "…")[0] <= room:
-            lo = mid
-        else:
-            hi = mid - 1
-    return text[:lo].rstrip() + "…"
+    return _elide(lambda t: I.calc_text_size(t)[0], I.split_label(label), room)
 
 
 def _add_text_vertical(pos, col, text: str) -> None:
@@ -1240,7 +1270,76 @@ def _legend_icon(item, bb, col) -> None:
     _fill(bb, col)
 
 
-def _show_legend_entries(items, legend_bb, hovered: bool, pad, spacing, vertical: bool) -> bool:
+def _legend_labels(items, room: float) -> list:
+    """The labels a legend *room* pixels wide shows: whole, with an ellipsis, or none.
+
+    With no room for a few letters the swatches stand alone, and the pointer on one names it.
+    """
+    labels = [items.get_legend_label(i) for i in range(items.get_legend_count())]
+    line = I.text_line_height()
+    room -= line + I.LEGEND_ICON_GAP
+    if all(I.calc_text_size(label)[0] <= room for label in labels):
+        return labels
+    if room < 2.5 * line:
+        return [""] * len(labels)
+    return [_fit_label(label, room) for label in labels]
+
+
+def _choose_legend_corner(plot) -> None:
+    """Put a legend nobody placed into the corner where it hides the least of the data.
+
+    Chosen when the plot, its items or their data change, not while the axes are dragged, and
+    kept unless another corner is much better: a legend that jumps about is worse than one that
+    covers a point. For the same items it moves twice at most, so with data that keep changing
+    it comes to rest.
+    """
+    legend = plot.items.legend
+    if (not legend.best or legend.offset is not None or legend.drag_active or plot.held
+            or has_flag(legend.flags, I.LEGEND_FLAGS_OUTSIDE) or not plot.outlines
+            or has_flag(plot.flags, I.FLAGS_NO_LEGEND) or not plot.items.get_legend_count()):
+        return
+    pr = plot.plot_rect
+    now = _ctx().io.now
+    ranges = tuple(axis.range for axis in plot.axes if axis.enabled)
+    key = (tuple(item.label for item in map(plot.items.get_legend_item, range(plot.items.get_legend_count()))),
+           round(pr[2] - pr[0], -1), round(pr[3] - pr[1], -1), legend.flags)
+    fitted = plot.fitted_this_frame
+    if legend.best_key is not None and legend.best_key[0] == key:
+        if now - legend.best_at < 0.5 or not (fitted or legend.best_key[1] == ranges):
+            return
+    fresh = legend.best_key is None or legend.best_key[0][0] != key[0]
+    legend.best_key, legend.best_at = (key, ranges), now
+    style = gp.style
+    size = _legend_box(plot.items, pr)[1]
+    corners = (I.LOCATION_NORTH_WEST, I.LOCATION_NORTH_EAST, I.LOCATION_SOUTH_WEST, I.LOCATION_SOUTH_EAST)
+    rects = []
+    for corner in corners:
+        x, y = I.get_location_pos(pr, size, corner, style.legend_padding)
+        rects.append((x - 2.0, y - 2.0, x + size[0] + 2.0, y + size[1] + 2.0))
+    from .implot_items import covered_points  # noqa: PLC0415
+
+    hidden = covered_points(plot, rects)
+    best = min(range(4), key=lambda i: hidden[i])
+    if fresh or legend.location not in corners:
+        legend.location, legend.best_moves = corners[best], 0
+    elif legend.best_moves < 2 and hidden[best] < 0.5 * hidden[corners.index(legend.location)]:
+        legend.location, legend.best_moves = corners[best], legend.best_moves + 1
+
+
+def _legend_box(items, outer) -> tuple:
+    """``(labels, size)`` of the legend inside *outer*."""
+    style = gp.style
+    vertical = not has_flag(items.legend.flags, I.LEGEND_FLAGS_HORIZONTAL)
+    labels = None
+    if vertical and not has_flag(items.legend.flags, I.LEGEND_FLAGS_OUTSIDE):
+        # at most two thirds of the plot: what is left shows that there are data behind it
+        room = 0.67 * (outer[2] - outer[0]) - 2.0 * style.legend_inner_padding[0]
+        labels = _legend_labels(items, room)
+    return labels, I.calc_legend_size(items, style.legend_inner_padding, style.legend_spacing, vertical,
+                                      labels)
+
+
+def _show_legend_entries(items, legend_bb, hovered: bool, pad, spacing, vertical: bool, labels=None) -> bool:
     """``ShowLegendEntries``: draw the entries; a click toggles an item."""
     ctx = _ctx()
     txt_ht = I.text_line_height()
@@ -1260,8 +1359,9 @@ def _show_legend_entries(items, legend_bb, hovered: bool, pad, spacing, vertical
     for i in range(n):
         idx = indices[n - 1 - i] if has_flag(items.legend.flags, I.LEGEND_FLAGS_REVERSE) else indices[i]
         item = items.get_legend_item(idx)
-        label = item.label
-        label_width = I.calc_text_size(label)[0]
+        whole = item.label
+        label = whole if labels is None else labels[idx]
+        label_width = I.calc_text_size(label)[0] + (I.LEGEND_ICON_GAP if label else 0.0)
         if vertical:
             top_left = (legend_bb[0] + pad[0], legend_bb[1] + pad[1] + i * (txt_ht + spacing[1]))
         else:
@@ -1286,6 +1386,8 @@ def _show_legend_entries(items, legend_bb, hovered: bool, pad, spacing, vertical
             item.legend_hovered = True
             col_txt_hl = I.mix_u32(col_txt, col_item, 64)
             any_item_hovered = True
+            if label != whole:
+                _w.set_tooltip(I.split_label(whole))
         else:
             col_txt_hl = col_txt
         if item_hld:
@@ -1296,7 +1398,8 @@ def _show_legend_entries(items, legend_bb, hovered: bool, pad, spacing, vertical
             col_icon = col_item if item.show else col_txt_dis
         _legend_icon(item, icon_bb, col_icon)
         if label:
-            _dl().add_text((top_left[0] + icon_size, top_left[1]), col_txt_hl if item.show else col_txt_dis,
+            _dl().add_text((top_left[0] + icon_size + I.LEGEND_ICON_GAP, top_left[1]),
+                           col_txt_hl if item.show else col_txt_dis,
                            label)
     return hovered and not any_item_hovered
 
@@ -1309,7 +1412,13 @@ def _render_legend(items, outer, pad, flags_owner_no_legend: bool, menus_allowed
     io = ctx.io
     legend = items.legend
     horz = has_flag(legend.flags, I.LEGEND_FLAGS_HORIZONTAL)
-    size = I.calc_legend_size(items, style.legend_inner_padding, style.legend_spacing, not horz)
+    labels, size = _legend_box(items, outer)
+    line = I.text_line_height()
+    if (not has_flag(legend.flags, I.LEGEND_FLAGS_OUTSIDE)
+            and (outer[2] - outer[0] < 4.0 * line or outer[3] - outer[1] < 3.0 * line)):
+        # nothing but the legend would be left of the plot
+        legend.hovered = legend.held = False
+        return False
 
     min_x = outer[0] + pad[0]
     max_x = max(min_x, outer[2] - pad[0] - size[0])
@@ -1388,7 +1497,7 @@ def _render_legend(items, outer, pad, flags_owner_no_legend: bool, menus_allowed
     dl.push_clip_rect((rc[0], rc[1]), (rc[2], rc[3]))
     _fill(rc, I.get_style_color_u32(I.COL_LEGEND_BG))
     contextable = _show_legend_entries(items, legend.rect, legend.hovered, style.legend_inner_padding,
-                                       style.legend_spacing, not horz) \
+                                       style.legend_spacing, not horz, labels) \
         and not has_flag(legend.flags, I.LEGEND_FLAGS_NO_MENUS)
     _stroke(rc, I.get_style_color_u32(I.COL_LEGEND_BORDER))
     dl.pop_clip_rect()
@@ -1484,13 +1593,20 @@ def _render_background(plot) -> None:
         _axis_background(plot, ax)
         tkr = ax.ticker
         opp = ax.is_opposite()
-        if ax.has_label():
-            lsize = I.calc_text_size(ax.label)
-            off = ((tkr.max_size[1] + style.label_padding[1] if ax.has_tick_labels() else 0.0)
+        if ax.shows_label():
+            # kept inside the frame and beside the titles that run up its sides
+            beside = txt_height + style.label_padding[0]
+            left = fr[0] + 2.0 + (plot.canvas_rect[0] - fr[0] + beside if any(
+                y.enabled and y.shows_label() and not y.is_opposite() for y in plot.axes[I.AXIS_Y1:]) else 0.0)
+            right = fr[2] - 2.0 - (fr[2] - plot.canvas_rect[2] + beside if any(
+                y.enabled and y.shows_label() and y.is_opposite() for y in plot.axes[I.AXIS_Y1:]) else 0.0)
+            label = _fit_label(ax.label, right - left)
+            lsize = I.calc_text_size(label)
+            off = ((tkr.max_size[1] + style.label_padding[1] if ax.shows_tick_labels() else 0.0)
                    + (tkr.levels - 1) * (txt_height + style.label_padding[1]) + style.label_padding[1])
-            _add_text(((pr[0] + pr[2]) * 0.5 - lsize[0] * 0.5,
-                       ax.datum1 - off - lsize[1] if opp else ax.datum1 + off), ax.color_txt, ax.label)
-        if ax.has_tick_labels():
+            _add_text((_inside((pr[0] + pr[2]) * 0.5 - lsize[0] * 0.5, lsize[0], left, right),
+                       ax.datum1 - off - lsize[1] if opp else ax.datum1 + off), ax.color_txt, label)
+        if ax.shows_tick_labels():
             for tk in tkr.ticks:
                 datum = ax.datum1 + ((-style.label_padding[1] - txt_height
                                       - tk.level * (txt_height + style.label_padding[1])) if opp
@@ -1505,17 +1621,17 @@ def _render_background(plot) -> None:
         _axis_background(plot, ax)
         tkr = ax.ticker
         opp = ax.is_opposite()
-        if ax.has_label():
+        if ax.shows_label():
             # A label longer than the frame is tall (a short panel) is elided, and a label that
             # fits is kept inside the frame: centred on the plot area, it ran off both ends.
             label = _fit_label(ax.label, (fr[3] - fr[1]) - 2.0 * style.label_padding[1])
             tw, th = I.calc_text_size(label)
-            off = (tkr.max_size[0] + style.label_padding[0] if ax.has_tick_labels() else 0.0) \
+            off = (tkr.max_size[0] + style.label_padding[0] if ax.shows_tick_labels() else 0.0) \
                 + style.label_padding[0]
             bottom = min(max((pr[1] + pr[3]) * 0.5 + tw * 0.5, fr[1] + tw), fr[3])
             _add_text_vertical((ax.datum1 + off if opp else ax.datum1 - off - th, bottom),
                                ax.color_txt, label)
-        if ax.has_tick_labels():
+        if ax.shows_tick_labels():
             for tk in tkr.ticks:
                 datum = ax.datum1 + (style.label_padding[0] if opp
                                      else -style.label_padding[0] - tk.label_size[0])
@@ -1538,6 +1654,8 @@ def _space_tick_labels(axis, plot_rect, frame_rect) -> None:
     flo, fhi = frame_rect[dim], frame_rect[dim + 2]
     custom = getattr(axis, "custom_ticks", None)
     custom_count = len(custom[0]) if custom is not None else 0
+    # numbers side by side need a space between them, or 0 1 2 3 reads 0123
+    gap = 1.0 if axis.vertical else round(0.45 * I.text_line_height())
     candidates = []
     for i, tick in enumerate(axis.ticker.ticks):
         if not tick.show_label or not tick.text or not lo - 1 <= tick.pixel_pos <= hi + 1:
@@ -1548,7 +1666,7 @@ def _space_tick_labels(axis, plot_rect, frame_rect) -> None:
     occupied = {}
     for automatic, _minor, start, end, tick in sorted(candidates, key=lambda item: item[:3]):
         intervals = occupied.setdefault(tick.level, [])
-        if automatic and any(start < right + 1.0 and end > left - 1.0 for left, right in intervals):
+        if automatic and any(start < right + gap and end > left - gap for left, right in intervals):
             tick.show_label = False
         else:
             intervals.append((start, end))
@@ -1608,10 +1726,13 @@ def end_plot() -> None:
     style = gp.style
     dl = _dl()
     try:
+        plot.fitted_this_frame = bool(plot.fit_this_frame)
         _apply_fits(plot)
         if plot.setup_dirty or _axes_moved(plot):
             _layout(plot, first_pass=False)
         _render_background(plot)
+        _choose_legend_corner(plot)
+        plot.outlines = []
         _replay_queue(plot)
         _end_plot_render(plot, ctx, io, style, dl)
         _render_auto_range(plot)
@@ -1650,8 +1771,10 @@ def _end_plot_render(plot, ctx, io, style, dl) -> None:
             _render_grid_lines_y(ax.ticker, pr, ax.color_maj, ax.color_min,
                                  style.major_grid_size[1], style.minor_grid_size[1])
     if plot.has_title():
-        _add_text_centered(((pr[0] + pr[2]) * 0.5, plot.canvas_rect[1]),
-                           I.get_style_color_u32(I.COL_TITLE_TEXT), plot.title)
+        title = plot.title if "\n" in plot.title else _fit_label(plot.title, fr[2] - fr[0] - 4.0)
+        half = I.calc_text_size(title, True)[0] * 0.5
+        _add_text_centered((_inside((pr[0] + pr[2]) * 0.5 - half, 2.0 * half, fr[0], fr[2]) + half,
+                            plot.canvas_rect[1]), I.get_style_color_u32(I.COL_TITLE_TEXT), title)
     count_b = count_t = 0
     for i in range(I.NUM_X_AXES):
         ax = plot.x_axis(i)
@@ -2060,11 +2183,14 @@ def show_legend_context_menu(legend, visible: bool) -> bool:
             _w.invisible_button(name, (1.5 * s, s))
         elif _w.button(name, (1.5 * s, s)):
             legend.location = loc
+            legend.best = False
             legend.offset = None
-    if getattr(legend, "offset", None) is not None:
+    if legend.offset is not None or (not legend.best and legend.previous_location == I.LOCATION_BEST):
         _w.separator()
         if _w.button(mark("Reset Position", domain="emtk")):
             legend.offset = None
+            legend.best = legend.previous_location == I.LOCATION_BEST
+            legend.best_key = None
     return ret
 
 

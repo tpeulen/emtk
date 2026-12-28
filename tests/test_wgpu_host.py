@@ -370,6 +370,20 @@ def test_an_image_draws_its_own_pixels_and_not_the_fallback(renderer):
     assert (inside[:, :, 2] > 150).any(), "the blue squares are missing"
 
 
+@pytest.mark.parametrize("filter_", ["linear", "nearest"])
+def test_a_faded_image_shows_the_ground_through_it(renderer, filter_):
+    """The tint has straight alpha: multiplied in as it was, a faded icon came out white."""
+    from emtk.texture import Texture
+
+    texture = Texture(8, 8, bytes([200, 60, 20, 255] * 64), filter=filter_)
+    frame = _Frame(renderer)
+    frame.painter.fill_rect(0, 0, 200, 200, (240, 240, 240, 255))
+    frame.painter.image(20.0, 20.0, 40.0, 40.0, texture, tint=(255, 255, 255, 102))
+    pixel = frame.grab()[40, 40, :3].astype(int)
+    expected = [round(0.4 * c + 0.6 * 240) for c in (200, 60, 20)]
+    assert abs(pixel - expected).max() <= 2, (pixel, expected)
+
+
 def test_an_image_wider_than_the_atlas_draws_and_is_not_a_white_box(renderer):
     """A documentation screenshot is often wider than the 1024-texel atlas.
     It used to be declined, and the fallback -- a rectangle in the (white)

@@ -426,7 +426,7 @@ def test_emtk_builtin_widgets_have_no_untranslated_literals():
     from pathlib import Path
 
     package = Path(i18n.__file__).resolve().parents[1]
-    found = untranslated_literals(package, exclude=("implot_demo", "implot3d_demo"),
+    found = untranslated_literals(package, exclude=("implot_demo", "implot3d_demo", "gallery"),
                                   constants=True)
     assert found == [], "\n".join(f.key for f in found)
 

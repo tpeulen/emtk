@@ -217,14 +217,15 @@ def test_a_disabled_menu_item_does_not_report_a_click():
 
 def test_a_checked_menu_item_is_marked():
     def gui():
-        emtk.menu_item("Checked", "", True)
+        emtk.menu_item("Checked", "", checked)
 
-    frames = Frames(gui)
-    frames.draw()
-    assert any("Checked" in s for s in frames.strings)
-    assert any(s.startswith("*") for s in frames.strings), (
-        "a checked item was drawn the same as an unchecked one"
-    )
+    ticks = {}
+    for checked in (True, False):
+        frames = Frames(gui)
+        frames.draw()
+        assert "Checked" in frames.strings
+        ticks[checked] = len(frames.painter.triangles)
+    assert ticks[True] > ticks[False], "a checked item was drawn the same as an unchecked one"
 
 
 # --------------------------------------------------------------------------- #

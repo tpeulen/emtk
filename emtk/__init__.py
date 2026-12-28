@@ -164,7 +164,8 @@ def version_info() -> dict:
         try:
             commit = subprocess.run(
                 ["git", "-C", root, "rev-parse", "--short", "HEAD"],
-                capture_output=True, text=True, timeout=5, check=True,
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=5, check=True,
             ).stdout.strip() or None
         except Exception:  # noqa: BLE001 - no git on PATH: the version still answers
             commit = None
@@ -433,6 +434,7 @@ _NAME_TO_MODULE: dict[str, str] = {
     "SELECTABLE_NONE": "widgets.selection",
     "SELECTABLE_SPAN_ALL_COLUMNS": "widgets.selection",
     "SEPARATOR_SCALE": "widgets.menus",
+    "SERIES_PALETTE": "widgets.plot",
     "SHIFT_MODIFIER": "events",
     "SHRINK_MIN_WIDTH": "widgets.tabs",
     "SIZING_FIXED_FIT": "widgets.tables",

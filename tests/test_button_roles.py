@@ -103,11 +103,8 @@ def test_a_disabled_primary_is_visibly_disabled():
     painter = _draw(style, body)
     assert expected.fill[:3] not in _colours(painter), "disabled must not keep the live fill"
     disabled = expected.disabled_fill(style.color(Col.BUTTON))
-    # mostly the neutral button: closer to it than to the live primary fill
-    neutral = tuple(style.color(Col.BUTTON))[:3]
-    gap_neutral = sum(abs(a - b) for a, b in zip(disabled[:3], neutral))
-    gap_live = sum(abs(a - b) for a, b in zip(disabled[:3], expected.fill[:3]))
-    assert gap_neutral < gap_live
+    # mostly grey, with a trace of the role: a third of the live fill's colour at most
+    assert max(disabled[:3]) - min(disabled[:3]) <= (max(expected.fill[:3]) - min(expected.fill[:3])) / 3 + 1
     text = [t[6] for t in painter.texts if t[5] == "Fit"]
     assert text and len(tuple(text[0])) == 4 and tuple(text[0])[3] < 255, "the label is dimmed"
 

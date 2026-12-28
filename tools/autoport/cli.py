@@ -42,7 +42,7 @@ def main() -> int:
     else:
         a.out.mkdir(parents=True, exist_ok=True)
         dest = a.out / f"{module}.py"
-        dest.write_text(text)
+        dest.write_text(text, encoding="utf-8")
         refs = text.count("# cpp: ")
         embedded = text.count("# cpp| ")
         note = f", {refs} C++ reference(s)" if refs else ""
