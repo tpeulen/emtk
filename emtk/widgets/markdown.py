@@ -15,7 +15,7 @@ from typing import Callable
 from .. import im
 from .. import style as _style
 from ..i18n import tr
-from ..im_core import Col
+from ..im_core import Col, get_current_context
 from ..type_scale import math_args, pop_text_style, push_text_style, text_font
 
 __all__ = ["InlineRun", "MarkdownBlock", "draw_inline", "parse_inline", "parse_markdown", "render_markdown"]
@@ -30,6 +30,7 @@ class MarkdownBlock:
     text: str = ""
     arg: str = ""
     items: list[str] = field(default_factory=list)
+    level: int = 0  #: how deep a list item is nested
 
 
 #: Line starts that open a block of their own, so they end a wrapped list item.
@@ -154,6 +155,7 @@ def parse_markdown(raw_text: str) -> list[MarkdownBlock]:
             i += 1
 
     p_lines: list[str] = []
+    margins: list[int] = []  # of the list items above, outermost first
 
     def flush_p() -> None:
         nonlocal p_lines
@@ -408,7 +410,16 @@ def parse_markdown(raw_text: str) -> list[MarkdownBlock]:
                     break
                 item.append(nxt)
                 i += 1
-            blocks.append(MarkdownBlock(kind="list_item", text=" ".join(item), arg=list_m.group(1)))
+            # Two or more columns further in than an item above is one level deeper.
+            margin = len(line) - len(line.lstrip())
+            if not (blocks and blocks[-1].kind == "list_item"):
+                margins.clear()
+            while margins and margin < margins[-1] - 1:
+                margins.pop()
+            if not margins or margin > margins[-1] + 1:
+                margins.append(margin)
+            blocks.append(MarkdownBlock(kind="list_item", text=" ".join(item), arg=list_m.group(1),
+                                        level=len(margins) - 1))
             continue
 
         # Blank line
@@ -692,7 +703,6 @@ def draw_inline(
     bold uses the bold face, code the monospace face on a subtle background. A
     word is never split, even when it spans several runs (``**a**,``).
     """
-    from ..im_core import get_current_context
     from ..im_widgets import _col, pop_font, push_font
 
     ctx = get_current_context()
@@ -770,7 +780,8 @@ def draw_inline(
             if run.target:
                 col = tuple(min(255, int(c) + 40) for c in link_col[:3]) + tuple(link_col[3:]) if hovered else link_col
             elif run.italic:
-                col = tuple(int(c * 0.82) for c in base[:3]) + tuple(base[3:])
+                # no slanted face in the atlas: a shade nearer the background, in either theme
+                col = _style.lerp_colour(tuple(base), (*tuple(_col(Col.WINDOW_BG))[:3], 255), 0.2)
             else:
                 col = base
             ctx.draw.add_text((x0 + (pad if run.code else 0.0), y), col, run.text, bold=fb)
@@ -1050,9 +1061,15 @@ def render_markdown(
                     pass
 
             push_text_style("code")
-            im.push_style_color(Col.FRAME_BG, _style.CODE_BG)
+            im.dummy(0.0, 1.0)
+            x0, y0 = im.get_cursor_screen_pos()
+            im.indent(6.0)
+            _tw, th = im.calc_text_size(block.text, wrap_width=max(1.0, im.get_content_region_avail()[0]))
+            get_current_context().draw.add_rect_filled((x0, y0 - 3.0), (x0 + avail_w, y0 + th + 3.0),
+                                                       _style.CODE_BG, 3.0)
             im.text_wrapped(block.text)
-            im.pop_style_color()
+            im.unindent(6.0)
+            im.dummy(0.0, 2.0)
             pop_text_style()
             im.dummy(0.0, 4.0)
 
@@ -1071,10 +1088,19 @@ def render_markdown(
             adm_color = adm_colors.get(block.arg, _style.TEXT_NOTE)
             adm_title = block.items[0] if block.items else block.arg.capitalize()
             im.dummy(0.0, 2.0)
-            push_text_style(body_role, bold=True)
-            im.text_colored(adm_color, f"[{adm_title}]")
-            pop_text_style()
-            draw_inline(block.text, on_link, f"adm{idx}", role=body_role)
+            # a bar in the colour of its kind down the left side, the text beside it
+            x0, y0 = im.get_cursor_screen_pos()
+            im.indent(10.0)
+            if adm_title:
+                push_text_style(body_role, bold=True)
+                im.text_colored(adm_color, adm_title)
+                pop_text_style()
+            draw_inline(block.text, on_link, f"adm{idx}", role=body_role,
+                        colour=_style.TEXT_QUOTE if block.kind == "quote" else None)
+            im.unindent(10.0)
+            y1 = im.get_cursor_screen_pos()[1] - im.get_style().item_spacing[1]
+            get_current_context().draw.add_rect_filled((x0 + 1.0, y0), (x0 + 3.0, max(y1, y0 + 1.0)),
+                                                       _style.TEXT_QUOTE if block.kind == "quote" else adm_color)
             im.dummy(0.0, 4.0)
 
         elif block.kind == "table" and block.items:
@@ -1112,7 +1138,19 @@ def render_markdown(
 
         elif block.kind == "list_item":
             bullet_sym = block.arg if block.arg and not block.arg.startswith(("-", "*", "+")) else "•"
-            draw_inline(block.text, on_link, f"li{idx}", prefix=f"  {bullet_sym}  ", role=body_role)
+            # The text hangs beside its mark: the second line starts under the first, and the
+            # items of one list start in one column.
+            push_text_style(body_role)
+            space, digits = im.calc_text_size("n")[0], im.calc_text_size(bullet_sym)[0]
+            inset = space * (1.0 + 2.5 * block.level)
+            hang = max(im.calc_text_size("•")[0], digits) + space * 0.8
+            at = im.get_cursor_screen_pos()
+            get_current_context().draw.add_text((at[0] + inset, at[1]), im.get_style().color(Col.TEXT),
+                                                bullet_sym)
+            pop_text_style()
+            im.indent(inset + hang)
+            draw_inline(block.text, on_link, f"li{idx}", role=body_role)
+            im.unindent(inset + hang)
             im.dummy(0.0, 2.0)
 
         elif block.kind == "hr":
