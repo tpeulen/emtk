@@ -613,10 +613,24 @@ def icon_spans(string: str) -> tuple[tuple[int, int], ...]:
     return tuple(spans)
 
 
+def _spaced(runs):
+    """*runs* with one space between a pictogram and the word after it.
+
+    Captions are written ``"💾 Save"`` and ``"❓  Help"``, the second for painters that draw the
+    pictogram as a character. Side by side the two looked like two kinds of button.
+    """
+    after_icon = False
+    for text, icon in runs:
+        if after_icon and not icon and text.startswith("  ") and text.strip():
+            text = " " + text.lstrip(" ")
+        after_icon = icon
+        yield text, icon
+
+
 def caption_width(runs, measure, line_height: float) -> float:
     """Width of *runs*: text by *measure*, each icon one small :func:`icon_box`."""
     box = icon_box(line_height)
-    return float(sum(box if icon else measure(text) for text, icon in runs))
+    return float(sum(box if icon else measure(text) for text, icon in _spaced(runs)))
 
 
 def draw_caption(p, runs, x: float, y: float, w: float, h: float, align: int, colour,
@@ -630,6 +644,7 @@ def draw_caption(p, runs, x: float, y: float, w: float, h: float, align: int, co
     from .painter import ALIGN_HCENTER, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER  # noqa: PLC0415
 
     box = icon_box(line_height)
+    runs = list(_spaced(runs))
     widths = [box if icon else measure(text) for text, icon in runs]
     span = sum(widths)
     pen = (x + w - span if align & ALIGN_RIGHT

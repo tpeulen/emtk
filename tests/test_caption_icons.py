@@ -78,11 +78,11 @@ def test_width_is_what_is_drawn():
     p = _Runs()
     caption = "📖  Guide"
     box = icon_box(p.line_height())
-    assert p.text_width(caption) == pytest.approx(box + p._text_run_width("  Guide"))
+    assert p.text_width(caption) == pytest.approx(box + p._text_run_width(" Guide"))
     p.text(5, 5, 200, 24, ALIGN, caption, (255, 255, 255, 255))
     (icon,) = p.tints
     assert icon[0] == "📖" and icon[1] == 5 and icon[3] == box
-    assert p.runs == [(5 + box, "  Guide")]
+    assert p.runs == [(5 + box, " Guide")]
     # right alignment puts the caption's measured right edge on the box edge
     from emtk.painter import ALIGN_RIGHT
 
@@ -127,3 +127,18 @@ def test_gpu_painter_emits_the_icon_as_an_image():
     assert "🌍" in images
     assert p.text_width("🌍 EN") == pytest.approx(
         icon_box(p.line_height()) + p._text_run_width(" EN"))
+
+
+def test_one_and_two_spaces_after_an_icon_look_the_same():
+    from emtk.icons import caption_width
+
+    def measure(text):
+        return 7.0 * len(text)
+
+    one = caption_width([("\U0001f4be", True), (" Save", False)], measure, 13.0)
+    two = caption_width([("\U0001f4be", True), ("  Save", False)], measure, 13.0)
+    assert one == two
+    # spaces that separate nothing, and those before an icon, are the caller's
+    box = one - measure(" Save")
+    assert caption_width([("a  ", False), ("\U0001f4be", True), ("  ", False)], measure, 13.0) == \
+        measure("a  ") + box + measure("  ")
