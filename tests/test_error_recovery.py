@@ -5,7 +5,7 @@ import logging
 
 import pytest
 
-from emtk import frame_errors, gallery, im, implot, nodes
+from emtk import frame_errors, gallery, im, im_core, implot, nodes
 from emtk.docking import DockManager, Region, Split
 from emtk.im_core import IO, Col
 from emtk.painter import clip_depth
@@ -134,8 +134,19 @@ def _two_windows(draw, fuse):
     return seen
 
 
+class SteadyClock:
+    """Sixty frames a second, however long they take: a legend looks for a better corner after 0.5 s."""
+
+    now = 0.0
+
+    def monotonic(self):
+        self.now += 1.0 / 60.0
+        return self.now
+
+
 @pytest.mark.parametrize("title", list(_drawings()))
-def test_the_next_window_is_drawn_as_ever_wherever_the_first_one_raises(title, caplog):
+def test_the_next_window_is_drawn_as_ever_wherever_the_first_one_raises(title, caplog, monkeypatch):
+    monkeypatch.setattr(im_core, "time", SteadyClock())
     caplog.set_level(logging.CRITICAL)
     draw = _drawings()[title]
     expected = _two_windows(draw, None)["calls"]
