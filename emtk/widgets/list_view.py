@@ -107,8 +107,12 @@ class RowModel(Protocol):
 
     revision: int
 
-    def row_count(self) -> int: ...
-    def row(self, index: int) -> Row: ...
+    def row_count(self) -> int:
+        """How many rows there are."""
+        ...
+    def row(self, index: int) -> Row:
+        """Row number *index*, asked only for rows in sight."""
+        ...
 
 
 class ListRows:
@@ -131,9 +135,11 @@ class ListRows:
         self.revision += 1
 
     def row_count(self) -> int:
+        """How many rows there are."""
         return len(self._rows)
 
     def row(self, index: int) -> Row:
+        """Row number *index*."""
         return self._rows[index]
 
 
@@ -383,12 +389,15 @@ class ListView:
         return verdict is not Pass
 
     def drag(self, x: float, y: float) -> bool:
+        """The pointer moved to ``(x, y)`` with the button held. Returns whether the list used it."""
         return self.event(Event("move", x, y, buttons=1)) is Consumed
 
     def release(self) -> None:
+        """The button was let go."""
         self.event(Event("release"))
 
     def wheel(self, steps: int) -> bool:
+        """The wheel was turned by *steps*. Returns whether the list used it."""
         return self.event(Event("wheel", wheel_dy=steps)) is Consumed
 
 
@@ -430,10 +439,12 @@ class TreeRows:
         self._cache_key: tuple | None = None
 
     def set_roots(self, roots: Sequence[TreeItem]) -> None:
+        """Show another tree. What is expanded is kept by key."""
         self._roots = tuple(roots)
         self.revision += 1
 
     def is_expanded(self, key: str) -> bool:
+        """Whether the item *key* shows its children."""
         return key in self.expanded
 
     def toggle(self, key: str) -> bool:
@@ -468,9 +479,11 @@ class TreeRows:
         return self._flatten()[index][0]
 
     def row_count(self) -> int:
+        """How many rows are to be seen, children of closed items not counted."""
         return len(self._flatten())
 
     def row(self, index: int) -> Row:
+        """Row number *index* of those to be seen."""
         node, depth = self._flatten()[index]
         twisty = ""
         if node.children:

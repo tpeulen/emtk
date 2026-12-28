@@ -190,7 +190,7 @@ Existing text, string and operation records retain their shape. Bounds are
 logical advances, so actual screenshots remain necessary to inspect raster ink.
 
 Viewport-specific fresh dock defaults
-------------------------------------
+-------------------------------------
 
 ``DockManager.configure_default_layout(layout, docks)`` atomically selects a
 fresh viewport's initial tree and default window regions before the first draw.
@@ -224,7 +224,7 @@ the model value on redraw. Numeric emptiness and read-only fields retain their
 existing validation behavior.
 
 Fractional row extents in scrolling panels
------------------------------------------
+------------------------------------------
 
 Vertical row cursors use the same pixel pitch above and below zero. Content
 extents include the final occupied fractional pixel without trailing spacing.

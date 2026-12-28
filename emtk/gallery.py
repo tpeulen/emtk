@@ -437,6 +437,7 @@ class Pages:
 
     # ------------------------------------------------------------ the pages
     def form(self, box) -> None:
+        """A form from a specification."""
         from .view_form import FormState, draw_form  # noqa: PLC0415
 
         if self._form_state is None:
@@ -446,6 +447,7 @@ class Pages:
         im.end()
 
     def tables(self, box) -> None:
+        """A table of data, and a table of widgets."""
         from .view_form import FormState, draw_form  # noqa: PLC0415
 
         if self._table is None:
@@ -476,6 +478,7 @@ class Pages:
         im.end()
 
     def plots(self, box) -> None:
+        """Lines, a decay with its fit, bars, points, a heat map and error bars."""
         x, y, w, h = _begin("plots", box)
         gap = 8.0
         pw, ph = (w - 2 * gap) / 3.0, (h - gap) / 2.0
@@ -486,6 +489,7 @@ class Pages:
         im.end()
 
     def small_plots(self, box) -> None:
+        """Plots from 60 pixels on."""
         x, y, _w, _h = _begin("small plots", box)
         at = x
         for i, (pw, ph) in enumerate(((60.0, 60.0), (90.0, 90.0), (120.0, 120.0), (160.0, 200.0),
@@ -496,6 +500,7 @@ class Pages:
         im.end()
 
     def docks(self, box) -> None:
+        """Docked windows and tabs."""
         from .docking import DockManager, Region, Split  # noqa: PLC0415
 
         if self._docks is None:
@@ -523,6 +528,7 @@ class Pages:
         im.text_wrapped("Drag a tab to undock it, drag a title bar onto a pad to dock the window there.")
 
     def menus(self, box) -> None:
+        """A menu bar with one menu open."""
         im.begin("menus", box)
         if im.begin_menu_bar():
             if im.begin_menu("File"):
@@ -552,6 +558,7 @@ class Pages:
         im.end()
 
     def dialog(self, box) -> None:
+        """A dialog window."""
         from .dialog_window import DialogWindow  # noqa: PLC0415
 
         im.begin("behind", box)
@@ -573,6 +580,7 @@ class Pages:
         self._dialog.end()
 
     def question(self, box) -> None:
+        """A question with its answers."""
         from .message_dialog import MessageDialogs  # noqa: PLC0415
 
         im.begin("behind", box)
@@ -621,6 +629,7 @@ class Pages:
         draw_error_panel(painter, left, y + height + 8.0, half, height, FrameError(error, 1), whole_frame=False)
 
     def text(self, box) -> None:
+        """Headings, text and the fonts of the system."""
         from .widgets.markdown import render_markdown  # noqa: PLC0415
 
         _begin("text", box)
@@ -628,6 +637,7 @@ class Pages:
         im.end()
 
     def dates(self, box) -> None:
+        """Calendar, dates, times, instruments, lists and colours."""
         import datetime as dt  # noqa: PLC0415
 
         from .keys import KEY_R, MOD_CTRL  # noqa: PLC0415
@@ -653,6 +663,7 @@ class Pages:
         im.end()
 
     def ribbon(self, box) -> None:
+        """A ribbon of tools."""
         from .ribbon import Ribbon, RibbonButton, RibbonGroup, RibbonTab  # noqa: PLC0415
 
         if self._ribbon is None:

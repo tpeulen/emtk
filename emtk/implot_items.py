@@ -220,11 +220,13 @@ def get_item(label_id: str):
 
 
 def is_item_hidden(label_id: str) -> bool:
+    """Whether the user has switched the item *label_id* off in the legend."""
     item = get_item(label_id)
     return item is not None and not item.show
 
 
 def get_current_item():
+    """The item between :func:`begin_item` and :func:`end_item`, or ``None``."""
     return gp.current_item
 
 
@@ -383,20 +385,24 @@ def end_item() -> None:
 
 
 def fit_this_frame() -> bool:
+    """Whether the axes are fitted to the data in this frame; only then :func:`fit_point` is needed."""
     return gp.current_plot.fit_this_frame
 
 
 def fit_point_x(x: float) -> None:
+    """Let the x axis include *x* when it is fitted."""
     plot = gp.current_plot
     plot.axes[plot.current_x].extend_fit(x)
 
 
 def fit_point_y(y: float) -> None:
+    """Let the y axis include *y* when it is fitted."""
     plot = gp.current_plot
     plot.axes[plot.current_y].extend_fit(y)
 
 
 def fit_point(p) -> None:
+    """Let the axes include the point *p* when they are fitted."""
     plot = gp.current_plot
     xa, ya = plot.axes[plot.current_x], plot.axes[plot.current_y]
     xa.extend_fit_with(ya, p[0], p[1])
@@ -1478,6 +1484,7 @@ def plot_scatter(label_id: str, xs, ys=None, *args, **kw) -> None:
 
 
 def plot_scatter_g(label_id: str, getter, data, count: int, spec=None, **kw) -> None:
+    """:func:`plot_scatter` of *count* points that ``getter(index, data)`` returns."""
     spec = _spec_from({"spec": spec}, kw)
     _plot_scatter_ex(label_id, _getter_points(getter, data, count), spec)
 
@@ -1635,6 +1642,7 @@ def plot_stairs(label_id: str, xs, ys=None, *args, **kw) -> None:
 
 
 def plot_stairs_g(label_id: str, getter, data, count: int, spec=None, **kw) -> None:
+    """:func:`plot_stairs` of *count* points that ``getter(index, data)`` returns."""
     spec = _spec_from({"spec": spec}, kw)
     _plot_stairs_ex(label_id, _getter_points(getter, data, count), spec)
 
@@ -1717,6 +1725,7 @@ def plot_shaded(label_id: str, xs, ys=None, *args, **kw) -> None:
 
 
 def plot_shaded_g(label_id: str, getter1, data1, getter2, data2, count: int, spec=None, **kw) -> None:
+    """:func:`plot_shaded` between two lines of *count* points, each returned by its own getter."""
     spec = _spec_from({"spec": spec}, kw)
     pts1 = _getter_points(getter1, data1, count)
     pts2 = _getter_points(getter2, data2, count)
@@ -1826,6 +1835,7 @@ def plot_bars(label_id: str, xs, *args, ys=None, count=None, bar_size=None, shif
 
 
 def plot_bars_g(label_id: str, getter, data, count: int, bar_size: float, spec=None, **kw) -> None:
+    """:func:`plot_bars` of *count* points that ``getter(index, data)`` returns."""
     spec = _spec_from({"spec": spec}, kw)
     pts1 = _getter_points(getter, data, count)
     horizontal = has_flag(spec.flags, I.BARS_FLAGS_HORIZONTAL)
@@ -1982,7 +1992,9 @@ def plot_error_bars(label_id: str, xs, ys, err, *args, **kw) -> None:
 # [SECTION] PlotStems
 # --------------------------------------------------------------------------- #
 def plot_stems(label_id: str, xs, ys=None, *args, **kw) -> None:
-    """``PlotStems``::
+    """``ImPlot::PlotStems``: a line from *ref* to each value, with a marker at its end.
+
+    Either values at equal steps or points::
 
         plot_stems(label, values, count=None, ref=0, scale=1, start=0, spec=None)
         plot_stems(label, xs, ys, count=None, ref=0, spec=None)
@@ -2668,6 +2680,7 @@ def plot_digital(label_id: str, xs, ys, count=None, spec=None, **kw) -> None:
 
 
 def plot_digital_g(label_id: str, getter, data, count: int, spec=None, **kw) -> None:
+    """:func:`plot_digital` of *count* points that ``getter(index, data)`` returns."""
     spec = _spec_from({"spec": spec}, kw)
     _plot_digital_ex(label_id, _getter_points(getter, data, count), spec)
 

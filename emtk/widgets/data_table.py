@@ -1731,6 +1731,7 @@ class DataTable:
     # -- editing ------------------------------------------------------------------- #
 
     def column_editable(self, key: str) -> bool:
+        """Whether the cells of the column *key* can be edited."""
         column = next((c for c in self.columns if c.key == key), None)
         return bool(column is not None and column.editable)
 
@@ -1805,6 +1806,7 @@ class DataTable:
             self._write(index, key, value)
 
     def cancel_edit(self) -> None:
+        """Close the cell that is being edited and keep its old value."""
         self.editing = None
         self._editor_box = None
 
@@ -2023,6 +2025,7 @@ class DataTable:
             self._field_drag = (field, xs)
 
     def drag(self, x: float, y: float, *_box: Any) -> bool:
+        """The pointer moved to ``(x, y)`` with the button held. Returns whether the table used it."""
         if self._field_drag is not None:
             field, xs = self._field_drag
             field.move(index_at(xs, x), extend=True)
@@ -2048,6 +2051,7 @@ class DataTable:
         return self.bar.drag(y)
 
     def release(self, *_args: Any, **_kw: Any) -> None:
+        """The button was let go."""
         self._field_drag = None
         self._release_table(*_args, **_kw)
 

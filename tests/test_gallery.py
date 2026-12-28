@@ -74,3 +74,13 @@ def test_no_picture_of_a_page_that_is_gone():
         pytest.skip("the pictures of the manual are not part of this copy")
     names = {f"{title.lower().replace(' ', '_')}_{name}.png" for title in PAGES for name in ("dark", "light")}
     assert {path.name for path in FOLDER.iterdir()} == names
+
+
+def test_the_gallery_runs_as_a_program():
+    from emtk.testing import MetricPainter
+
+    app = gallery.make_app()
+    for _ in range(2):
+        painter = MetricPainter()
+        app.draw(painter, 0.0, 0.0, 900.0, 640.0)
+    assert {"Light theme", *PAGES} <= set(painter.strings)

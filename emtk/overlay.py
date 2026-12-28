@@ -145,6 +145,7 @@ class OverlaySurface(Surface):
         return min(times) if times else None
 
     def set_frame_request_callback(self, callback) -> None:
+        """Call *callback* whenever the overlay wants another frame."""
         super().set_frame_request_callback(callback)
         self.base.set_frame_request_callback(callback)
 

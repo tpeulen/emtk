@@ -315,6 +315,7 @@ class CommandLine:
 
     # ── keys ─────────────────────────────────────────────────────────────
     def key(self, key: int, text: str = "", modifiers: int = 0) -> bool:
+        """A *key* was pressed or a *text* typed. Returns whether the line used it."""
         # Tab completes. `complete()` has been here all along with nothing
         # calling it: the key was never handled, and would not have arrived
         # anyway -- Qt gives Tab to focus navigation before a key handler sees

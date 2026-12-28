@@ -64,12 +64,15 @@ class Wizard:
         return self.steps[self.index]
 
     def show(self):
+        """Open the window of the wizard."""
         self.window.show()
 
     def hide(self):
+        """Close the window of the wizard. The step is kept."""
         self.window.hide()
 
     def ready(self):
+        """Whether the current step is complete, and why not: ``(ready, reason)``."""
         guard = self.current.can_next
         result = guard() if guard else True
         if isinstance(result, tuple):
@@ -77,6 +80,9 @@ class Wizard:
         return bool(result), '' if result else 'Complete the current step before continuing.'
 
     def next(self):
+        """Go to the next step. Returns ``False``, and shows the reason, when the current one is not
+        complete.
+        """
         ok, why = self.ready()
         if not ok:
             self.message = why
@@ -91,6 +97,7 @@ class Wizard:
         return True
 
     def back(self):
+        """Go to the step before. Returns ``False`` when there is none or going back is not allowed."""
         # External workflows own rollback, including invalidating affected later stages.
         if (not self.allow_back or self.index <= 0
                 or (self.can_back is not None and not self.can_back())
@@ -104,6 +111,7 @@ class Wizard:
         return True
 
     def cancel(self):
+        """Close the wizard, unless ``on_cancel`` returns ``False``. Returns whether it was closed."""
         if self.on_cancel is not None and self.on_cancel() is False:
             return False
         self.hide()

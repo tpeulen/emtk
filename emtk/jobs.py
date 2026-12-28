@@ -66,6 +66,7 @@ def configure(packages: Optional[list] = None) -> None:
 
 
 def in_browser() -> bool:
+    """Whether the program runs in a web page (Pyodide)."""
     try:
         import js  # noqa: F401,PLC0415
         import pyodide  # noqa: F401,PLC0415
@@ -100,6 +101,9 @@ class Job:
         return not self.done
 
     def cancel(self) -> None:
+        """Stop waiting for the job and ask it to end. The function that runs is not interrupted: it must
+        look at ``cancelled`` itself.
+        """
         if self.done:
             return
         self.cancelled = True

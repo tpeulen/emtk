@@ -121,6 +121,7 @@ class TextField:
             self.cursor = index
 
     def has_selection(self) -> bool:
+        """Whether any text is selected."""
         return self.cursor != min(self.anchor, len(self.text))
 
     def selection(self) -> tuple[int, int]:
@@ -129,10 +130,12 @@ class TextField:
         return (a, b) if a <= b else (b, a)
 
     def selected_text(self) -> str:
+        """The selected text."""
         lo, hi = self.selection()
         return self.text[lo:hi]
 
     def select_all(self) -> None:
+        """Select the whole text."""
         self._typing = False
         self.anchor, self._cursor = 0, len(self.text)
 
@@ -152,6 +155,7 @@ class TextField:
         self.anchor, self._cursor = lo, hi
 
     def word_left(self, i: int) -> int:
+        """Where the word before position *i* begins."""
         while i > 0 and not _is_word(self.text[i - 1]):
             i -= 1
         while i > 0 and _is_word(self.text[i - 1]):
@@ -159,6 +163,9 @@ class TextField:
         return i
 
     def word_right(self, i: int, mac: bool) -> int:
+        """Where the caret goes from *i* by one word: to the end of a word on a Mac, else to the start of
+        the next.
+        """
         n = len(self.text)
         if mac:                       # to the end of this word, or the next
             while i < n and not _is_word(self.text[i]):
@@ -221,6 +228,7 @@ class TextField:
         return True
 
     def delete_selection(self) -> bool:
+        """Delete the selected text. Returns whether there was any."""
         if not self.has_selection():
             return False
         lo, hi = self.selection()
@@ -235,6 +243,7 @@ class TextField:
             self._replace(lo, hi, "")
 
     def undo(self) -> bool:
+        """Take the last change back. Returns whether there was one."""
         if not self._undo:
             return False
         self._redo.append((self.text, self.cursor, self.anchor))
@@ -242,6 +251,7 @@ class TextField:
         return True
 
     def redo(self) -> bool:
+        """Make the last change taken back again. Returns whether there was one."""
         if not self._redo:
             return False
         self._undo.append((self.text, self.cursor, self.anchor))
@@ -266,6 +276,7 @@ class TextField:
         return True
 
     def cut(self) -> bool:
+        """Copy the selected text to the clipboard and delete it. Returns whether there was any."""
         return self.copy() and self.delete_selection()
 
     def paste(self, text: str | None = None) -> bool:

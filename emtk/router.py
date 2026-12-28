@@ -29,6 +29,7 @@ imports it.
 from __future__ import annotations
 
 import time as _time
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, Protocol
 
@@ -86,14 +87,23 @@ class Capture(Verdict):
 
 
 class Handler(Protocol):
-    def event(self, ev: Event) -> Verdict: ...
+    """What takes events: anything with :meth:`event`."""
+
+    def event(self, ev: Event) -> Verdict:
+        """Take or pass on *ev*."""
+        ...
 
 
 class Layer(Protocol):
     """Something in the overlay stack: it knows its box, takes events, paints itself."""
 
-    def bounds(self) -> Optional[Rect]: ...
-    def event(self, ev: Event) -> Verdict: ...
+    def bounds(self) -> Optional[Rect]:
+        """The box in which the layer takes events, ``None`` for everywhere."""
+        ...
+
+    def event(self, ev: Event) -> Verdict:
+        """Take or pass on *ev*."""
+        ...
 
 
 class OverlayStack:
@@ -103,6 +113,7 @@ class OverlayStack:
         self._layers: list[Any] = []
 
     def add(self, layer, *, top: bool = True) -> None:
+        """Put *layer* on top of the others, or below them. One that is there already is moved."""
         if layer in self._layers:
             self._layers.remove(layer)
         if top:
@@ -111,10 +122,12 @@ class OverlayStack:
             self._layers.insert(0, layer)
 
     def remove(self, layer) -> None:
+        """Take *layer* away."""
         if layer in self._layers:
             self._layers.remove(layer)
 
     def raise_(self, layer) -> None:
+        """Bring *layer* to the top."""
         self.add(layer, top=True)
 
     def layers(self) -> list:
@@ -167,7 +180,9 @@ class Router:
         self.capturer: Any = None
         self.hovered: Any = None
         self.focus: Any = None
-        self.log: list[tuple[str, Any]] = []
+        #: The last events, for finding out who took one: ``(kind, who had the pointer)``. Bounded:
+        #: it grew with every move of the pointer, and kept every layer that had taken one alive.
+        self.log: deque[tuple[str, Any]] = deque(maxlen=200)
 
     # -- capture --------------------------------------------------------- #
     def cancel(self) -> None:
@@ -187,6 +202,9 @@ class Router:
 
     # -- dispatch ---------------------------------------------------------- #
     def dispatch(self, ev: Event) -> Verdict:
+        """Hand *ev* to who has the pointer or the keyboard, else to the layers from the top down, until one
+        takes it.
+        """
         self.log.append((ev.kind, self.capturer))
         if ev.kind == "cancel":
             self.cancel()

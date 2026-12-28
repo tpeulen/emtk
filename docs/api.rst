@@ -380,3 +380,61 @@ Additional widget sub-modules
 
 .. automodule:: emtk.offset_painter
    :members:
+
+
+Windows, docks and errors
+-------------------------
+
+.. automodule:: emtk.dialog_window
+   :noindex:
+
+.. automodule:: emtk.docking
+   :noindex:
+
+.. automodule:: emtk.frame_errors
+   :noindex:
+
+.. automodule:: emtk.jobs
+   :noindex:
+
+.. automodule:: emtk.tasks
+   :noindex:
+
+.. automodule:: emtk.overlays
+   :noindex:
+
+.. automodule:: emtk.tooltip
+   :noindex:
+
+Fonts, pictures and export
+--------------------------
+
+.. automodule:: emtk.font
+   :noindex:
+
+.. automodule:: emtk.fonts
+   :noindex:
+
+.. automodule:: emtk.figure
+   :noindex:
+
+.. automodule:: emtk.export
+   :noindex:
+
+.. automodule:: emtk.drawing
+   :noindex:
+
+.. automodule:: emtk.colormaps
+   :noindex:
+
+.. automodule:: emtk.soft_edges
+   :noindex:
+
+.. automodule:: emtk.theme
+   :noindex:
+
+The widget gallery
+------------------
+
+.. automodule:: emtk.gallery
+   :noindex:

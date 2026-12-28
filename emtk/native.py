@@ -1577,6 +1577,7 @@ class NativeHost:
             self._loop.run()
 
     def close(self) -> None:
+        """Close the window and end the loop."""
         try:
             self.events._on_close({"event_type": "close"})
         finally:

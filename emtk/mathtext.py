@@ -441,6 +441,7 @@ class MathTextureCache:
         font_size: float,
         dpi: int,
     ) -> Texture | None:
+        """The picture of *formula* in this colour, size and resolution, or ``None``."""
         key = (formula, colour, font_size, dpi)
         tex = self._cache.get(key)
         if tex is not None:
@@ -457,6 +458,7 @@ class MathTextureCache:
         dpi: int,
         texture: Texture,
     ) -> None:
+        """Keep the picture of *formula*."""
         key = (formula, colour, font_size, dpi)
         if key in self._cache:
             self._keys.remove(key)
@@ -472,6 +474,7 @@ class MathTextureCache:
         self._keys.append(key)
 
     def clear(self) -> None:
+        """Forget all pictures."""
         self._cache.clear()
         self._keys.clear()
         self._texels = 0

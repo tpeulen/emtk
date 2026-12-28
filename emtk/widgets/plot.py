@@ -32,7 +32,7 @@ from .markers import draw_marker
 
 __all__ = ["DEEP_PALETTE", "SERIES_PALETTE", "Plot", "begin_plot"]
 
-#: ImPlot's default categorical palette ("Deep", `implot.cpp:509`) -- ten
+#: ImPlot's default categorical palette ("Deep") -- ten
 #: colours, distinguishable and not primary-saturated, so plotted series read
 #: as data rather than as a traffic light.
 DEEP_PALETTE: tuple[tuple[int, int, int], ...] = (

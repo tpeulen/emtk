@@ -374,6 +374,8 @@ class WindowDrag:
     followers : list of (key, dx, dy)
         The windows travelling with it, at their offsets from the lead.
 
+    Notes
+    -----
     Use :meth:`start` to make one from the frames on screen, then
     :meth:`move` for each pointer position.
     """
@@ -577,6 +579,9 @@ class LayoutStore:
         return load_states(self.path)
 
     def save(self, data: dict) -> bool:
+        """Keep the layout *data*. Returns whether that worked; a full disk or a read-only folder is no
+        error.
+        """
         if self.storage is not None:
             try:
                 self.storage.setItem(self.key, json.dumps(data, sort_keys=True))
@@ -1273,6 +1278,8 @@ class DockManager:
             Any other :class:`DockWindow` attribute (``closable``,
             ``min_size``, ``visible``, ...).
 
+        Notes
+        -----
         A layout loaded earlier (:meth:`restore`, :meth:`load`) that knows
         this window is applied to it here, so windows may be added after the
         layout is read.
@@ -1327,6 +1334,7 @@ class DockManager:
         return True
 
     def window(self, key: str) -> Optional[DockWindow]:
+        """The window *key*, or ``None`` when there is none."""
         return self.windows.get(key)
 
     def remembers(self, key: str) -> bool:
@@ -1434,12 +1442,20 @@ class DockManager:
         y = rect[1] + 24.0 if rect else by + 40.0
         return (x, y, w, h)
 
+    def _known(self, key: str) -> DockWindow:
+        """The window *key*; an error that names the windows there are, when it is not one of them."""
+        if key not in self.windows:
+            raise KeyError(f"no dock window {key!r}; there are: {', '.join(map(str, self.windows)) or 'none'}")
+        return self.windows[key]
+
     def show(self, key: str) -> None:
-        self.windows[key].visible = True
+        """Show the window *key*. Raises ``KeyError`` when there is none."""
+        self._known(key).visible = True
         self._dirty = True
 
     def hide(self, key: str) -> None:
-        self.windows[key].visible = False
+        """Hide the window *key*; its place is kept. Raises ``KeyError`` when there is none."""
+        self._known(key).visible = False
         self._dirty = True
 
     def closable_panels(self, keep: Iterable[str] = ()) -> List[str]:
@@ -1480,6 +1496,7 @@ class DockManager:
         return win.visible
 
     def is_visible(self, key: str) -> bool:
+        """Whether the window *key* is shown. Raises ``KeyError`` when there is none."""
         win = self.windows.get(key)
         return bool(win is not None and win.visible)
 
@@ -1512,6 +1529,7 @@ class DockManager:
         return (frame[0], frame[1], frame[2], max(content[1] - frame[1], 1.0))
 
     def raise_window(self, key: str) -> None:
+        """Show the window *key* and bring its tab to the front. Raises ``KeyError`` when there is none."""
         if key in self.z and self.z[-1] != key:
             self.z.remove(key)
             self.z.append(key)
@@ -1719,6 +1737,11 @@ class DockManager:
         return self.cycle_workspace(-1 if int(modifiers) & SHIFT_MODIFIER else 1) is not None
 
     def set_ratio(self, split: str, ratio: float) -> None:
+        """The share of the first side of the *split*, kept between 0.02 and 0.98. Raises ``KeyError`` when
+        there is no such split.
+        """
+        if split not in self.splits:
+            raise KeyError(f"no split {split!r}; there are: {', '.join(map(str, self.splits)) or 'none'}")
         self.splits[split].ratio = min(max(float(ratio), 0.02), 0.98)
         self._dirty = True
 
@@ -1775,6 +1798,7 @@ class DockManager:
         }
 
     def to_json(self) -> str:
+        """The layout as text, for :meth:`restore`."""
         return json.dumps(self.state(), indent=2, sort_keys=True)
 
     def restore(self, state: Optional[dict]) -> None:

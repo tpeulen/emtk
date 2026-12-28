@@ -296,6 +296,7 @@ def parse_spec_args(values: Iterable[str]) -> dict[str, tuple[str, ...]]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Write the catalogue of texts to translate; the command line of ``python -m emtk.i18n.extract``."""
     parser = argparse.ArgumentParser(prog="python -m emtk.i18n.extract",
                                      description=__doc__.split("\n\n", 1)[0])
     parser.add_argument("package_dir")

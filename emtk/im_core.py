@@ -95,6 +95,8 @@ def _intersect_rects(a, b):
 
 
 class ButtonFlags:
+    """How :meth:`Context.button_behavior` treats a press."""
+
     NONE = 0
     MOUSE_BUTTON_LEFT = 1 << 0
     MOUSE_BUTTON_RIGHT = 1 << 1
@@ -196,6 +198,9 @@ class IO:
                 "mouse_wheel", "mouse_wheel_h", "key", "text", "key_events")
 
     def begin_frame(self, now: Optional[float] = None) -> None:
+        """Take the state of the pointer and the time for a new frame. *now* is the time in seconds, by
+        default that of the system.
+        """
         # ``NewFrame``: ``MouseDelta = MousePos - MousePosPrev``, then
         # ``MousePosPrev = MousePos``. Copying the *current* position into
         # ``mouse_pos_prev`` here -- what this did -- made the delta zero in
@@ -277,6 +282,7 @@ class IO:
                      for v in (getattr(self, name) for name in self.ONE_SHOT))
 
     def mouse_drag_delta(self, button: int = 0) -> tuple[float, float]:
+        """How far the pointer has moved since the *button* went down, ``(x, y)``."""
         ox, oy = self.mouse_clicked_pos[button]
         return (self.mouse_pos[0] - ox, self.mouse_pos[1] - oy)
 
@@ -468,6 +474,7 @@ class Style:
         _ACTIVE_STYLES.add(self)
 
     def color(self, which, default=(200, 200, 200, 255)):
+        """The colour of the role *which* (:class:`Col`), or *default* when the style has none."""
         global _colour_bytes
         if _colour_bytes is None:  # painter imports this module: bound on first use
             from .painter import colour_bytes as _colour_bytes
@@ -823,6 +830,7 @@ class Context:
         self.nav_request = int(direction)
 
     def is_nav_focused(self, item_id: Any) -> bool:
+        """Whether the item *item_id* has the keyboard, by the Tab key or a click."""
         return self.nav_id is not None and self.nav_id == item_id
 
     def set_keyboard_focus_here(self, offset: int = 0) -> None:
@@ -861,6 +869,7 @@ class Context:
         self.style.colors[which] = colour
 
     def pop_style_color(self, count: int = 1) -> None:
+        """End the last *count* calls of :meth:`push_style_color`."""
         for _ in range(max(int(count), 0)):
             if not self._style_stack:
                 return
@@ -876,6 +885,7 @@ class Context:
         self.item_flags = (self.item_flags | flag) if enabled else (self.item_flags & ~flag)
 
     def pop_item_flag(self) -> None:
+        """End the last :meth:`push_item_flag`."""
         if self._item_flag_stack:
             self.item_flags = self._item_flag_stack.pop()
 
@@ -985,13 +995,18 @@ class Context:
 
     # -- IDs and storage ----------------------------------------------------- #
     def push_id(self, key: Any) -> None:
+        """Tell items of the same label apart until :meth:`pop_id`."""
         self._ids.append(key)
 
     def pop_id(self) -> None:
+        """End the last :meth:`push_id`."""
         if self._ids:
             self._ids.pop()
 
     def get_id(self, label: str) -> tuple:
+        """The identity of an item called *label* at this place: the keys of :meth:`push_id` and the label,
+        or what stands behind ``##`` in it.
+        """
         # ImGui's "label##id" and "##id" spellings: what follows ## is the id.
         key = label.split("##", 1)[1] if "##" in label else label
         return (*self._ids, key)
@@ -1163,16 +1178,20 @@ class Context:
         self.storage.setdefault("__edited__", set()).add(item_id)
 
     def is_item_clicked(self, button: int = 0) -> bool:
+        """Whether the mouse *button* went down on the last item in this frame."""
         return self.is_item_hovered() and bool(self.io.mouse_clicked[button])
 
     def get_item_rect(self) -> Optional[Rect]:
+        """The box of the last item, ``(x, y, width, height)``, or ``None`` before the first one."""
         return self._last_item
 
     def set_active_id(self, item_id: Any) -> None:
+        """The item *item_id* is held by the mouse from now on."""
         self.active_id = item_id
         self.storage["__active_id__"] = item_id
 
     def clear_active_id(self) -> None:
+        """No item is held by the mouse any more."""
         self.set_active_id(None)
 
     def button_behavior(self, box: Rect, item_id: Any, flags: int = 0) -> tuple[bool, bool, bool]:
@@ -1574,6 +1593,7 @@ class Context:
         return node
 
     def dock_windows(self, dock_id: int) -> list:
+        """The windows that are tabs of the dock *dock_id*."""
         return self.dock_node(dock_id)["windows"]
 
     def set_window_focus(self, name: str) -> None:
@@ -1847,6 +1867,7 @@ class Context:
 
     # -- popups and tooltips ------------------------------------------------------- #
     def open_popup(self, name: str) -> None:
+        """Open the popup *name*."""
         self._popups[name] = True
         self.state(("popup",))["open_pos"] = tuple(self.io.mouse_pos)
 
@@ -1868,9 +1889,11 @@ class Context:
         self.state(("popup",))["open_pos"] = tuple(position)
 
     def is_popup_open(self, name: str) -> bool:
+        """Whether the popup *name* is open."""
         return bool(self._popups.get(name))
 
     def close_current_popup(self, name: str) -> None:
+        """Close the popup *name*."""
         self._popups[name] = False
         state = self.storage.get(("__state__", ("context_popup", name)))
         if state is not None:
@@ -1880,6 +1903,7 @@ class Context:
                 popup.close()
 
     def begin_popup(self, name: str) -> bool:
+        """Whether to submit the contents of the popup *name*; then call :meth:`end_popup`."""
         state = self.state(("context_popup", name))
         if state.get("open") or state.get("selected") is not None:
             self._context_popup_stack.append(name)
@@ -1891,6 +1915,7 @@ class Context:
         return self.is_popup_open(name)
 
     def end_popup(self) -> None:
+        """End a :meth:`begin_popup` that returned ``True``."""
         if not self._context_popup_stack:
             return
         name = self._context_popup_stack.pop()
@@ -2128,11 +2153,13 @@ def create_context(painter: Painter, box: Rect, **kwargs) -> "Context":
 
 
 def set_current_context(ctx: Optional["Context"]) -> None:
+    """Draw with *ctx* from now on (``None``: with none)."""
     global _CURRENT
     _CURRENT = ctx
 
 
 def get_current_context() -> "Context":
+    """The context that is drawn with. Raises ``RuntimeError`` outside a frame."""
     if _CURRENT is None:
         raise RuntimeError(
             "no current im context: call im.create_context(painter, box) or "
@@ -2176,10 +2203,12 @@ def frame(painter: Painter, box: Rect, io: Optional[IO] = None,
 
 
 def get_io() -> IO:
+    """``ImGui::GetIO``: pointer, keys and time of this frame, and what the host is asked for."""
     return get_current_context().io
 
 
 def get_style() -> Style:
+    """``ImGui::GetStyle``: sizes and colours of this context."""
     return get_current_context().style
 
 
@@ -2300,6 +2329,7 @@ class ImWidget(Control):
         return self._replay()
 
     def leave(self) -> None:
+        """The pointer has left the widget."""
         self.io.mouse_pos = (-1.0, -1.0)
 
     def _modifiers(self, modifiers: int) -> None:
@@ -2331,6 +2361,7 @@ def render() -> None:
 
 
 def get_frame_count() -> int:
+    """``ImGui::GetFrameCount``: how many frames were drawn before this one."""
     return get_current_context().io.frame_count
 
 
@@ -2340,24 +2371,29 @@ def get_time() -> float:
 
 
 def get_font_size() -> float:
+    """``ImGui::GetFontSize``: the height of a line of text, in pixels."""
     return get_current_context().p.line_height()
 
 
 def get_text_line_height() -> float:
+    """``ImGui::GetTextLineHeight``: the height of a line of text, in pixels."""
     return get_current_context().p.line_height()
 
 
 def get_text_line_height_with_spacing() -> float:
+    """``ImGui::GetTextLineHeightWithSpacing``: from one line of text to the next, in pixels."""
     ctx = get_current_context()
     return ctx.p.line_height() + ctx.style.item_spacing[1]
 
 
 def get_frame_height() -> float:
+    """``ImGui::GetFrameHeight``: the height of a button or field, in pixels."""
     ctx = get_current_context()
     return ctx.p.line_height() + ctx.style.frame_padding[1] * 2.0
 
 
 def get_frame_height_with_spacing() -> float:
+    """``ImGui::GetFrameHeightWithSpacing``: from one line of buttons or fields to the next, in pixels."""
     return get_frame_height() + get_current_context().style.item_spacing[1]
 
 

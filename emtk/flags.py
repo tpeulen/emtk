@@ -227,3 +227,32 @@ StyleVar = _named(
     BUTTON_TEXT_ALIGN="button_text_align",
     SELECTABLE_TEXT_ALIGN="selectable_text_align",
 )
+
+for _name, _text in {
+    "WindowFlags": "``ImGuiWindowFlags``: how :func:`emtk.im.begin` draws a window and what it takes.",
+    "ChildFlags": "``ImGuiChildFlags``: how :func:`emtk.im.begin_child` draws a region.",
+    "InputTextFlags": "``ImGuiInputTextFlags``: what a text field accepts and when it reports.",
+    "StyleVar": "``ImGuiStyleVar``: the sizes that :func:`emtk.im.push_style_var` changes.",
+    "Cond": "``ImGuiCond``: when a place, a size or a range counts: always, once, or when a window appears.",
+    "HoveredFlags": "``ImGuiHoveredFlags``: what counts as being under the pointer.",
+    "SliderFlags": "``ImGuiSliderFlags``: how a slider scales, rounds and takes typed numbers.",
+    "TreeNodeFlags": "``ImGuiTreeNodeFlags``: how a tree node or header looks and opens.",
+    "SelectableFlags": "``ImGuiSelectableFlags``: how :func:`emtk.im.selectable` looks and what a click does.",
+    "ComboFlags": "``ImGuiComboFlags``: how the list of a combo opens.",
+    "TabBarFlags": "``ImGuiTabBarFlags``: what a row of tabs allows.",
+    "TabItemFlags": "``ImGuiTabItemFlags``: how one tab looks and behaves.",
+    "ColorEditFlags": "``ImGuiColorEditFlags``: what a colour field shows.",
+    "FocusedFlags": "``ImGuiFocusedFlags``: which windows count as the focused one.",
+    "PopupFlags": "``ImGuiPopupFlags``: which mouse button opens a popup, and when.",
+    "MouseButton": "``ImGuiMouseButton``: 0 left, 1 right, 2 middle.",
+    "MouseCursor": "``ImGuiMouseCursor``: the shape of the pointer that the host is asked for.",
+    "Key": "``ImGuiKey``: the keys, with the codes of :mod:`emtk.keys`.",
+    "DataType": "``ImGuiDataType``: the kind of number of a scalar field.",
+    "SortDirection": "``ImGuiSortDirection``: which way a column is sorted.",
+    "DragDropFlags": "``ImGuiDragDropFlags``: how a drag shows and what a target takes.",
+    "DrawFlags": "``ImDrawFlags``: which corners of a shape are round, and whether a line is closed.",
+    "Axis": "``ImGuiAxis``: x or y.",
+}.items():
+    globals()[_name].__name__ = globals()[_name].__qualname__ = _name
+    globals()[_name].__doc__ = _text
+del _name, _text

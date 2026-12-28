@@ -101,9 +101,11 @@ class PlotRange(NamedTuple):
     max: float
 
     def size(self) -> float:
+        """The length of the range, ``max - min``."""
         return self.max - self.min
 
     def contains(self, v: float) -> bool:
+        """Whether *v* lies in the range, its ends included."""
         return self.min <= v <= self.max
 
 
@@ -125,6 +127,7 @@ class PlotRect(NamedTuple):
         return PlotRange(self.y_min, self.y_max)
 
     def contains(self, x: float, y: float) -> bool:
+        """Whether the point lies in the rectangle, its edges included."""
         return self.x_min <= x <= self.x_max and self.y_min <= y <= self.y_max
 
 
@@ -340,7 +343,9 @@ def _links(link_min, link_max):
 
 def setup_axis_ticks(axis: int, values, n_ticks=None, labels=None, keep_default: bool = False,
                      *more) -> None:
-    """``SetupAxisTicks``, both overloads::
+    """``ImPlot::SetupAxisTicks``: put the ticks of the *axis* at *values*, with *labels* in place of the numbers.
+
+    Or *n_ticks* of them evenly between two values. Both forms are::
 
         setup_axis_ticks(axis, values, n_ticks=None, labels=None, keep_default=False)
         setup_axis_ticks(axis, v_min, v_max, n_ticks, labels=None, keep_default=False)
@@ -414,21 +419,31 @@ def _apply_axis_scale(ax, scale, inverse=None, data=None) -> None:
 
 
 def setup_axis_limits_constraints(axis: int, v_min: float, v_max: float) -> None:
+    """``ImPlot::SetupAxisLimitsConstraints``: the *axis* never shows anything outside *v_min* to *v_max*."""
     plot = _setup_plot("setup_axis_limits_constraints")
     plot.axes[axis].constraint_range = (float(v_min), float(v_max))
 
 
 def setup_axis_zoom_constraints(axis: int, z_min: float, z_max: float) -> None:
+    """``ImPlot::SetupAxisZoomConstraints``: the *axis* never shows a shorter or longer range than *z_min*
+    and *z_max*.
+    """
     plot = _setup_plot("setup_axis_zoom_constraints")
     plot.axes[axis].constraint_zoom = (float(z_min), float(z_max))
 
 
 def setup_axes(x_label=None, y_label=None, x_flags: int = 0, y_flags: int = 0) -> None:
+    """``ImPlot::SetupAxes``: titles and :class:`AxisFlags` of the first x and y axis. Call it between
+    :func:`begin_plot` and the first item.
+    """
     setup_axis(I.AXIS_X1, x_label, x_flags)
     setup_axis(I.AXIS_Y1, y_label, y_flags)
 
 
 def setup_axes_limits(x_min, x_max, y_min, y_max, cond: int = I.COND_ONCE) -> None:
+    """``ImPlot::SetupAxesLimits``: the range of the first x and y axis. With *cond* ``Cond.ONCE`` it is the
+    range to begin with, with ``Cond.ALWAYS`` it cannot be zoomed.
+    """
     setup_axis_limits(I.AXIS_X1, x_min, x_max, cond)
     setup_axis_limits(I.AXIS_Y1, y_min, y_max, cond)
 
@@ -456,6 +471,9 @@ def setup_legend(location: int = I.LOCATION_BEST, flags: int = 0) -> None:
 
 
 def setup_mouse_text(location: int, flags: int = 0) -> None:
+    """``ImPlot::SetupMouseText``: the corner (:class:`Location`) in which the position of the pointer is
+    written.
+    """
     plot = _setup_plot("setup_mouse_text")
     plot.mouse_text_location = location
     plot.mouse_text_flags = flags
@@ -465,6 +483,9 @@ def setup_mouse_text(location: int, flags: int = 0) -> None:
 # [SECTION] SetNext
 # --------------------------------------------------------------------------- #
 def set_next_axis_limits(axis: int, v_min: float, v_max: float, cond: int = I.COND_ONCE) -> None:
+    """``ImPlot::SetNextAxisLimits``: the range of the *axis* in the next plot, see
+    :func:`setup_axes_limits` for *cond*.
+    """
     npd = gp.next_plot_data
     npd.has_range[axis] = True
     npd.range_cond[axis] = cond
@@ -472,21 +493,29 @@ def set_next_axis_limits(axis: int, v_min: float, v_max: float, cond: int = I.CO
 
 
 def set_next_axis_links(axis: int, link_min, link_max=None) -> None:
+    """``ImPlot::SetNextAxisLinks``: share the range of the *axis* in the next plot with a variable of the
+    program, so that several plots zoom together.
+    """
     lo, hi = _links(link_min, link_max)
     gp.next_plot_data.linked_min[axis] = lo
     gp.next_plot_data.linked_max[axis] = hi
 
 
 def set_next_axis_to_fit(axis: int) -> None:
+    """``ImPlot::SetNextAxisToFit``: show all data along the *axis* of the next plot."""
     gp.next_plot_data.fit[axis] = True
 
 
 def set_next_axes_limits(x_min, x_max, y_min, y_max, cond: int = I.COND_ONCE) -> None:
+    """``ImPlot::SetNextAxesLimits``: the range of the first x and y axis of the next plot, see
+    :func:`setup_axes_limits`.
+    """
     set_next_axis_limits(I.AXIS_X1, x_min, x_max, cond)
     set_next_axis_limits(I.AXIS_Y1, y_min, y_max, cond)
 
 
 def set_next_axes_to_fit() -> None:
+    """``ImPlot::SetNextAxesToFit``: show all data in the next plot."""
     for i in range(I.AXIS_COUNT):
         set_next_axis_to_fit(i)
 
@@ -2996,6 +3025,7 @@ def end_subplots() -> None:
 
 
 def is_subplots_hovered() -> bool:
+    """``ImPlot::IsSubplotsHovered``: whether the pointer is on any plot of :func:`begin_subplots`."""
     if gp.current_subplot is None:
         raise RuntimeError("is_subplots_hovered() needs to be called between begin_subplots() and end_subplots()")
     return gp.current_subplot.frame_hovered
@@ -3018,6 +3048,7 @@ def begin_aligned_plots(group_id: str, vertical: bool = True) -> bool:
 
 
 def end_aligned_plots() -> None:
+    """``ImPlot::EndAlignedPlots``: end :func:`begin_aligned_plots`."""
     alignment = gp.current_alignment_h or gp.current_alignment_v
     if alignment is not None:
         alignment.end()
@@ -3028,6 +3059,7 @@ def end_aligned_plots() -> None:
 # [SECTION] Plot utils
 # --------------------------------------------------------------------------- #
 def set_axis(axis: int) -> None:
+    """``ImPlot::SetAxis``: draw the items that follow against this x or y *axis*."""
     plot = _require_plot("set_axis")
     setup_lock()
     if axis < I.AXIS_Y1:
@@ -3037,6 +3069,7 @@ def set_axis(axis: int) -> None:
 
 
 def set_axes(x_axis: int, y_axis: int) -> None:
+    """``ImPlot::SetAxes``: draw the items that follow against these two axes."""
     plot = _require_plot("set_axes")
     setup_lock()
     plot.current_x, plot.current_y = x_axis, y_axis
@@ -3074,18 +3107,21 @@ def plot_to_pixels(x, y=None, x_axis: int = I.IMPLOT_AUTO, y_axis: int = I.IMPLO
 
 
 def get_plot_pos() -> tuple:
+    """``ImPlot::GetPlotPos``: the upper left corner of the area of the data, in pixels."""
     plot = _require_plot("get_plot_pos")
     setup_lock()
     return (plot.plot_rect[0], plot.plot_rect[1])
 
 
 def get_plot_size() -> tuple:
+    """``ImPlot::GetPlotSize``: the width and height of the area of the data, in pixels."""
     plot = _require_plot("get_plot_size")
     setup_lock()
     return (plot.plot_rect[2] - plot.plot_rect[0], plot.plot_rect[3] - plot.plot_rect[1])
 
 
 def get_plot_mouse_pos(x_axis: int = I.IMPLOT_AUTO, y_axis: int = I.IMPLOT_AUTO) -> PlotPoint:
+    """``ImPlot::GetPlotMousePos``: where the pointer is, in the units of the axes."""
     return pixels_to_plot(*_io().mouse_pos, x_axis, y_axis)
 
 
@@ -3104,18 +3140,23 @@ def get_plot_limits(x_axis: int = I.IMPLOT_AUTO, y_axis: int = I.IMPLOT_AUTO) ->
 
 
 def is_plot_hovered() -> bool:
+    """``ImPlot::IsPlotHovered``: whether the pointer is in the area of the data."""
     plot = _require_plot("is_plot_hovered")
     setup_lock()
     return plot.hovered
 
 
 def is_axis_hovered(axis: int) -> bool:
+    """``ImPlot::IsAxisHovered``: whether the pointer is on the labels of the *axis*."""
     plot = _require_plot("is_axis_hovered")
     setup_lock()
     return plot.axes[axis].hovered
 
 
 def is_plot_selected() -> bool:
+    """``ImPlot::IsPlotSelected``: whether a box is drawn up with the mouse in this plot. See
+    :func:`get_plot_selection`.
+    """
     plot = _require_plot("is_plot_selected")
     setup_lock()
     return plot.selected
@@ -3134,6 +3175,7 @@ def get_plot_selection(x_axis: int = I.IMPLOT_AUTO, y_axis: int = I.IMPLOT_AUTO)
 
 
 def cancel_plot_selection() -> None:
+    """``ImPlot::CancelPlotSelection``: take the box of :func:`is_plot_selected` away."""
     plot = _require_plot("cancel_plot_selection")
     setup_lock()
     if plot.selected:
@@ -3639,6 +3681,7 @@ def _remap_arg(a, remap):
 
 
 def get_plot_draw_list() -> _PlotDrawList:
+    """``ImPlot::GetPlotDrawList``: draw lines and shapes of your own into the plot."""
     plot = _require_plot("get_plot_draw_list")
     setup_lock()
     return _PlotDrawList(plot)
@@ -3657,6 +3700,7 @@ def push_plot_clip_rect(expand: float = 0.0) -> None:
 
 
 def pop_plot_clip_rect() -> None:
+    """``ImPlot::PopPlotClipRect``: end :func:`push_plot_clip_rect`."""
     plot = _require_plot("pop_plot_clip_rect")
     plot.queue.append((plot.current_x, plot.current_y, lambda: _dl().pop_clip_rect(), 0.0, False))
 
@@ -3665,15 +3709,20 @@ def pop_plot_clip_rect() -> None:
 # [SECTION] Styling
 # --------------------------------------------------------------------------- #
 def get_style() -> I.PlotStyle:
+    """``ImPlot::GetStyle``: sizes and colours of all plots. Change them here for the whole program."""
     return gp.style
 
 
 def push_style_color(idx: int, col) -> None:
+    """``ImPlot::PushStyleColor``: draw plots with *col* for the role *idx* (:class:`Col`) until
+    :func:`pop_style_color`.
+    """
     gp.color_modifiers.append((idx, gp.style.colors[idx]))
     gp.style.colors[idx] = _rgba(col)
 
 
 def pop_style_color(count: int = 1) -> None:
+    """``ImPlot::PopStyleColor``: end the last *count* calls of :func:`push_style_color`."""
     for _ in range(count):
         if not gp.color_modifiers:
             break
@@ -3682,12 +3731,16 @@ def pop_style_color(count: int = 1) -> None:
 
 
 def push_style_var(idx: int, val) -> None:
+    """``ImPlot::PushStyleVar``: draw plots with the size *val* for *idx* (:class:`StyleVar`) until
+    :func:`pop_style_var`.
+    """
     attr = I.STYLE_VAR_ATTRS[idx]
     gp.style_modifiers.append((attr, getattr(gp.style, attr)))
     setattr(gp.style, attr, tuple(float(v) for v in val) if _items._is_series(val) else float(val))
 
 
 def pop_style_var(count: int = 1) -> None:
+    """``ImPlot::PopStyleVar``: end the last *count* calls of :func:`push_style_var`."""
     for _ in range(count):
         if not gp.style_modifiers:
             break
@@ -3703,10 +3756,12 @@ def get_last_item_color() -> tuple:
 
 
 def get_style_color_name(idx: int) -> str:
+    """``ImPlot::GetStyleColorName``: the name of a role of :class:`Col`."""
     return I.COL_NAMES[idx]
 
 
 def get_marker_name(idx: int) -> str:
+    """``ImPlot::GetMarkerName``: the name of one of :class:`Marker`."""
     if idx == I.MARKER_NONE:
         return "None"
     if idx == I.MARKER_AUTO:
@@ -3715,12 +3770,18 @@ def get_marker_name(idx: int) -> str:
 
 
 def next_marker() -> int:
+    """``ImPlot::NextMarker``: the marker that the next item would get, and pass over it. Raises
+    ``RuntimeError`` outside a plot.
+    """
     if gp.current_items is None:
         raise RuntimeError("next_marker() needs to be called between begin_plot() and end_plot()")
     return _items._next_marker()
 
 
 def style_colors_auto(dst: I.PlotStyle = None) -> None:
+    """``ImPlot::StyleColorsAuto``: take the colours of plots from the theme of the program. This is the
+    default.
+    """
     style = dst or gp.style
     style.minor_alpha = 0.25
     style.colors = [None] * I.COL_COUNT
@@ -3784,14 +3845,17 @@ def add_colormap(name: str, colors, size=None, qual: bool = True) -> int:
 
 
 def get_colormap_count() -> int:
+    """``ImPlot::GetColormapCount``: how many colour maps there are."""
     return gp.colormap_data.count
 
 
 def get_colormap_name(cmap: int):
+    """``ImPlot::GetColormapName``: the name of the colour map number *cmap*."""
     return gp.colormap_data.get_name(cmap)
 
 
 def get_colormap_index(name: str) -> int:
+    """``ImPlot::GetColormapIndex``: the number of the colour map *name*, -1 when there is none."""
     return gp.colormap_data.get_index(name)
 
 
@@ -3823,6 +3887,7 @@ def push_colormap(cmap) -> None:
 
 
 def pop_colormap(count: int = 1) -> None:
+    """``ImPlot::PopColormap``: end the last *count* calls of :func:`push_colormap`."""
     for _ in range(count):
         if not gp.colormap_modifiers:
             break
@@ -3835,12 +3900,16 @@ def _heatmap_uses_style_colormap() -> bool:
 
 
 def next_colormap_color() -> tuple:
+    """``ImPlot::NextColormapColor``: the colour that the next item would get, and pass over it. Raises
+    ``RuntimeError`` outside a plot.
+    """
     if gp.current_items is None:
         raise RuntimeError("next_colormap_color() needs to be called between begin_plot() and end_plot()")
     return I.col_u32_to_float4(I.next_colormap_color_u32())
 
 
 def get_colormap_size(cmap=I.IMPLOT_AUTO) -> int:
+    """``ImPlot::GetColormapSize``: how many colours the map *cmap* (-1: the current one) is made of."""
     return gp.colormap_data.get_key_count(_resolve_cmap(cmap))
 
 
@@ -4015,14 +4084,17 @@ def bust_plot_cache() -> None:
 # [SECTION] Input mapping and miscellaneous
 # --------------------------------------------------------------------------- #
 def get_input_map() -> I.InputMap:
+    """``ImPlot::GetInputMap``: which mouse button and key moves, zooms, fits and selects."""
     return gp.input_map
 
 
 def map_input_default(dst: I.InputMap = None) -> None:
+    """``ImPlot::MapInputDefault``: drag with the left button, draw a box with the right one."""
     I.map_input_default(dst or gp.input_map)
 
 
 def map_input_reverse(dst: I.InputMap = None) -> None:
+    """``ImPlot::MapInputReverse``: drag with the right button, draw a box with the left one."""
     I.map_input_reverse(dst or gp.input_map)
 
 
@@ -4066,6 +4138,9 @@ def set_next_marker_style(marker: int = I.IMPLOT_AUTO, size: float = I.IMPLOT_AU
 
 
 def set_next_error_bar_style(colour=None, size: float = I.IMPLOT_AUTO, weight: float = I.IMPLOT_AUTO) -> None:
+    """``ImPlot::SetNextErrorBarStyle``: colour, width of the cross bars and thickness of the next error
+    bars.
+    """
     gp.legacy_line = (_rgba(colour), weight, None)
     gp.legacy_errsize = size
 

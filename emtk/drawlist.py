@@ -126,10 +126,14 @@ class DrawList:
 
     # -- primitives -------------------------------------------------------- #
     def add_line(self, p1: Point, p2: Point, col: Colour, thickness: float = 1.0) -> None:
+        """A line from *p1* to *p2*, *thickness* pixels wide."""
         line(self.p, p1[0], p1[1], p2[0], p2[1], thickness, col)
 
     def add_rect(self, p_min: Point, p_max: Point, col: Colour, rounding: float = 0.0,
                  flags: int = 0, thickness: float = 1.0) -> None:
+        """The outline of the box from *p_min* to *p_max*. *flags* (:class:`emtk.flags.DrawFlags`) choose
+        the corners that *rounding* applies to.
+        """
         x0, y0 = p_min
         x1, y1 = p_max
         if rounding <= 0.0 and thickness <= 1.0:
@@ -140,6 +144,7 @@ class DrawList:
 
     def add_rect_filled(self, p_min: Point, p_max: Point, col: Colour, rounding: float = 0.0,
                         flags: int = 0) -> None:
+        """The filled box from *p_min* to *p_max*, see :meth:`add_rect`."""
         x0, y0 = p_min
         x1, y1 = p_max
         if rounding <= 0.0:
@@ -149,96 +154,123 @@ class DrawList:
 
     def add_rect_filled_multi_color(self, p_min: Point, p_max: Point, col_upr_left: Colour,
                                     col_upr_right: Colour, col_bot_right: Colour, col_bot_left: Colour) -> None:
+        """A filled box with a colour for each corner, blended between them."""
         # The painter's gradient runs left to right; the vertical pair is folded in.
         x0, y0 = p_min
         x1, y1 = p_max
         self.p.gradient_rect(x0, y0, x1 - x0, y1 - y0, [col_upr_left, col_upr_right])
 
     def add_quad(self, p1, p2, p3, p4, col: Colour, thickness: float = 1.0) -> None:
+        """The outline of a shape with four corners."""
         polyline(self.p, [p1, p2, p3, p4], thickness, col, closed=True)
 
     def add_quad_filled(self, p1, p2, p3, p4, col: Colour) -> None:
+        """A filled shape with four corners, which must be convex."""
         fill_convex(self.p, [p1, p2, p3, p4], col)
 
     def add_triangle(self, p1, p2, p3, col: Colour, thickness: float = 1.0) -> None:
+        """The outline of a triangle."""
         polyline(self.p, [p1, p2, p3], thickness, col, closed=True)
 
     def add_triangle_filled(self, p1, p2, p3, col: Colour) -> None:
+        """A filled triangle."""
         fill_convex(self.p, [p1, p2, p3], col)
 
     def add_circle(self, center: Point, radius: float, col: Colour, num_segments: int = 0,
                    thickness: float = 1.0) -> None:
+        """A circle. *num_segments* 0 chooses how finely it is drawn."""
         stroke_circle(self.p, center[0], center[1], radius, thickness, col, num_segments or self.circle_segments)
 
     def add_circle_filled(self, center: Point, radius: float, col: Colour, num_segments: int = 0) -> None:
+        """A filled circle, see :meth:`add_circle`."""
         fill_circle(self.p, center[0], center[1], radius, col, num_segments or self.circle_segments)
 
     def add_ngon(self, center: Point, radius: float, col: Colour, num_segments: int, thickness: float = 1.0) -> None:
+        """The outline of a regular shape with *num_segments* corners."""
         stroke_circle(self.p, center[0], center[1], radius, thickness, col, num_segments)
 
     def add_ngon_filled(self, center: Point, radius: float, col: Colour, num_segments: int) -> None:
+        """A filled regular shape with *num_segments* corners."""
         fill_circle(self.p, center[0], center[1], radius, col, num_segments)
 
     def add_polyline(self, points: Sequence[Point], col: Colour, flags: int = 0, thickness: float = 1.0) -> None:
+        """A line through all *points*, joined at the corners; closed with ``DrawFlags.CLOSED``."""
         polyline(self.p, points, thickness, col, closed=bool(flags & DRAW_FLAGS_CLOSED))
 
     def add_convex_poly_filled(self, points: Sequence[Point], col: Colour) -> None:
+        """A filled shape with these corners, which must be convex."""
         fill_convex(self.p, points, col)
 
     def add_bezier_cubic(self, p1, p2, p3, p4, col: Colour, thickness: float = 1.0, num_segments: int = 0) -> None:
+        """A curve from *p1* to *p4*, drawn towards *p2* and *p3*."""
         polyline(self.p, _bezier_cubic(p1, p2, p3, p4, num_segments or self.curve_segments), thickness, col)
 
     def add_bezier_quadratic(self, p1, p2, p3, col: Colour, thickness: float = 1.0, num_segments: int = 0) -> None:
+        """A curve from *p1* to *p3*, drawn towards *p2*."""
         polyline(self.p, _bezier_quadratic(p1, p2, p3, num_segments or self.curve_segments), thickness, col)
 
     def add_text(self, pos: Point, col: Colour, text: str, bold: bool = False) -> None:
+        """One line of text, its upper left corner at *pos*. ``H_{2}O`` and ``10^{3}`` are set as sub- and superscript."""
         text = convert_script_markup(text)
         w = self.p.text_width(text)
         h = self.p.line_height()
         self.p.text(pos[0], pos[1], w, h, ALIGN_LEFT | ALIGN_VCENTER, text, colour_bytes(col), bold)
 
     def calc_text_size(self, text: str) -> Point:
+        """The width and height that :meth:`add_text` needs for *text*."""
         return (self.p.text_width(convert_script_markup(text)), self.p.line_height())
 
     # -- path API ----------------------------------------------------------- #
     def path_clear(self) -> None:
+        """Begin a new path."""
         self._path.clear()
 
     def path_line_to(self, pos: Point) -> None:
+        """Go on with the path to *pos*."""
         self._path.append((float(pos[0]), float(pos[1])))
 
     def path_arc_to(self, center: Point, radius: float, a_min: float, a_max: float, num_segments: int = 0) -> None:
+        """Go on with the path along a circle, from the angle *a_min* to *a_max* in radians."""
         n = max(int(num_segments or self.circle_segments), 1)
         for i in range(n + 1):
             a = a_min + (a_max - a_min) * i / n
             self._path.append((center[0] + radius * math.cos(a), center[1] + radius * math.sin(a)))
 
     def path_bezier_cubic_curve_to(self, p2, p3, p4, num_segments: int = 0) -> None:
+        """Go on with the path to *p4* along a curve drawn towards *p2* and *p3*."""
         start = self._path[-1] if self._path else p2
         self._path.extend(_bezier_cubic(start, p2, p3, p4, num_segments or self.curve_segments)[1:])
 
     def path_bezier_quadratic_curve_to(self, p2, p3, num_segments: int = 0) -> None:
+        """Go on with the path to *p3* along a curve drawn towards *p2*."""
         start = self._path[-1] if self._path else p2
         self._path.extend(_bezier_quadratic(start, p2, p3, num_segments or self.curve_segments)[1:])
 
     def path_rect(self, rect_min: Point, rect_max: Point, rounding: float = 0.0, flags: int = 0) -> None:
+        """Go on with the path around a box, see :meth:`add_rect`."""
         self._path.extend(_rounded_rect_points(rect_min[0], rect_min[1], rect_max[0], rect_max[1],
                                                rounding, flags, self.circle_segments // 4))
 
     def path_stroke(self, col: Colour, flags: int = 0, thickness: float = 1.0) -> None:
+        """Draw the path as a line and begin a new one."""
         polyline(self.p, self._path, thickness, col, closed=bool(flags & DRAW_FLAGS_CLOSED))
         self._path.clear()
 
     def path_fill_convex(self, col: Colour) -> None:
+        """Fill the path, which must be convex, and begin a new one."""
         fill_convex(self.p, self._path, col)
         self._path.clear()
 
     # -- clipping ----------------------------------------------------------- #
     def push_clip_rect(self, clip_min: Point, clip_max: Point, intersect_with_current: bool = False) -> None:
+        """Draw only inside the box until :meth:`pop_clip_rect`; with *intersect_with_current* only where
+        the region before allowed it too.
+        """
         self.p.push_clip(clip_min[0], clip_min[1], clip_max[0] - clip_min[0], clip_max[1] - clip_min[1])
         self._clip_depth += 1
 
     def pop_clip_rect(self) -> None:
+        """End the last :meth:`push_clip_rect`."""
         if self._clip_depth > 0:
             self.p.pop_clip()
             self._clip_depth -= 1
@@ -337,9 +369,11 @@ class DrawList:
         self.push_clip_rect((-8192.0, -8192.0), (8192.0, 8192.0), False)
 
     def get_clip_rect_min(self):
+        """The upper left corner of the region that is drawn in."""
         return getattr(self, "_clip_min", (-8192.0, -8192.0))
 
     def get_clip_rect_max(self):
+        """The lower right corner of the region that is drawn in."""
         return getattr(self, "_clip_max", (8192.0, 8192.0))
 
 # --------------------------------------------------------------------------- #
@@ -378,13 +412,16 @@ class DrawList:
         self._textures.append(texture)
 
     def pop_texture(self) -> None:
+        """End the last :meth:`push_texture`."""
         if self._textures:
             self._textures.pop()
 
     def push_texture_id(self, texture) -> None:
+        """:meth:`push_texture` under its older name."""
         self.push_texture(texture)
 
     def pop_texture_id(self) -> None:
+        """:meth:`pop_texture` under its older name."""
         self.pop_texture()
 
     def channels_split(self, count: int) -> None:
@@ -445,6 +482,7 @@ class DrawList:
         self._idx_wanted = int(idx_count)
 
     def prim_unreserve(self, idx_count: int, vtx_count: int) -> None:
+        """Drop the corners written since :meth:`prim_reserve`; the counts have no effect."""
         self._vtx, self._idx, self._idx_wanted = [], [], 0
 
     def prim_write_vtx(self, pos, uv=(0.0, 0.0), col=(255, 255, 255, 255)) -> None:
@@ -476,9 +514,11 @@ class DrawList:
         self.add_rect_filled(a, c, col)
 
     def prim_rect_uv(self, a, c, uv_a, uv_c, col) -> None:
+        """A box filled with *col*. The picture of :meth:`push_texture` is not drawn, see :meth:`add_image`."""
         self.add_rect_filled(a, c, col)
 
     def prim_quad_uv(self, a, b, c, d, uv_a, uv_b, uv_c, uv_d, col) -> None:
+        """A shape with four corners filled with *col*. The picture of :meth:`push_texture` is not drawn."""
         self.add_quad_filled(a, b, c, d, col)
 
 

@@ -33,6 +33,7 @@ class ChatMessage:
     metadata: dict[str, Any] = dataclasses.field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        """The message as a ``dict`` for JSON; ``from_dict`` reads it."""
         return {
             "role": self.role,
             "content": self.content,
@@ -70,6 +71,7 @@ class ChatHistory:
         tool_calls: list[dict[str, Any]] | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> ChatMessage:
+        """Append a message of *role* (``"user"``, ``"assistant"``, ``"system"``) and return it."""
         msg = ChatMessage(
             role=role,
             content=content,
@@ -84,6 +86,7 @@ class ChatHistory:
         return msg
 
     def append_chunk(self, chunk: str) -> None:
+        """Append *chunk* to the answer that is being received."""
         if not self.messages or self.messages[-1].role != "assistant":
             self.add_message("assistant", chunk, status="streaming")
         else:
@@ -99,6 +102,7 @@ class ChatHistory:
         status: str = "running",
         output: str = "",
     ) -> None:
+        """Enter the call *call_id* of a tool into the last answer, or bring it up to date."""
         if not self.messages or self.messages[-1].role != "assistant":
             self.add_message("assistant", "", status="streaming")
 
@@ -128,16 +132,20 @@ class ChatHistory:
         self.auto_scroll = True
 
     def finish_generation(self, status: str = "complete") -> None:
+        """The answer that was being received is complete, or ended with another *status*."""
         if self.messages and self.messages[-1].role == "assistant":
             self.messages[-1].status = status
 
     def clear(self) -> None:
+        """Forget all messages."""
         self.messages.clear()
 
     def to_list(self) -> list[dict[str, Any]]:
+        """All messages as ``dict`` for JSON."""
         return [m.to_dict() for m in self.messages]
 
     def load_list(self, data: list[dict[str, Any]]) -> None:
+        """Replace the messages by those that :meth:`to_list` gave."""
         self.messages = [ChatMessage.from_dict(d) for d in data if isinstance(d, dict)]
         self.auto_scroll = True
 

@@ -294,6 +294,7 @@ class SvgPainter(VectorPainter):
     FONT_FAMILY = "Menlo, 'DejaVu Sans Mono', Consolas, 'Courier New', monospace"
 
     def svg_bytes(self) -> bytes:
+        """The page as the contents of an SVG file."""
         w, h = self.width, self.height
         out = [
             '<?xml version="1.0" encoding="UTF-8"?>\n',
@@ -408,6 +409,7 @@ class PdfPainter(VectorPainter):
     """Writes what is drawn as a one-page PDF (:meth:`pdf_bytes`)."""
 
     def pdf_bytes(self) -> bytes:
+        """The page as the contents of a PDF file."""
         h = self.height
         ops: list[str] = ["q", f"{_fmt(_PT)} 0 0 {_fmt(-_PT)} 0 {_fmt(h * _PT)} cm"]
         alphas: dict[int, str] = {}

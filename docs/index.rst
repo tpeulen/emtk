@@ -15,9 +15,11 @@ window at all.
    install
    quickstart
    concepts
+   font_selection
    porting
    localization
    widgets
+   gallery
    qt_widgets
    backends
    testing

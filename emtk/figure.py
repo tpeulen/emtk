@@ -346,6 +346,7 @@ class Axes:
 
     # -- decoration -------------------------------------------------------
     def set_title(self, title: str) -> Axes:
+        """Write *title* above the axes."""
         self.title = str(title)
         return self
 
@@ -382,10 +383,12 @@ class Axes:
         return self
 
     def set_xlim(self, low: float, high: float) -> Axes:
+        """Show x from *low* to *high*."""
         self.xlim = (float(low), float(high))
         return self
 
     def set_ylim(self, low: float, high: float) -> Axes:
+        """Show y from *low* to *high*."""
         self.ylim = (float(low), float(high))
         return self
 
@@ -403,6 +406,7 @@ class Axes:
         return self
 
     def set_yticks(self, values, labels: Sequence[str] | None = None) -> Axes:
+        """Put the ticks of y at *values*, with *labels* in place of the numbers."""
         self.yticks = (_floats(values), None if labels is None else [str(s) for s in labels])
         return self
 

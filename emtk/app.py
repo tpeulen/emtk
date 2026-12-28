@@ -225,6 +225,7 @@ class Surface:
         return True
 
     def set_frame_request_callback(self, callback) -> None:
+        """Call *callback* whenever the control wants another frame, for a host that draws only then."""
         self._frame_request_callback = callback
 
     def request_frame(self) -> None:
@@ -396,6 +397,7 @@ class ControlSurface(Surface):
 
     # -- lifecycle ------------------------------------------------------- #
     def set_frame_request_callback(self, callback) -> None:
+        """Call *callback* whenever the control wants another frame, for a host that draws only then."""
         setter = self._hook("set_frame_request_callback")
         if setter is not None:
             setter(callback)
@@ -635,6 +637,7 @@ class ImApp:
 
     # -- drawing --------------------------------------------------------- #
     def draw(self, painter, x: float, y: float, w: float, h: float) -> None:
+        """Draw one frame of the program into the box."""
         from .im_core import frame  # noqa: PLC0415
 
         input_changed = bool(any(self.io.mouse_clicked) or any(self.io.mouse_released)
@@ -707,6 +710,7 @@ class ImApp:
                 painter.pop_clip()
 
     def animating(self) -> bool:
+        """Whether another frame is wanted without any input, for instance while something moves."""
         return self.continuous or self.wants_frame
 
     def next_frame_in(self) -> float | None:
@@ -726,6 +730,7 @@ class ImApp:
         io.key_super = bool(modifiers & META_MODIFIER)
 
     def pointer_press(self, x, y, button, modifiers=0, clicks=1) -> None:
+        """The mouse *button* went down at ``(x, y)``; *clicks* is 2 for a double click."""
         i = self._index(button)
         self.io.mouse_pos = (float(x), float(y))
         self._modifiers(int(modifiers))
@@ -738,10 +743,12 @@ class ImApp:
         self.io.mouse_clicked_pos[i] = (float(x), float(y))
 
     def pointer_move(self, x, y, buttons=0, modifiers=0) -> None:
+        """The pointer moved to ``(x, y)`` with the *buttons* held."""
         self.io.mouse_pos = (float(x), float(y))
         self._modifiers(int(modifiers))
 
     def pointer_release(self, x, y, button, modifiers=0) -> None:
+        """The mouse *button* was let go at ``(x, y)``."""
         i = self._index(button)
         self.io.mouse_pos = (float(x), float(y))
         self._modifiers(int(modifiers))
@@ -751,6 +758,7 @@ class ImApp:
             self.request_frame()  # the release lands in the frame after the press's
 
     def wheel(self, x, y, steps, modifiers=0) -> None:
+        """The wheel was turned by *steps* notches, positive away from the user."""
         self.io.mouse_pos = (float(x), float(y))
         # Accumulate: notches delivered between two frames all belong to the next
         # one, and the frame loop spends them when that frame ends (IO.end_event).
@@ -759,18 +767,23 @@ class ImApp:
 
     # -- the classic control contract (qt_host, tk_host, wgpu_host) ------ #
     def press(self, px, py, x=0.0, y=0.0, w=0.0, h=0.0, modifiers=0, clicks=1):
+        """:meth:`pointer_press` of the left button. The box has no effect."""
         self.pointer_press(px, py, LEFT_BUTTON, modifiers, clicks)
 
     def drag(self, px, py, x=0.0, y=0.0, w=0.0, h=0.0):
+        """:meth:`pointer_move` with the left button held. The box has no effect."""
         self.pointer_move(px, py, LEFT_BUTTON)
 
     def hover(self, px, py, x=0.0, y=0.0, w=0.0, h=0.0):
+        """:meth:`pointer_move` with no button held. The box has no effect."""
         self.pointer_move(px, py, 0)
 
     def release(self) -> None:
+        """:meth:`pointer_release` of the left button where the pointer is."""
         self.pointer_release(*self.io.mouse_pos, LEFT_BUTTON)
 
     def scroll(self, rows: int) -> int:
+        """Turn the wheel by *rows* lines, positive down."""
         # Rows are sign-flipped notches (see WHEEL_ROWS); back to notches.
         self.io.mouse_wheel += -float(rows) / WHEEL_ROWS
         return 0
@@ -792,6 +805,7 @@ class ImApp:
         return self.io.ime_caret
 
     def key(self, key: int, text: str = "", modifiers: int = 0) -> bool:
+        """A *key* was pressed or a *text* typed. Returns whether the program uses the keyboard."""
         from .keys import typed_text  # noqa: PLC0415
 
         self.io.key = int(key)

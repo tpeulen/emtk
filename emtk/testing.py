@@ -535,6 +535,7 @@ def png_decode(data: bytes):
 
 
 def save_png(path, width: int, height: int, rgba) -> None:
+    """Write pixels as a PNG file; folders that are missing are made."""
     path = _pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(png_encode(width, height, rgba))

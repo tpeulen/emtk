@@ -114,12 +114,14 @@ class DialogWindow:
 
     # ---------------------------------------------------------------- state
     def show(self) -> None:
+        """Open the window."""
         if not self.open:
             self._backdrop_cache = None
             self._backdrop_frame = None
         self.open = True
 
     def hide(self) -> None:
+        """Close the window. Its place and its contents are kept."""
         self.open = False
         self._backdrop_cache = None
         self._backdrop_frame = None
@@ -127,6 +129,7 @@ class DialogWindow:
         self._resize = None
 
     def toggle(self) -> None:
+        """Open the window when it is closed, close it when it is open."""
         if self.open:
             self.hide()
         else:
@@ -154,6 +157,7 @@ class DialogWindow:
         return self.box
 
     def contains(self, x: float, y: float) -> bool:
+        """Whether the point lies on the open window."""
         if self.box is None:
             return False
         bx, by, bw, bh = self.box

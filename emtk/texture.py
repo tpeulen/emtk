@@ -135,6 +135,7 @@ class Texture:
 
     # -- reading ----------------------------------------------------------- #
     def get_pixel(self, x: int, y: int) -> tuple:
+        """The colour of one pixel, red, green, blue and opacity from 0 to 255."""
         i = (y * self.width + x) * _CHANNELS
         return tuple(self.px[i:i + _CHANNELS])
 
@@ -272,6 +273,7 @@ class ImageTextureCache:
         return self._texels
 
     def get(self, path: pathlib.Path, filter: str) -> Texture | None:
+        """The picture read from *path* before, or ``None`` when it was not or the file has changed."""
         try:
             mtime_ns = path.stat().st_mtime_ns
         except OSError:
@@ -284,6 +286,7 @@ class ImageTextureCache:
         return tex
 
     def put(self, path: pathlib.Path, filter: str, texture: Texture) -> None:
+        """Keep the picture read from *path*."""
         try:
             mtime_ns = path.stat().st_mtime_ns
         except OSError:
@@ -304,6 +307,7 @@ class ImageTextureCache:
         self._keys.append(key)
 
     def clear(self) -> None:
+        """Forget all pictures."""
         self._cache.clear()
         self._keys.clear()
         self._texels = 0

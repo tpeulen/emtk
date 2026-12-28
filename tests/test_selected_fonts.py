@@ -133,7 +133,7 @@ def test_rotated_selected_font_emits_image_triangles(family):
 def test_gpu_without_image_resolver_fails_instead_of_fake_text(family):
     p = QuadPainter()
     p.set_font(family)
-    with pytest.raises(RuntimeError, match="image atlas resolver"):
+    with pytest.raises(RuntimeError, match="image_uv_resolver"):
         p.text(0, 0, 100, 40, 0, "Hi", (255, 255, 255))
 
 
