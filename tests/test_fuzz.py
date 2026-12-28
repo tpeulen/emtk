@@ -44,6 +44,7 @@ def test_random_input_breaks_no_page(title, renderer):
 
 
 @pytest.mark.slow
+@pytest.mark.skipif("not config.option.markexpr.startswith('slow')", reason="twenty minutes: ask for it with -m slow")
 @pytest.mark.parametrize("title", PAGES)
 def test_a_lot_of_random_input_breaks_no_page(title, renderer):
     for seed in range(100, 130):

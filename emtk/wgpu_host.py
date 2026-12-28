@@ -87,6 +87,7 @@ Binding one empty group is what one shader costs instead of two.
 """
 from __future__ import annotations
 
+import logging
 import threading
 from collections.abc import Callable
 
@@ -124,6 +125,8 @@ __all__ = [
     "BAKED_FONT_PT",
     "IMAGE_ATLAS_SIZE",
 ]
+
+logger = logging.getLogger(__name__)
 
 #: The format an offscreen :meth:`WgpuRenderer.grab` renders into. A window
 #: uses whatever its surface prefers, which is usually a ``*-srgb`` variant;
@@ -171,6 +174,10 @@ def _wgpu():
 _DEVICE = None
 _DEVICE_LOCK = threading.Lock()
 
+#: Devices a window may lose in a row, without a frame in between, before it gives up. A driver
+#: that fails at once every time must not keep the machine busy.
+MAX_LOSSES = 3
+
 
 def default_device():
     """The process-wide ``GPUDevice``, requested once.
@@ -200,6 +207,25 @@ def default_device():
             )
         _DEVICE = adapter.request_device_sync()
         return _DEVICE
+
+
+def device_is_lost(error: BaseException) -> bool:
+    """Whether *error* says that the graphics device is gone.
+
+    The driver was reset or updated, the graphics card was switched or taken away (a laptop that
+    leaves its dock), or the machine slept: everything made on the device is gone with it.
+    """
+    text = str(error).lower()
+    return "device is lost" in text or "device lost" in text or "device_lost" in text
+
+
+def replace_device(lost):
+    """The shared device in place of *lost*. All windows that lose it get the same new one."""
+    global _DEVICE
+    with _DEVICE_LOCK:
+        if _DEVICE is lost:
+            _DEVICE = None
+    return default_device()
 
 
 # --------------------------------------------------------------------------- #
@@ -335,6 +361,14 @@ class WgpuRenderer:
         self.images = images if images is not None else ImageAtlas()
         self.format = str(format)
         self.draw_calls = 0
+        #: Asked for the shared device, rather than given one: only then can a lost one be replaced.
+        self._own_device = device is None
+        #: Frosted frames that blurred, and that reused the blur (tests, profiling).
+        self.frost_stats = {"blurred": 0, "reused": 0}
+        self._forget(device)
+
+    def _forget(self, device=None) -> None:
+        """Start again on *device* (``None``: the shared one): nothing made on another is of use."""
         self._device = device
         self._module = None
         self._layout = None
@@ -371,8 +405,6 @@ class WgpuRenderer:
         #: nothing usually changes, so an unchanged scene reuses its blur -- two cheap passes
         #: instead of rendering the scene and blurring it again every frame.
         self._frost_key = None
-        #: Frosted frames that blurred, and that reused the blur (tests, profiling).
-        self.frost_stats = {"blurred": 0, "reused": 0}
         self._blur_sampler = None
         self._blur_textures: dict = {}
 
@@ -986,9 +1018,18 @@ class WgpuRenderer:
         the CPU rasteriser is worth more than any number of assertions
         about calls made.
         """
+        try:
+            return self._grab(vertices, int(width), int(height), background)
+        except Exception as error:
+            if not (self._own_device and device_is_lost(error)):
+                raise
+            logger.warning("the graphics device was lost; drawing on with a new one")
+            self._forget(replace_device(self._device))
+            return self._grab(vertices, int(width), int(height), background)
+
+    def _grab(self, vertices, width: int, height: int, background):
         np = _numpy()
         wgpu = _wgpu()
-        width, height = int(width), int(height)
         target = self.device.create_texture(
             label="emtk.ui.grab",
             size=(width, height, 1),
@@ -1201,6 +1242,19 @@ def wgpu_host_class():
 
         def _draw_frame(self) -> None:
             """Build the frame's vertices and draw them. One call."""
+            try:
+                self._draw_into_window()
+                self._losses = 0
+            except Exception as error:
+                self._losses = getattr(self, "_losses", 0) + 1
+                if self._losses > MAX_LOSSES or not (self.renderer._own_device and device_is_lost(error)):
+                    raise
+                logger.warning("the graphics device was lost; drawing on with a new one")
+                self.renderer._forget(replace_device(self.renderer._device))
+                self._context = self._painter = None
+                self.request_draw()
+
+        def _draw_into_window(self) -> None:
             context = self._configure()
             width, height = self.get_physical_size()
             if width <= 0 or height <= 0:

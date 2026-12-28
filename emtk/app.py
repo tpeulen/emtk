@@ -166,7 +166,9 @@ class Surface:
     # -- lifecycle ------------------------------------------------------- #
     def attach(self, device, format: str, width: int, height: int,
                ratio: float) -> None:
-        """Take the GPU device and the target's colour format, once.
+        """Take the GPU device and the target's colour format: once, and again with a new
+        device after the old one was lost (a driver reset, a graphics card that was unplugged).
+        Nothing made on the old one can be used then.
 
         Parameters
         ----------
@@ -421,6 +423,7 @@ class ControlSurface(Surface):
         from .wgpu_host import WgpuRenderer  # noqa: PLC0415
 
         self.renderer = WgpuRenderer(device=device, format=format, images=self.images)
+        self._painter = None
         self.format = str(format)
         self.on_resize(width, height, ratio)
 

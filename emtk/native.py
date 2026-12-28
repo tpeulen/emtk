@@ -1368,6 +1368,8 @@ class NativeHost:
         self._wake_generation = 0
         #: How many wake-ups were scheduled -- what a test counts.
         self.wakeups = 0
+        self._own_device = device is None
+        self._transparent = bool(transparent)
         if device is None:
             from .wgpu_host import default_device  # noqa: PLC0415
 
@@ -1397,7 +1399,7 @@ class NativeHost:
         if width <= 0 or height <= 0:
             return
         try:
-            texture = self.context.get_current_texture()
+            view = self.context.get_current_texture().create_view()
         except Exception as error:
             if type(error).__name__ == "DrawCancelled":
                 # macOS reports a window that has just opened (or sits under a floating
@@ -1405,11 +1407,16 @@ class NativeHost:
                 # demand, never asks again -- the window stays blank until an input
                 # event. Ask again; the scheduler waits a moment after a cancel.
                 self.canvas.request_draw()
+                raise
+            if self._renew_device(error):
+                return
             raise
-        view = texture.create_view()
         try:
             self.surface.render(view)
+            self._losses = 0
         except Exception as error:  # noqa: BLE001 - reported and drawn, never left blank
+            if self._renew_device(error):
+                return
             # A ControlSurface already turns a failing control into an error panel; this is
             # a Surface of the app's own (or the renderer) failing. Without a pass of our own
             # the window presents a texture nothing was drawn into: solid magenta on Metal.
@@ -1432,6 +1439,23 @@ class NativeHost:
         delay = next_frame_in(self.surface)
         if delay is not None:
             self._schedule_wake(delay)
+
+    def _renew_device(self, error: BaseException) -> bool:
+        """Go on with a new graphics device when *error* says that the old one is gone."""
+        from .wgpu_host import MAX_LOSSES, device_is_lost, replace_device  # noqa: PLC0415
+
+        self._losses = getattr(self, "_losses", 0) + 1
+        if not self._own_device or self._losses > MAX_LOSSES or not device_is_lost(error):
+            return False
+        logger.warning("the graphics device was lost; drawing on with a new one")
+        self.device = device = replace_device(self.device)
+        self.alpha_mode = configure_surface(self.context, device, self.format, self._transparent)
+        self._error_renderer = None
+        width, height = self.canvas.get_physical_size()
+        self.surface.attach(device, self.format, int(width), int(height),
+                            float(self.canvas.get_pixel_ratio()))
+        self.canvas.request_draw()
+        return True
 
     def _render_error_panel(self, view, record) -> None:
         """Draw *record* (:class:`~emtk.frame_errors.FrameError`) into *view* with a renderer of our own."""
