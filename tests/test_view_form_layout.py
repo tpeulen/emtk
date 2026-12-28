@@ -161,6 +161,13 @@ def test_aligning_leaves_a_number_the_room_for_its_digits(style, bounds, longest
     assert aligned > 20, "in a wide window the fields still start at the same place"
 
 
+def test_the_narrowest_number_field_shows_its_digits_beside_the_arrows():
+    pair = _panel("Two to a line", ("tau", "τ"), ("offset", "Δ"), n_col=2)
+    narrowest = min(_draw([pair], width=float(w))[1].rects["tau"][2] for w in range(90, 420, 5))
+    padding = 2.0 * emtk.Style().frame_padding[0]
+    assert narrowest >= view_form.MIN_CHARS["value"] * 7.0 + padding - 0.5
+
+
 def test_aligning_never_wraps_a_line_or_leaves_the_window():
     wide = _panel("Two to a line", ("tau", "τ"), ("offset", "Δ"), n_col=2)
     other = _panel("Instrument", ("long_name", "Background rate"))

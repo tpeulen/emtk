@@ -1431,12 +1431,11 @@ def _min_width(section: dict, model: Any = None) -> float:
         return text + 2.0 * pad + fh * 0.25 + 2.0
     if kind == "value":
         style_name = str(section.get("style", "")).lower()
-        spin = style_name == "spin" or bool(section.get("spin"))
         special = section.get("special_text")
         if special:
             # The sentinel's spelling is shown in the field; in its language.
             text = max(text, _w.calc_text_size(tr(str(special)))[0])
-        return text + 2.0 * pad + (fh * 0.6 if spin else 0.0) \
+        return text + 2.0 * pad + (fh * 0.6 if _has_stepper(section) else 0.0) \
             + (32.0 if style_name == "slider" else 0.0)
     return 16.0
 
