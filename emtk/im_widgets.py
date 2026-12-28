@@ -32,7 +32,7 @@ from typing import Any, Optional, Sequence
 
 from .flags import MouseCursor, SliderFlags
 from .im_core import (BackendFlags, ButtonFlags, Col, ConfigFlags,
-                      ItemFlags, _intersect_rects, get_current_context, hold_open)
+                      ItemFlags, _intersect_rects, _mouse_only, get_current_context, hold_open)
 from . import style as _style
 from .painter import Colour, colour_bytes, ALIGN_LEFT, ALIGN_VCENTER
 from .script_text import join_units, line_width, split_units, split_words
@@ -363,8 +363,9 @@ def splitter_behavior(box, item_id, axis, size1: float, size2: float,
     if _has_alpha(bg_col):
         ctx.draw.add_rect_filled((x, y), (x + w, y + h), bg_col)
 
-    hovered, held, _pressed = ctx.button_behavior(
-        interact, item_id, ButtonFlags.ALLOW_OVERLAP)
+    with _mouse_only(ctx):
+        hovered, held, _pressed = ctx.button_behavior(
+            interact, item_id, ButtonFlags.ALLOW_OVERLAP)
 
     store = ctx.get_storage(item_id)
     if hovered and hover_visibility_delay > 0.0 and not held:
@@ -4459,8 +4460,9 @@ def _resize_grip(table: _Table, column: _Column, header_box) -> None:
     edge = table.box[0] + column.offset + column.width
     grip = (edge - 3.0, header_box[1], 6.0, header_box[3])
     ctx.set_next_item_allow_overlap()
-    _hovered, held, _pressed = ctx.button_behavior(
-        grip, ctx.get_id("##resize%d" % column.index))
+    with _mouse_only(ctx):
+        _hovered, held, _pressed = ctx.button_behavior(
+            grip, ctx.get_id("##resize%d" % column.index))
     if held:
         width = max(ctx.io.mouse_pos[0] - (table.box[0] + column.offset), 12.0)
         column.user_width = width

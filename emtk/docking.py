@@ -2453,7 +2453,7 @@ class DockManager:
         submitted.append(area)
         self._draw_splitters(ctx)
         if not self.region_boxes and not any(win.visible for win in self.windows.values()):
-            if ctx.item_add(self.box, self._id("empty", self.name)) and io.mouse_clicked[1]:
+            if self._mouse_item(ctx, self.box, self._id("empty", self.name)) and io.mouse_clicked[1]:
                 self._open_context(ctx, "empty", None)
         ctx.end()
 
@@ -2535,7 +2535,7 @@ class DockManager:
             self.toggle_maximized(None)
         title_rect = (x, y, max(button[0] - x - 2.0, 0.0), th)
         item = self._id("max_title", win.key)
-        hovered = ctx.item_add(title_rect, item)
+        hovered = self._mouse_item(ctx, title_rect, item)
         if hovered:
             ctx.set_tooltip(tr("Double-click to bring the other panels back.", domain="emtk"))
             if io.mouse_double_clicked[0]:
@@ -2580,12 +2580,18 @@ class DockManager:
         later = [w for w in ctx.windows if w.name not in wanted and id(w) not in before]
         ctx.windows[:] = earlier + mine + later
 
+    @staticmethod
+    def _mouse_item(ctx, rect: Rect, item) -> bool:
+        """``item_add`` for a part that only the mouse uses."""
+        with _core._mouse_only(ctx):
+            return ctx.item_add(rect, item)
+
     def _draw_splitters(self, ctx) -> None:
         io = ctx.io
         draw = ctx.draw
         for split, rect, bar in self.splitters:
             item = self._id("split", split.name)
-            hovered = ctx.item_add(bar, item)
+            hovered = self._mouse_item(ctx, bar, item)
             if hovered and io.mouse_clicked[0] and self._drag is None:
                 x, y = rect[0], rect[1]
                 grab = (io.mouse_pos[0] - bar[0]) if split.axis == "h" else (io.mouse_pos[1] - bar[1])
@@ -2724,7 +2730,7 @@ class DockManager:
             tab_hit_w = tab[2] - (close_size if has_close else 0.0)
             tab_hit_rect = (tab[0], tab[1], max(tab_hit_w, 0.0), tab[3])
             item = self._id("tab", key)
-            hovered = ctx.item_add(tab_hit_rect, item)
+            hovered = self._mouse_item(ctx, tab_hit_rect, item)
             if hovered:
                 ctx.set_tooltip(f"{tr(win.tooltip) if win.tooltip else title}\n"
                                 + tr("Drag to move this panel; right-click for panel actions.",
@@ -2766,7 +2772,7 @@ class DockManager:
         rest = (cursor, y, max(right - cursor, 0.0), th)
         if rest[2] > 0:
             item = self._id("strip", region)
-            hovered = ctx.item_add(rest, item)
+            hovered = self._mouse_item(ctx, rest, item)
             if hovered and io.mouse_clicked[1]:
                 self._open_context(ctx, region, top)
             if top is not None and hovered and io.mouse_clicked[0] and self._drag is None:
@@ -2852,7 +2858,7 @@ class DockManager:
         caption = tr("Workspace", domain="emtk")
         caption_rect = (x, y, max(right - x, 0.0), th)
         item = self._id("workspace", "bar")
-        hovered = ctx.item_add(caption_rect, item)
+        hovered = self._mouse_item(ctx, caption_rect, item)
         if hovered:
             ctx.set_tooltip(tr("Floating windows live here and cannot leave it. Right-click "
                                "for Tile, Cascade, Tabbed and the list of windows.",
@@ -2889,7 +2895,7 @@ class DockManager:
                 self.windows[key].frame = self.windows[key].content = None
             body = inner
             item = self._id("workspace", "body")
-            if ctx.item_add(body, item) and io.mouse_clicked[1]:
+            if self._mouse_item(ctx, body, item) and io.mouse_clicked[1]:
                 self._open_context(ctx, "workspace", None)
         if not minimized:
             return
@@ -2905,7 +2911,8 @@ class DockManager:
             if chip[0] + chip[2] > x + w:
                 break
             item = self._id("minimized", key)
-            hovered, held, pressed = ctx.button_behavior(chip, item)
+            with _core._mouse_only(ctx):
+                hovered, held, pressed = ctx.button_behavior(chip, item)
             accent = resolve(win.accent, style)
             fill, ink = self._tab_colours(style, accent, False, hovered or held)
             draw.add_rect_filled((chip[0], chip[1]), (chip[0] + chip[2], chip[1] + chip[3]), fill)
@@ -3001,7 +3008,7 @@ class DockManager:
 
         title_rect = (x + th, y, max(right - x - th, 0.0), th)
         item = self._id("title", win.key)
-        hovered = ctx.item_add(title_rect, item)
+        hovered = self._mouse_item(ctx, title_rect, item)
         if hovered and win.tooltip:
             ctx.set_tooltip(tr(win.tooltip), owner=item)
         context = f"floating.{win.key}"
@@ -3042,7 +3049,7 @@ class DockManager:
         for zone, rects in resize_zones(frame, folded=win.collapsed).items():
             for index, rect in enumerate(rects):
                 item = self._id("edge", win.key, zone, index)
-                if ctx.item_add(rect, item) and self._drag is None:
+                if self._mouse_item(ctx, rect, item) and self._drag is None:
                     hot = zone
                     if io.mouse_clicked[0]:
                         box = win.box if win.box is not None else frame
@@ -3254,7 +3261,8 @@ class DockManager:
     def _button(self, ctx, rect: Rect, item, label: Optional[str], tooltip: str = "",
                 enabled: bool = True) -> bool:
         """A title-bar button: highlighted under the pointer, pressed on release."""
-        hovered, held, pressed = ctx.button_behavior(rect, item)
+        with _core._mouse_only(ctx):    # nothing would show that Return now closes the panel
+            hovered, held, pressed = ctx.button_behavior(rect, item)
         if hovered:
             from .i18n import tr
 

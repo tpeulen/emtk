@@ -20,6 +20,8 @@ What a program that uses emtk gains or has to know, newest version first.
   `is_item_hovered()` and `get_item_rect()` too; the same after `end_subplots()`.
 - **A dashed curve of many samples held the program.** It was drawn dash by dash and segment by segment, also
   far outside the plot when zoomed in: 16000 samples took 3.7 s a frame, now 20 ms.
+- **In a window with docks the Tab key reached no control.** It went back and forth between the dividers. It now
+  passes by dividers, title bars, panel buttons and the edges of table columns.
 - `1e999` or a number of thousands of digits in a whole-number field raised an `OverflowError`. The field
   keeps its value.
 

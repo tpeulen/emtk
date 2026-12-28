@@ -2167,6 +2167,16 @@ def set_current_context(ctx: Optional["Context"]) -> None:
     _CURRENT = ctx
 
 
+@contextmanager
+def _mouse_only(ctx: Context):
+    """Items that no key works on, such as a divider: the Tab key passes them by."""
+    ctx.push_item_flag(ItemFlags.NO_TAB_STOP, True)
+    try:
+        yield
+    finally:
+        ctx.pop_item_flag()
+
+
 def get_current_context() -> "Context":
     """The context that is drawn with. Raises ``RuntimeError`` outside a frame."""
     if _CURRENT is None:

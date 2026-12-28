@@ -205,3 +205,61 @@ def test_tab_in_a_focused_text_editor_indents_instead_of_moving_focus():
     driver.click((200, 100))
     driver.key(keys.KEY_TAB)
     assert editor.text.endswith("    ")  # indented at the caret, focus did not move
+
+
+def _tab_stops(gui, presses, size=(600, 400)):
+    """The items that the Tab key reaches one after the other, by the names *gui* gives them."""
+    names = {}
+    driver = Driver(ImApp(lambda: gui(names)), size)
+    driver.frame(3)
+    stops = []
+    for _ in range(presses):
+        driver.press(keys.KEY_TAB)
+        driver.frame(2)
+        stops.append(names.get(driver.app.storage.get("__nav_id__"), "something without a name"))
+    return stops
+
+
+def test_tab_passes_by_the_dividers_titles_and_tab_strips_of_docks():
+    """The key went back and forth between two dividers and never reached a button; and nothing would show
+    that Return now closes a panel."""
+    from emtk.docking import DockManager, Region, Split
+
+    names = {}
+
+    def content(*labels):
+        def draw(*_args):
+            for label in labels:
+                im.button(label)
+                names[im.get_item_id()] = label
+        return draw
+
+    docks = DockManager(Split("h", 0.4, Region("left"), Split("v", 0.5, Region("center"), Region("low"))))
+    docks.add_window("a", "A", content("one", "two"), dock="left")
+    docks.add_window("b", "B", content("three"), dock="center")
+    docks.add_window("c", "C", content("four"), dock="low")
+
+    def gui(known):
+        docks.draw((0.0, 0.0, 600.0, 400.0))
+        known.update(names)
+
+    assert _tab_stops(gui, 4) == ["one", "two", "one", "two"]          # inside the window that has it
+
+
+def test_tab_passes_by_a_splitter_and_the_edges_of_table_columns():
+    sizes = [100.0, 200.0]
+
+    def gui(names):
+        im.button("one")
+        names[im.get_item_id()] = "one"
+        _changed, sizes[0], sizes[1] = im.splitter("##s", "x", 6.0, 100.0, sizes[0], sizes[1])
+        if im.begin_table("t", 2, im.TableFlags.RESIZABLE):
+            im.table_setup_column("a")
+            im.table_setup_column("b")
+            im.table_next_row()
+            im.table_next_column()
+            im.button("two")
+            names[im.get_item_id()] = "two"
+            im.end_table()
+
+    assert _tab_stops(gui, 4) == ["one", "two", "one", "two"]
