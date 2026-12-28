@@ -5778,7 +5778,7 @@ def load_ini_settings_from_memory(data: str) -> None:
 def save_ini_settings_to_disk(path: str) -> None:
     import pathlib
 
-    pathlib.Path(path).write_text(save_ini_settings_to_memory())
+    pathlib.Path(path).write_text(save_ini_settings_to_memory(), encoding="utf-8")
 
 
 def load_ini_settings_from_disk(path: str) -> None:
@@ -5786,7 +5786,8 @@ def load_ini_settings_from_disk(path: str) -> None:
 
     file = pathlib.Path(path)
     if file.exists():
-        load_ini_settings_from_memory(file.read_text())
+        # a file from a Windows code page costs its odd letters, not the whole layout
+        load_ini_settings_from_memory(file.read_text(encoding="utf-8", errors="replace"))
 
 
 # -- logging ----------------------------------------------------------------- #
@@ -5827,7 +5828,7 @@ def log_finish() -> None:
     if sink == "tty":
         print(text_, end="")
     elif sink == "file":
-        pathlib.Path(store.get("path", "imgui_log.txt")).write_text(text_)
+        pathlib.Path(store.get("path", "imgui_log.txt")).write_text(text_, encoding="utf-8")
     elif sink == "clipboard":
         set_clipboard_text(text_)
     store.update(active=False, buffer=[], last=text_)

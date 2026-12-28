@@ -72,7 +72,7 @@ def _published_names():
         _pathlib.Path(__file__).resolve().parents[2] / "tests" / "emtk" / "imgui_api.txt",
     ):
         if candidate.exists():
-            return [line.strip() for line in candidate.read_text().splitlines()
+            return [line.strip() for line in candidate.read_text(encoding="utf-8").splitlines()
                     if line.strip()]
     return list(_compat.MECHANICAL_ALIASES) + list(_compat.VARIADIC)
 

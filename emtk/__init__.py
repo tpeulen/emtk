@@ -164,7 +164,8 @@ def version_info() -> dict:
         try:
             commit = subprocess.run(
                 ["git", "-C", root, "rev-parse", "--short", "HEAD"],
-                capture_output=True, text=True, timeout=5, check=True,
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=5, check=True,
             ).stdout.strip() or None
         except Exception:  # noqa: BLE001 - no git on PATH: the version still answers
             commit = None

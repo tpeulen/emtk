@@ -268,7 +268,7 @@ def port_file(sources: list, module: str, origin: str,
     raw_sources: list = []
     macro_names: set = set()
     for src in sources:
-        t = src.read_text()
+        t = src.read_text(encoding="utf-8")
         raw_sources.append((str(src), t))
         t = t.replace("\\\n", " ")   # a multi-line macro definition becomes one line
         macro_names.update(re.findall(r"#define\s+([A-Za-z_]\w*)\s*\(", t))
