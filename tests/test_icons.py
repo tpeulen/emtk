@@ -7,7 +7,6 @@ monospace cell -- the 🪄 of the wizards a few pixels, the 🌐 a full cell.
 
 from __future__ import annotations
 
-import pathlib
 
 import pytest
 

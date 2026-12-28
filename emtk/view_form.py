@@ -105,6 +105,7 @@ from collections.abc import Callable, Sequence
 from functools import lru_cache
 from typing import Any
 
+from . import _spec
 from . import im_core as _core
 from . import im_widgets as _w
 from . import overlays as _overlays
@@ -283,7 +284,7 @@ def find_section(spec: dict | Sequence, title: str) -> dict | None:
     return None
 
 
-def unread_keys(spec: Any, extra: Optional[dict] = None) -> list[str]:
+def unread_keys(spec: Any, extra: dict | None = None) -> list[str]:
     """Every key of a view spec that nothing reads, one line each; an empty list for a good spec.
 
     A form ignores a key it does not know, so a misspelt one, or one that is right in another
@@ -517,7 +518,16 @@ def _hidden(section: dict, model: Any) -> bool:
     if section.get("visible") is False:
         return True
     cond = section.get("hidden_when")
-    return bool(cond) and _holds(cond, model)
+    if not cond:
+        return False
+    if not isinstance(cond, dict):
+        raise _spec.fail(section, "hidden_when", 'a condition like {"attr": "mode", "equals": "manual"}')
+    return _holds(cond, model)
+
+
+def _columns_of(section: dict) -> int:
+    """``n_col``: how many fields stand side by side."""
+    return max(1, int(min(_spec.number(section, "n_col", 1), 1000)))
 
 
 def _holds(cond: dict, model: Any) -> bool:
@@ -580,6 +590,8 @@ def _bounds(model: Any, section: dict) -> tuple:
 def _options(section: dict, model: Any) -> tuple[list, list[str]]:
     """``(values, labels)`` of a choice; labels default to the values."""
     values = section.get("options") or section.get("choices")
+    if values and (isinstance(values, (str, bytes)) or not hasattr(values, "__iter__")):
+        raise _spec.fail(section, "options" if section.get("options") else "choices", "a list")
     if not values and section.get("options_source"):
         produced = getattr(model, section["options_source"], None)
         if callable(produced):
@@ -589,6 +601,9 @@ def _options(section: dict, model: Any) -> tuple[list, list[str]]:
     if values and all(isinstance(v, (list, tuple)) and len(v) == 2 for v in values):
         return [v[0] for v in values], [tr(str(v[1])) for v in values]
     labels = section.get("labels") or [str(v) for v in values]
+    if not isinstance(labels, (list, tuple)):
+        raise _spec.fail(section, "labels", "a list of texts, one for each choice")
+    labels = [*labels[:len(values)], *(str(v) for v in values[len(labels):])]
     return values, [tr(str(label)) for label in labels]
 
 
@@ -841,7 +856,7 @@ def _draw_temporal(section: dict, model: Any, state: FormState, width: float, va
     current = _temporal(value, kind)
     lo, hi = (_temporal(bound, kind) for bound in bounds)
     seconds = bool(section.get("seconds", True))
-    first = int(section.get("first_weekday", 0) or 0)
+    first = int(_spec.number(section, "first_weekday"))
     if read_only:
         _w.begin_disabled(True)
     _w.set_next_item_width(width)
@@ -873,7 +888,7 @@ def _draw_text_block(section: dict, model: Any, state: FormState, width: float,
     text here, not a commit. ``read_only`` shows the text without editing.
     """
     name = section_name(section)
-    lines = max(1, int(section.get("lines", 3) or 3))
+    lines = max(1, int(min(_spec.number(section, "lines", 3), 1000)))
     height = _core.get_text_line_height() * lines + 2.0 * _core.get_style().frame_padding[1]
     shown = state.buffers.get(name, shown_value)
     _w.begin_disabled(read_only)
@@ -1263,7 +1278,7 @@ def _draw_buttons(section: dict, model: Any, state: FormState, width: float) -> 
     side by side they **wrap**, each line's buttons sharing that line, so a
     narrow column shows every label whole instead of clipping them all.
     None grows beyond :data:`BUTTON_MAX_CHARS`, unless the row is to stretch."""
-    buttons = [item for item in section.get("buttons") or [] if not _hidden(item, model)]
+    buttons = [item for item in _spec.entries(section, "buttons") if not _hidden(item, model)]
     if not buttons:
         return
     # The buttons of one row belong together: ImGui's inner spacing, as
@@ -1323,10 +1338,10 @@ def _weight(section: dict) -> float:
     if section.get("width"):
         return 0.0
     if section.get("weight") is not None:
-        return max(float(section["weight"]), 0.0)
+        return max(_spec.number(section, "weight"), 0.0)
     kind = str(section.get("type", "")).lower()
     if kind == "button_row":
-        return 0.8 * len(section.get("buttons") or [])
+        return 0.8 * len(_spec.entries(section, "buttons"))
     if kind in ("toggle", "toggle_row"):
         return 0.0
     if kind == "value" and str(section.get("style", "")).lower() == "slider":
@@ -1348,19 +1363,19 @@ def _fixed_width(section: dict, model: Any = None) -> float:
     checkbox row needs, or -- a button row of ``weight`` 0 -- its labels."""
     kind = str(section.get("type", "")).lower()
     if section.get("width"):
-        width = float(section["width"])
+        width = _spec.number(section, "width")
         if kind == "button_row":
             width = max(width, _min_width(section, model))
         return width
     if kind == "button_row" and section.get("weight") is not None \
-            and float(section["weight"]) <= 0:
+            and _spec.number(section, "weight") <= 0:
         # weight 0: as wide as the labels, and no wider
         return _min_width(section, model)
     if kind == "toggle":
         return _toggle_width(_tr_label(section.get("label", "")))
     if kind == "toggle_row":
         spacing = _core.get_style().item_spacing[0]
-        items = section.get("items") or []
+        items = _spec.entries(section, "items")
         return sum(_toggle_width(_tr_label(item.get("label", ""))) for item in items) \
             + spacing * max(len(items) - 1, 0)
     return 0.0
@@ -1380,13 +1395,13 @@ def _min_width(section: dict, model: Any = None) -> float:
     A line whose controls cannot all get this much **wraps** (:func:`_draw_grid`).
     """
     if section.get("min_width"):
-        return float(section["min_width"])
+        return _spec.number(section, "min_width")
     kind = str(section.get("type", "")).lower()
     style = _core.get_style()
     pad = style.frame_padding[0]
     fh = _core.get_frame_height()
     if kind == "button_row":
-        buttons = [item for item in section.get("buttons") or []
+        buttons = [item for item in _spec.entries(section, "buttons")
                    if model is None or not _hidden(item, model)]
         if not buttons:
             return 0.0
@@ -1395,7 +1410,9 @@ def _min_width(section: dict, model: Any = None) -> float:
         return sum(max(_button_natural(_button_label(item, model)), BUTTON_MIN_WIDTH)
                    for item in buttons) \
             + style.item_inner_spacing[0] * (len(buttons) - 1)
-    chars = section.get("min_chars", MIN_CHARS.get(kind))
+    chars = MIN_CHARS.get(kind)
+    if section.get("min_chars") is not None:
+        chars = min(_spec.number(section, "min_chars"), 1000)
     if chars is None:
         return 16.0
     text = _w.calc_text_size("0" * int(chars))[0]
@@ -1418,7 +1435,7 @@ def _min_width(section: dict, model: Any = None) -> float:
 
 def _draw_control(section: dict, model: Any, state: FormState, width: float) -> None:
     """The control of a leaf section, without its label."""
-    source = section.get("tooltip_source")
+    source = _spec.text(section, "tooltip_source")
     if source and str(section.get("type", "")).lower() != "info":
         # a tooltip the model writes (a device's own limit under a duration field), before
         # the section's description: a note that would be a line of text on the form
@@ -1432,6 +1449,9 @@ def _draw_control(section: dict, model: Any, state: FormState, width: float) -> 
 
 def _draw_control_body(section: dict, model: Any, state: FormState, width: float) -> None:
     kind = str(section.get("type", "")).lower()
+    for key in ("attr", "source"):
+        if key in section:
+            _spec.text(section, key)
     if kind not in SECTION_KEYS:
         _say_once(f"a form section of type {kind!r} ({section_name(section) or 'no name'}) is not known; nothing is drawn for it")
         return
@@ -1442,7 +1462,7 @@ def _draw_control_body(section: dict, model: Any, state: FormState, width: float
     elif kind == "toggle":
         _draw_toggle(section, model, state, _tr_label(section.get("label", "")))
     elif kind == "toggle_row":
-        for i, item in enumerate(section.get("items") or []):
+        for i, item in enumerate(_spec.entries(section, "items")):
             if i:
                 _w.same_line()
             _draw_toggle(dict(item, type="toggle"), model, state,
@@ -1477,7 +1497,7 @@ def _draw_control_body(section: dict, model: Any, state: FormState, width: float
         else:   # one line on the form; the whole text where the pointer asks for it
             _w.text_unformatted(line)
         if _w.is_item_hovered():
-            tooltip = getattr(model, section.get("tooltip_source", ""), None)
+            tooltip = getattr(model, _spec.text(section, "tooltip_source"), None)
             tooltip = tooltip() if callable(tooltip) else tooltip
             if line != text:
                 extra = str(tooltip) if tooltip else str(section.get("description") or "")
@@ -1706,6 +1726,8 @@ def _label_columns(sections: Sequence, model: Any, avail: float, n_col: int = 1,
     shared = {} if shared is None else shared
     spacing = _core.get_style().item_spacing[0]
     column = 0
+    if sections and not isinstance(sections, (list, tuple)):
+        raise ValueError(f"the sections of a form must be a list, not {str(sections)[:60]!r}")
     for section in sections or ():
         if not isinstance(section, dict) or _hidden(section, model):
             continue
@@ -1717,7 +1739,7 @@ def _label_columns(sections: Sequence, model: Any, avail: float, n_col: int = 1,
             column = 0
             if section.get("wrap_indent", True):
                 _label_columns(section.get("sections") or [], model, avail,
-                               int(section.get("n_col") or 1), shared)
+                               _columns_of(section), shared)
             continue
         text = _label_of(section)
         if text and n_col <= 2:
@@ -1927,6 +1949,8 @@ def _draw_tabs(section: dict, model: Any, state: FormState, path: tuple,
     """Draw real tab headers first, then submit only the final selected page."""
     from .i18n import tr
 
+    if section.get("sections") and not isinstance(section["sections"], (list, tuple)):
+        raise _spec.fail(section, "sections", "a list of pages")
     children = [(index, child) for index, child in enumerate(section.get("sections") or ())
                 if isinstance(child, dict) and not _hidden(child, model)]
     name = section_name(section) or str(section.get("title") or repr(path))
@@ -2085,7 +2109,7 @@ def _draw_sections(sections: Sequence, model: Any, state: FormState, n_col: int,
                 _section_title(tr(str(section["title"])))
                 _tooltip(section)
             draw_sections(section.get("sections") or [], model, state,
-                          int(section.get("n_col") or 1), titles,
+                          _columns_of(section), titles,
                           bool(section.get("wrap_indent", True)), _path + (index,))
             continue
         leaves.append(section)
@@ -2137,9 +2161,9 @@ def _draw_code_editor(section: dict, model: Any, state: FormState) -> None:
 
     ctx = _core.get_current_context()
     avail_w, avail_h = _w.get_content_region_avail()[:2]
-    height = float(options.get("height", section.get("height", 240)))
-    stretch = float(options.get("stretch", section.get("stretch", 0)) or
-                    (1.0 if options.get("expand", section.get("expand")) else 0.0))
+    merged = {**section, **options}
+    height = _spec.number(merged, "height", 240.0)
+    stretch = _spec.number(merged, "stretch") or (1.0 if merged.get("expand") else 0.0)
     if stretch > 0.0:
         # Fills the room the rows after it leave, measured (emtk.layout.Fill),
         # rather than all of it -- which pushed those rows out of the region.
@@ -2147,7 +2171,7 @@ def _draw_code_editor(section: dict, model: Any, state: FormState) -> None:
 
         fill = state.fills.setdefault(name, Fill(stretch))
         fill.weight = stretch
-        minimum = float(options.get("min_height", section.get("min_height", 60)) or 60)
+        minimum = _spec.number(merged, "min_height", 60.0) or 60.0
         box = ctx.layout.fill_box(fill, min(height, float(avail_h)), minimum, float(avail_w))
     else:
         box = ctx.layout.row(height=height, width=float(avail_w))
@@ -2239,4 +2263,4 @@ def draw_form(spec: dict, model: Any, state: FormState, titles: bool = True) -> 
     """
     if _hidden(spec, model):
         return
-    draw_sections(spec.get("sections") or [], model, state, int(spec.get("n_col") or 1), titles)
+    draw_sections(spec.get("sections") or [], model, state, _columns_of(spec), titles)

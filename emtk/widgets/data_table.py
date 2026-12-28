@@ -198,10 +198,12 @@ puts a binding into an immediate-mode window.
 """
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, MutableMapping, Optional, Sequence
 
+from .. import _spec
 from .. import style as _style
 from ..events import ALT_MODIFIER, CONTROL_MODIFIER, META_MODIFIER, SHIFT_MODIFIER
 from ..keys import (
@@ -384,8 +386,8 @@ class TableColumn:
             key=key,
             title=str(title),
             units=str(units or ""),
-            width=float(spec.get("width", 0) or 0),
-            min_width=float(spec.get("min_width", 0) or 0),
+            width=_spec.number(spec, "width"),
+            min_width=_spec.number(spec, "min_width"),
             fmt=str(spec.get("format", spec.get("fmt", "")) or ""),
             display=str(spec.get("display", "text") or "text").lower(),
             range=(float(span[0]), float(span[1])) if span and len(span) == 2 else None,
@@ -395,7 +397,7 @@ class TableColumn:
             editable=bool(spec.get("editable", editable)),
             shade=bool(spec.get("shade", True)),
             background=_backgrounds(spec.get("background")),
-            collapse_order=max(int(spec.get("collapse_order", 0) or 0), 0),
+            collapse_order=max(int(_spec.number(spec, "collapse_order")), 0),
             call=str(spec.get("call", "") or ""),
             choices=_choices(spec.get("choices")),
             filter_choices=bool(spec.get("filter_choices", False)),
@@ -2203,6 +2205,17 @@ def _wrap(p: Painter, text: str, width: float, lines: int) -> list[str]:
     return out
 
 
+_SAID: set = set()
+
+
+def _say_source_failed(source: str, name: str, error: Exception) -> None:
+    """Why a table is empty, once: its source is asked in every frame."""
+    key = (source, name, type(error).__name__, str(error)[:200])
+    if key not in _SAID and len(_SAID) < 1000:
+        _SAID.add(key)
+        logging.getLogger("emtk").warning("table %r is empty: %s raised", source, name, exc_info=error)
+
+
 class TableBinding:
     """A table section read against a model.
 
@@ -2241,24 +2254,24 @@ class TableBinding:
         self.edited_call = str(merged.get("edited_call", "") or "")
         self.delete_call = str(merged.get("delete_call", "") or "")
         self.context_call = str(merged.get("context_call", "") or "")
-        self.context_menu = list(merged.get("context_menu") or [])
+        self.context_menu = _spec.entries(merged, "context_menu")
         self.menu_request = self.menu_panel = None
         self.colour_source = str(merged.get("colour_source", "") or "")
         self.editable = bool(merged.get("editable", False))
-        self.height = float(merged.get("height", 240) or 240)
+        self.height = _spec.number(merged, "height", 240.0) or 240.0
         #: ``stretch``: this table's share of the room left in its region, against
         #: the other stretching items; ``expand: true`` is ``stretch: 1``.
-        self.stretch = float(merged.get("stretch") or (1.0 if merged.get("expand") else 0.0))
+        self.stretch = _spec.number(merged, "stretch") or (1.0 if merged.get("expand") else 0.0)
         self.expand = self.stretch > 0.0
         #: An expanding table is never shorter than this (``min_height``).
-        self.min_height = float(merged.get("min_height", 60) or 60)
+        self.min_height = _spec.number(merged, "min_height", 60.0) or 60.0
         #: Size the table to its rows (header plus one line per row, no scrolling)
         #: rather than to ``height``; ``height``, when given, then caps it.
         self.fit_rows = bool(merged.get("fit_rows", False))
-        self.max_height = float(merged["height"]) if merged.get("height") else 0.0
+        self.max_height = _spec.number(merged, "height")
         #: What an expanding table learned about the rows drawn after it.
         self.fill = Fill(self.stretch or 1.0)
-        self._declared_columns = list(merged.get("columns") or [])
+        self._declared_columns = _spec.entries(merged, "columns")
         self.editable_call = str(merged.get("editable_call", "") or "")
         self.expanded_attr = str(merged.get("expanded_attr", "") or "")
         self.highlight_attr = str(merged.get("highlight_attr", "") or "")
@@ -2279,7 +2292,7 @@ class TableBinding:
             tooltip_key=str(merged.get("tooltip_key", "") or ""),
             row_key=str(merged.get("row_key", "") or ""),
             on_context=self._on_context,
-            min_column_width=float(merged.get("min_column_width", 0) or 0),
+            min_column_width=_spec.number(merged, "min_column_width"),
             on_button=self._on_button,
         )
         self.control.auto_fit = bool(merged.get("fit_columns", False))
@@ -2321,7 +2334,8 @@ class TableBinding:
         value = self._lookup(name)
         try:
             return value() if callable(value) else value
-        except Exception:  # noqa: BLE001 - a failing source shows an empty table
+        except Exception as error:  # noqa: BLE001 - a failing source shows an empty table
+            _say_source_failed(self.source, name, error)
             return None
 
     def _column_specs(self, data: Any) -> list:
