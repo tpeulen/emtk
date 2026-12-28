@@ -1677,7 +1677,9 @@ def _drag(label, value, speed, v_min, v_max, fmt, integral: bool, step: float = 
     # stepper column is a step, never a text edit.
     typ = ctx.state(("drag_typing", item_id))
     if hovered and ctx.io.mouse_clicked[0] and not in_spin:
-        dbl = ctx.io.now - store.get("click_t", -10.0) < _MULTI_CLICK_S
+        # The host's own count first: with frames that take long the two clicks are far apart in
+        # frame time.
+        dbl = ctx.io.mouse_double_clicked[0] or ctx.io.now - store.get("click_t", -10.0) < _MULTI_CLICK_S
         store["click_t"] = ctx.io.now
         if (ctx.io.key_ctrl or dbl) and not disabled:
             typ["on"] = True
