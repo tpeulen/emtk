@@ -826,7 +826,8 @@ def draw_text(
 
     if require_resolver and not callable(painter.image_uv_resolver):
         raise RuntimeError(
-            "Selected font rendering requires the host image atlas resolver"
+            "a heading or a selected font needs a place for its glyphs: take the painter from "
+            "WgpuRenderer().painter(), or set its image_uv_resolver (ImageAtlas().region)"
         )
     spec = replace(spec, bold=spec.bold or bold)
     span = text_width(spec, string, scale)
