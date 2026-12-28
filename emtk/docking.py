@@ -103,6 +103,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import pathlib
 import sys
 from copy import deepcopy
@@ -476,8 +477,15 @@ def save_states(states: dict, path) -> bool:
         return False
     try:
         path = pathlib.Path(path)
+        text = json.dumps(states, indent=2, sort_keys=True)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(states, indent=2, sort_keys=True), encoding="utf-8")
+        # Whole or not at all: a program that ends while it writes must not lose the layout.
+        part = path.with_name(f"{path.name}.{os.getpid()}.part")
+        try:
+            part.write_text(text, encoding="utf-8")
+            os.replace(part, path)
+        finally:
+            part.unlink(missing_ok=True)
         return True
     except Exception:  # noqa: BLE001
         logger.debug("emtk.docking: could not save the layout to %s", path, exc_info=True)
