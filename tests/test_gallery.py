@@ -24,7 +24,7 @@ OFF, SHARE = 24, 0.001
 
 def _committed(title: str, name: str) -> np.ndarray:
     path = FOLDER / f"{title.lower().replace(' ', '_')}_{name}.png"
-    if not FOLDER.is_dir():
+    if not FOLDER.parent.is_dir():
         pytest.skip("the pictures of the manual are not part of this copy")
     with Image.open(path) as picture:
         return np.asarray(picture.convert("RGB")).astype(int)
@@ -70,7 +70,7 @@ def test_a_menu_is_open_and_a_tooltip_is_up_in_the_pictures():
 
 
 def test_no_picture_of_a_page_that_is_gone():
-    if not FOLDER.is_dir():
+    if not FOLDER.parent.is_dir():
         pytest.skip("the pictures of the manual are not part of this copy")
     names = {f"{title.lower().replace(' ', '_')}_{name}.png" for title in PAGES for name in ("dark", "light")}
     assert {path.name for path in FOLDER.iterdir()} == names

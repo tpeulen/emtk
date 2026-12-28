@@ -6,6 +6,7 @@ examples/**/build/
 dist/
 target/
 *.png
+!docs/_screenshots/**/*.png
 *.egg-info/
 .pytest_cache/
 .mypy_cache/
