@@ -5,6 +5,9 @@ import subprocess
 
 from emtk import clipboard
 
+# The suite's fixture takes it away from every test (conftest.py).
+image_commands = clipboard.image_commands
+
 
 def test_a_host_hook_takes_the_text():
     got = []
@@ -79,6 +82,7 @@ def test_the_platform_image_command_gets_the_file(monkeypatch):
 
         runs.append((cmd, input, pathlib.Path(cmd[-1]).read_bytes()))
 
+    monkeypatch.setattr(clipboard, "image_commands", image_commands)
     monkeypatch.setattr(clipboard.sys, "platform", "linux")
     monkeypatch.setattr(clipboard.shutil, "which",
                         lambda name: None if name == "wl-copy" else "/bin/" + name)
@@ -91,11 +95,12 @@ def test_the_platform_image_command_gets_the_file(monkeypatch):
 
 def test_macos_reads_the_file_as_png_through_applescript(monkeypatch):
     monkeypatch.setattr(clipboard.sys, "platform", "darwin")
-    (cmd, stdin), = clipboard.image_commands('/tmp/a "b".png')
+    (cmd, stdin), = image_commands('/tmp/a "b".png')
     assert cmd[0] == "osascript" and "«class PNGf»" in cmd[2] and '\\"b\\"' in cmd[2]
 
 
 def test_no_way_to_copy_an_image_says_so(monkeypatch):
     monkeypatch.setattr(clipboard.sys, "platform", "linux")
     monkeypatch.setattr(clipboard.shutil, "which", lambda name: None)
+    monkeypatch.setattr(clipboard, "image_commands", image_commands)
     assert clipboard.copy_image(_png()) is False

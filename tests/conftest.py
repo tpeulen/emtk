@@ -38,16 +38,19 @@ def _no_system_clipboard(monkeypatch):
     """No test reaches the real clipboard: a copy in a text-field test would
     otherwise pbcopy over whatever the person running the suite had copied.
     What is copied stays in process (``emtk.clipboard.last_copied``), and a
-    test that wants the command path patches ``commands`` itself."""
+    test that wants the command path patches ``commands`` itself. The same
+    holds for pictures: the toolbar of a plot copies one."""
     from emtk import clipboard
 
     monkeypatch.setattr(clipboard, "commands", lambda: [])
     monkeypatch.setattr(clipboard, "paste_commands", lambda: [])
+    monkeypatch.setattr(clipboard, "image_commands", lambda path: [])
     monkeypatch.setattr(clipboard, "_received", None)
     # A host built by an earlier test (Qt, Tk) routes the clipboard through
     # itself for good; each test starts without one.
     monkeypatch.setattr(clipboard, "_hook", None)
     monkeypatch.setattr(clipboard, "_paste_hook", None)
+    monkeypatch.setattr(clipboard, "_image_hook", None)
 
 
 @pytest.fixture(scope="session")
