@@ -766,6 +766,15 @@ def painter_font(p: "Painter", font, size: float = 0.0):
         set_font(p, *previous)
 
 
+def clip_depth(p: "Painter"):
+    """How many clips are pushed on *p*, or ``None`` for a painter that does not tell."""
+    for name in ("_clips", "clips"):
+        stack = getattr(p, name, None)
+        if isinstance(stack, list):
+            return len(stack)
+    return None
+
+
 def adopt_interface_font(p: "Painter") -> None:
     """Point a new painter at the configured interface face (:mod:`emtk.fonts` ``ui`` role).
 

@@ -109,12 +109,16 @@ _DIM = (190, 170, 170, 255)
 
 
 def draw_error_panel(painter, x: float, y: float, w: float, h: float,
-                     record: FrameError) -> None:
-    """Draw *record* across the box: a title, the exception, the end of its traceback."""
+                     record: FrameError, whole_frame: bool = True) -> None:
+    """Draw *record* across the box: a title, the exception, the end of its traceback.
+
+    *whole_frame* drops what the frame has drawn so far; ``False`` covers the box alone, for one
+    window among others that drew.
+    """
     from .i18n import tr  # noqa: PLC0415
 
     clear = getattr(painter, "clear", None)
-    if callable(clear):
+    if whole_frame and callable(clear):
         clear()     # drop the half-drawn frame and any clip it left pushed
     painter.fill_rect(x, y, w, h, _PANEL)
     try:

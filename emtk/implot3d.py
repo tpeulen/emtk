@@ -1463,6 +1463,33 @@ def _gp() -> Context:
     return _FALLBACK
 
 
+def _open_context() -> Context | None:
+    """The context in use, without creating one."""
+    return _G if _G is not None else (_core._CURRENT.storage.get(_STORAGE_KEY) if _core._CURRENT is not None else None)
+
+
+def _held(_ctx):
+    """What is open now, for :func:`emtk.im_core.hold_open`."""
+    gp = _open_context()
+    return gp and (gp.current_plot, gp.current_items, gp.current_item,
+                   len(gp.color_modifiers), len(gp.style_modifiers), len(gp.colormap_modifiers))
+
+
+def _let_go(_ctx, before) -> None:
+    """Drop the plot and the style pushes that a draw which raised left open."""
+    gp = _open_context()
+    if gp is None:
+        return
+    plot, items, item, colors, style_vars, colormaps = before or (None, None, None, 0, 0, 0)
+    gp.current_plot, gp.current_items, gp.current_item = plot, items, item
+    pop_style_color(len(gp.color_modifiers) - colors)
+    pop_style_var(len(gp.style_modifiers) - style_vars)
+    pop_colormap(len(gp.colormap_modifiers) - colormaps)
+
+
+_core.hold_open(_held, _let_go)
+
+
 __all__ += ["create_context", "destroy_context", "get_current_context",
             "set_current_context"]
 

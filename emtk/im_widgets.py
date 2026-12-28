@@ -32,7 +32,7 @@ from typing import Any, Optional, Sequence
 
 from .flags import Axis, MouseCursor, SliderFlags
 from .im_core import (BackendFlags, ButtonFlags, Col, ConfigFlags,
-                      ItemFlags, get_current_context)
+                      ItemFlags, get_current_context, hold_open)
 from . import style as _style
 from .painter import Colour, colour_bytes, ALIGN_LEFT, ALIGN_VCENTER
 from .i18n import mark, tr
@@ -3072,6 +3072,32 @@ def pop_style_var(count: int = 1) -> None:
             return
         which, previous = stack.pop()
         setattr(ctx.style, which, previous)
+
+
+def _held(ctx) -> tuple:
+    """The depth of the stacks this module keeps in the context's storage (:func:`~emtk.im_core.hold_open`)."""
+    def depth(name: str) -> int:
+        return len(ctx.state((name,)).get("stack") or ())
+
+    return (depth("style_var"), depth("item_width"), depth("wrap"), depth("table"), depth("font_scale"), depth("font"),
+            len(getattr(ctx, "_tabbar_stack", None) or ()), ctx.draw.channels_are_split())
+
+
+def _let_go(ctx, before: tuple) -> None:
+    style_vars, item_widths, wraps, tables, scales, fonts, tab_bars, split = before
+    if ctx.draw.channels_are_split() and not split:
+        ctx.draw.channels_drop()         # drawing them could raise again
+    pop_style_var(len(ctx.state(("style_var",)).get("stack") or ()) - style_vars)
+    for name, depth in (("item_width", item_widths), ("wrap", wraps), ("table", tables)):
+        del (ctx.state((name,)).get("stack") or [])[depth:]
+    while len(ctx.state(("font_scale",)).get("stack") or ()) > scales:
+        pop_font_scale()
+    while len(ctx.state(("font",)).get("stack") or ()) > fonts:
+        pop_font()
+    del (getattr(ctx, "_tabbar_stack", None) or [])[tab_bars:]
+
+
+hold_open(_held, _let_go)
 
 
 def push_clip_rect(r_min, r_max, intersect: bool = True) -> None:

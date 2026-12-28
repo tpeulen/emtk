@@ -41,7 +41,7 @@ from .drawlist import DrawList
 from .events import LEFT_BUTTON, MIDDLE_BUTTON, RIGHT_BUTTON
 from .keys import KEY_ENTER, KEY_RETURN, KEY_SPACE
 from .layout import FRAME_PADDING, ITEM_SPACING, Layout, LayoutStyle
-from .painter import Painter
+from .painter import Painter, clip_depth
 from .style import hit
 
 __all__ = ["IO", "BackendFlags", "Col", "ConfigFlags", "Context", "ImWidget",
@@ -564,6 +564,20 @@ class _Window:
     dock_tab_active: bool = True
 
 
+#: What other modules keep open between a begin and its end: ``(mark, unwind)`` pairs (:func:`hold_open`).
+_HELD_OPEN: list[tuple[Callable, Callable]] = []
+
+
+def hold_open(mark: Callable[["Context"], Any], unwind: Callable[["Context", Any], None]) -> None:
+    """Register a stack of another module with :meth:`Context.unwind`.
+
+    ``mark(ctx)`` returns how much is open now, ``unwind(ctx, before)`` closes what was opened
+    since it returned *before*, and everything for ``None`` (the module was imported in between).
+    Plots, node editors and the pushes of :mod:`emtk.im` do this.
+    """
+    _HELD_OPEN.append((mark, unwind))
+
+
 class Context:
     """The ambient state an ImGui-style function reads, made explicit and per-call.
 
@@ -909,7 +923,13 @@ class Context:
             len(self._ids),
             len(self._style_stack),
             len(self._item_flag_stack),
+            tuple(len(stack) for stack in self._menu_stacks()),
+            clip_depth(self.p),
+            tuple(mark(self) for mark, _unwind in _HELD_OPEN),
         )
+
+    def _menu_stacks(self) -> tuple:
+        return (self._context_popup_stack, self._submenu_stack, self._menu_entry_stack, self._menu_title_stack)
 
     def unwind(self, mark: tuple) -> None:
         """Close what a draw left open when it raised, back to *mark* (:meth:`stack_mark`).
@@ -918,8 +938,13 @@ class Context:
         down must also close the children, windows, ids and style pushes that app
         opened before it raised; otherwise the host's own ``end_child``/``end`` pop
         the app's entries -- a window's ``end`` then unpacked a child's record.
+
+        Clips, fonts, open plots and node editors are closed as well (:func:`hold_open`): a clip
+        left behind hid everything drawn after it, an open plot made the next plot raise.
         """
-        children, windows, ids, styles, flags = mark
+        children, windows, ids, styles, flags, menus, clips, held = mark
+        for i, (_mark, unwind) in enumerate(_HELD_OPEN):
+            unwind(self, held[i] if i < len(held) else None)
         while len(self._child) > children:
             if len(self._child[-1]) > 2:
                 self.end_child()
@@ -934,6 +959,12 @@ class Context:
         self.pop_style_color(len(self._style_stack) - styles)
         while len(self._item_flag_stack) > flags:
             self.item_flags = self._item_flag_stack.pop()
+        for stack, depth in zip(self._menu_stacks(), menus):
+            del stack[depth:]
+        self._next_item_width = None
+        if clips is not None:
+            for _ in range((clip_depth(self.p) or 0) - clips):
+                self.p.pop_clip()
 
     # -- IDs and storage ----------------------------------------------------- #
     def push_id(self, key: Any) -> None:
@@ -2074,8 +2105,14 @@ def frame(painter: Painter, box: Rect, io: Optional[IO] = None,
         ctx = Context(painter, box, io=io, style=style, storage=storage)
         set_current_context(ctx)
         ctx.new_frame(now)
+        mark = ctx.stack_mark()
         try:
             yield ctx
+        except BaseException:
+            # The style, the fonts and the node editor outlive the frame: what the app pushed
+            # before it raised would stay pushed in every later one.
+            ctx.unwind(mark)
+            raise
         finally:
             # The outer context comes back even when the frame's end raises: a hosted
             # frame that failed there left itself current, and everything its host drew

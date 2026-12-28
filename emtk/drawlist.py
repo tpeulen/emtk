@@ -393,6 +393,15 @@ class DrawList:
         self._channels = [_Deferred(self.p) for _ in range(max(int(count), 1))]
         self.channels_set_current(0)
 
+    def channels_are_split(self) -> bool:
+        """Whether drawing goes to channels now, between ``channels_split`` and ``channels_merge``."""
+        return bool(self._channels)
+
+    def channels_drop(self) -> None:
+        """Leave the channels without drawing what they hold, after a draw that raised."""
+        if self._channels:
+            self.p, self._channels, self._channel_index = self._channel_target, [], 0
+
     def channels_set_current(self, index: int) -> None:
         """``ChannelsSetCurrent``."""
         if not self._channels:

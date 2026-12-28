@@ -101,6 +101,7 @@ import math
 import typing
 
 from . import im
+from .im_core import hold_open
 
 __all__ = [
     "Canvas",
@@ -1138,6 +1139,31 @@ def _restore_node_font(ctx: "EditorContext") -> None:
     if callable(set_font_scale):
         set_font_scale(1.0)
     ctx._content_font_scaled = False
+
+
+def _held(_ctx) -> tuple:
+    """What is open now, for :func:`emtk.im_core.hold_open`."""
+    return _current, _scope, _node, _pin, len(_color_stack), len(_style_stack)
+
+
+def _let_go(_ctx, before: tuple) -> None:
+    """Close the editor that a draw which raised left open.
+
+    The scope belongs to the module: left at "node", every later ``begin_node_editor`` raised until
+    the program was started again. The interface's own metrics carry the zoom while a node draws.
+    """
+    global _current, _scope, _node, _pin
+    editor, scope, node, pin, colors, style_vars = before or (None, "none", None, None, 0, 0)
+    if _current is not None and _current is not editor:
+        pop_color_style(len(_color_stack) - colors)
+        pop_style_var(len(_style_stack) - style_vars)
+        _end_node_scale(_current)
+        _restore_node_font(_current)
+        _current._draw = None
+    _current, _scope, _node, _pin = editor, scope, node, pin
+
+
+hold_open(_held, _let_go)
 
 
 def content_scale() -> float:

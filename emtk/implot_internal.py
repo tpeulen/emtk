@@ -2277,6 +2277,35 @@ def reset_ctx_for_next_plot() -> None:
     gp.previous_item = None
 
 
+def _held(_ctx) -> tuple:
+    """What is open now, for :func:`emtk.im_core.hold_open`."""
+    return (gp.current_plot, gp.current_items, gp.current_subplot, gp.current_alignment_h, gp.current_alignment_v,
+            len(gp.color_modifiers), len(gp.style_modifiers), len(gp.colormap_modifiers))
+
+
+def _let_go(_ctx, before: tuple) -> None:
+    """Drop the plot, the subplots and the style pushes that a draw which raised left open."""
+    plot, items, subplot, align_h, align_v, colors, style_vars, colormaps = before or (None,) * 5 + (0, 0, 0)
+    if gp.current_plot is not plot:
+        reset_ctx_for_next_plot()
+        gp.current_plot, gp.current_items = plot, items
+    if gp.current_subplot is not subplot:
+        reset_ctx_for_next_subplot()
+        gp.current_subplot, gp.current_items = subplot, items
+    gp.current_alignment_h, gp.current_alignment_v = align_h, align_v
+    while len(gp.color_modifiers) > colors:
+        idx, backup = gp.color_modifiers.pop()
+        gp.style.colors[idx] = backup
+    while len(gp.style_modifiers) > style_vars:
+        attr, backup = gp.style_modifiers.pop()
+        setattr(gp.style, attr, backup)
+    while len(gp.colormap_modifiers) > colormaps:
+        gp.style.colormap = gp.colormap_modifiers.pop()
+
+
+_core.hold_open(_held, _let_go)
+
+
 def reset_ctx_for_next_aligned_plots() -> None:
     gp.current_alignment_h = None
     gp.current_alignment_v = None
