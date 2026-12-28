@@ -306,8 +306,14 @@ def constrain_nan(v):
     return 0.0 if v != v else v
 
 
+#: The largest limit of an axis and its smallest range. The size of a range, the pixels per unit and the
+#: power of ten of its labels are all finite numbers between them; at the ends of a double they are not.
+AXIS_MAX = 1e300
+AXIS_MIN_SIZE = 1e-290
+
+
 def constrain_inf(v):
-    return DBL_MAX if v >= DBL_MAX else (-DBL_MAX if v <= -DBL_MAX else v)
+    return AXIS_MAX if v >= AXIS_MAX else (-AXIS_MAX if v <= -AXIS_MAX else v)
 
 
 def constrain_time(v):
@@ -333,7 +339,7 @@ def nice_num(x: float, round_: bool) -> float:
 
 
 def order_of_magnitude(val: float) -> int:
-    return 0 if val == 0 else int(math.floor(math.log10(abs(val))))
+    return 0 if val == 0 or not math.isfinite(val) else int(math.floor(math.log10(abs(val))))
 
 
 def order_to_precision(order: int) -> int:
@@ -345,8 +351,9 @@ def precision(val: float) -> int:
 
 
 def round_to(val: float, prec: int) -> float:
-    p = 10.0 ** prec
-    return math.floor(val * p + 0.5) / p
+    p = 10.0 ** min(prec, 308)
+    scaled = val * p + 0.5
+    return math.floor(scaled) / p if math.isfinite(scaled) else val     # more digits than a double has
 
 
 def intersection(a1, a2, b1, b2):
@@ -524,13 +531,19 @@ def tidy_labels(ticks, log: bool = False) -> bool:
     digits = 6
     if steps:
         digits = min(max(order - int(math.floor(math.log10(min(steps)) + 1e-9)) + 1, 1), 16)
+    powers = {}
+    if log:
+        for value in values:
+            own = int(math.floor(math.log10(abs(value)) + 1e-9)) if value else 0
+            powers[value] = power_text(f"{value / 10.0 ** own:.3g}", own)
+        if len(set(powers.values())) < len(powers):         # zoomed in further than three digits show
+            powers = {}
     for t in ticks:
         value = t.plot_pos
         if value == 0.0:
             t.text = "0"
-        elif log:
-            own = int(math.floor(math.log10(abs(value)) + 1e-9))
-            t.text = power_text(f"{value / 10.0 ** own:.3g}", own)
+        elif powers:
+            t.text = powers[value]
         elif -4 <= order < 6 or (digits > 6 and 0 <= order < 15):
             t.text = f"{value:.{max(digits, order + 1, 6)}g}"
         else:
@@ -1369,6 +1382,7 @@ def add_ticks_logarithmic(rng, exp_min: int, exp_max: int, exp_step: int, ticker
     rmin, rmax = rng
     sign = 1.0 if rmax > 0 else (-1.0 if rmax < 0 else 0.0)
     e = exp_min - exp_step
+    exp_max = min(exp_max, 308 - 2 * exp_step)      # ten to a higher power is no double
     while e < exp_max + exp_step:
         major1 = sign * 10.0 ** e
         if rmin - DBL_EPSILON <= major1 <= rmax + DBL_EPSILON:
@@ -1399,7 +1413,12 @@ def locator_log10(ticker: Ticker, rng, pixels: float, vertical: bool, formatter,
         span = math.log10(hi / lo) if lo > 0 else 1.0
         per_decade = pixels / max(span, 1e-9)
         label_minors = tuple(range(2, 10)) if per_decade > 400 else (2, 5)
+    first = ticker.tick_count()
     add_ticks_logarithmic(rng, emin, emax, estep, ticker, formatter, data, label_minors)
+    if sum(1 for tick in ticker.ticks[first:] if tick.show_label) < 2:
+        # Zoomed in between two of these marks: fewer than two numbers say nothing about the scale.
+        del ticker.ticks[first:]
+        locator_default(ticker, rng, pixels, vertical, formatter, data)
 
 
 def calc_symlog_pixel(plt: float, rng, pixels: float) -> float:
@@ -1537,7 +1556,7 @@ class Axis:
         self.fit_max = -INF
         self.ortho_axis: Optional["Axis"] = None
         self.constraint_range = (-INF, INF)
-        self.constraint_zoom = (DBL_MIN, INF)
+        self.constraint_zoom = (AXIS_MIN_SIZE, INF)
         self.ticker = Ticker()
         self.formatter: Optional[Callable] = None
         self.formatter_data: Any = None
@@ -1605,7 +1624,7 @@ class Axis:
         self.fit_max = -INF
         self.ortho_axis = None
         self.constraint_range = (-INF, INF)
-        self.constraint_zoom = (DBL_MIN, INF)
+        self.constraint_zoom = (AXIS_MIN_SIZE, INF)
         self.ticker.reset()
 
     def set_min(self, _min: float, force: bool = False) -> bool:
@@ -1687,14 +1706,19 @@ class Axis:
         z = self.range_size()
         if z < self.constraint_zoom[0]:
             delta = (self.constraint_zoom[0] - z) * 0.5
-            self.range_min -= delta
-            self.range_max += delta
+            down = 0.0 if self.scale == SCALE_LOG10 and self.range_min <= delta else delta      # stays above zero
+            self.range_min -= down
+            self.range_max += 2.0 * delta - down
         if z > self.constraint_zoom[1]:
             delta = (z - self.constraint_zoom[1]) * 0.5
             self.range_min += delta
             self.range_max -= delta
-        if self.range_max <= self.range_min:
-            self.range_max = self.range_min + max(DBL_EPSILON, abs(self.range_min) * DBL_EPSILON * 4)
+        # Closer than this the numbers of the axis are the same in every digit a double has.
+        least = max(abs(self.range_min), abs(self.range_max)) * 1e-13
+        if self.range_size() < least:
+            self.range_max = self.range_min + least
+        elif self.range_max <= self.range_min:
+            self.range_max = self.range_min + DBL_EPSILON
 
     def update_transform_cache(self) -> None:
         size = self.range_size()
@@ -1726,13 +1750,15 @@ class Axis:
         import numpy as np  # noqa: PLC0415 - optional: only the vectorised renderers call this
 
         v = np.asarray(plt, dtype=float)
-        if self.transform_forward is not None:
-            fwd, data = self.transform_forward, self.transform_data
-            s = np.fromiter((fwd(x, data) for x in v.tolist()), dtype=float, count=v.size)
-            den = self.scale_max - self.scale_min
-            t = (s - self.scale_min) / den if den else np.zeros_like(s)
-            v = self.range_min + self.range_size() * t
-        return self.pixel_min + self.scale_to_pixel * (v - self.range_min)
+        # A value far outside the view gives an infinite pixel, as the scalar does; no warning for that.
+        with np.errstate(over="ignore", invalid="ignore"):
+            if self.transform_forward is not None:
+                fwd, data = self.transform_forward, self.transform_data
+                s = np.fromiter((fwd(x, data) for x in v.tolist()), dtype=float, count=v.size)
+                den = self.scale_max - self.scale_min
+                t = (s - self.scale_min) / den if den else np.zeros_like(s)
+                v = self.range_min + self.range_size() * t
+            return self.pixel_min + self.scale_to_pixel * (v - self.range_min)
 
     def pixels_to_plot(self, pix: float) -> float:
         if self.scale_to_pixel == 0:
