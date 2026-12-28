@@ -6,6 +6,11 @@ What a program that uses emtk gains or has to know, newest version first.
 
 ### Repaired
 
+- **In a browser page nothing could compute on the graphics card.** `emtk.wgpu_host.default_device` failed there, because
+  the features of the adapter could not be searched; a program was told that there is no graphics card.
+  `features` of adapter and device is a set of names now.
+- **The note of a selected table row covered what stands below the table** (`fit_rows`). Such a table keeps two lines
+  free for it when any of its rows has a note, whether one is selected or not.
 - **Files saved in a browser page were lost.** An app in a page writes into the page's own memory, which the
   user cannot open and which is gone when the tab closes; "Save" ended without a download. What is
   saved to a path chosen in the file dialog now goes to the browser's downloads, a chosen folder as one
