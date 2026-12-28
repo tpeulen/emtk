@@ -15,6 +15,8 @@ import json
 import pathlib
 import threading
 
+from .grapheme import count as _count_clusters
+
 __all__ = ["ATLAS_DIR", "DEFAULT_FONT_PT", "MISSING_GLYPH", "PX_PER_PT",
            "Atlas", "available_fonts", "load_atlas"]
 
@@ -140,9 +142,7 @@ class Atlas:
         proportional font would make every ``char_w``-based layout in the panel
         wrong in a way no single number could express.
         """
-        from .grapheme import count  # noqa: PLC0415
-
-        return self._advance * (count(string) if string else 1)
+        return self._advance * (_count_clusters(string) if string else 1)
 
     def cell_of(self, char: str, bold: bool = False) -> tuple | None:
         """Return ``(x, y, w, h)`` of *char*'s cell, in texels.

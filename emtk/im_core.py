@@ -39,6 +39,7 @@ from typing import Any, Callable, Optional
 from .control import Control
 from .drawlist import DrawList
 from .events import LEFT_BUTTON, MIDDLE_BUTTON, RIGHT_BUTTON
+from .keys import KEY_ENTER, KEY_RETURN, KEY_SPACE
 from .layout import FRAME_PADDING, ITEM_SPACING, Layout, LayoutStyle
 from .painter import Painter
 from .style import hit
@@ -1128,7 +1129,6 @@ class Context:
             button = 2
         hovered = self.item_add(box, item_id)
         pressed = False
-        from .keys import KEY_ENTER, KEY_RETURN, KEY_SPACE  # noqa: PLC0415
         if (not flags & ButtonFlags.NO_NAV_ACTIVATE
                 and io.config_flags & ConfigFlags.NAV_ENABLE_KEYBOARD
                 and self.is_nav_focused(item_id)

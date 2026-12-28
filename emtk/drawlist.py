@@ -18,6 +18,7 @@ from __future__ import annotations
 import math
 from typing import Sequence
 
+from .mathtext import convert_script_markup
 from .painter import (
     ALIGN_LEFT,
     ALIGN_VCENTER,
@@ -191,16 +192,12 @@ class DrawList:
         polyline(self.p, _bezier_quadratic(p1, p2, p3, num_segments or self.curve_segments), thickness, col)
 
     def add_text(self, pos: Point, col: Colour, text: str, bold: bool = False) -> None:
-        from .mathtext import convert_script_markup
-
         text = convert_script_markup(text)
         w = self.p.text_width(text)
         h = self.p.line_height()
         self.p.text(pos[0], pos[1], w, h, ALIGN_LEFT | ALIGN_VCENTER, text, colour_bytes(col), bold)
 
     def calc_text_size(self, text: str) -> Point:
-        from .mathtext import convert_script_markup
-
         return (self.p.text_width(convert_script_markup(text)), self.p.line_height())
 
     # -- path API ----------------------------------------------------------- #

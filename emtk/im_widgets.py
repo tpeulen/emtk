@@ -33,6 +33,7 @@ from typing import Any, Optional, Sequence
 from .flags import Axis, MouseCursor, SliderFlags
 from .im_core import (BackendFlags, ButtonFlags, Col, ConfigFlags,
                       ItemFlags, get_current_context)
+from . import style as _style
 from .painter import Colour, colour_bytes, ALIGN_LEFT, ALIGN_VCENTER
 from .i18n import mark, tr
 
@@ -906,20 +907,16 @@ def _labelled_item_width(ctx, wanted, label_width):
 
 def _seen(ctx, *fills) -> tuple:
     """The opaque colour that *fills*, one on the other, show on the window."""
-    from .style import composite  # noqa: PLC0415
-
     colour = (*tuple(ctx.style.color(Col.WINDOW_BG))[:3], 255)
     for fill in fills:
-        colour = composite(fill, colour)
+        colour = _style.composite(fill, colour)
     return colour
 
 
 def _ink_on(ctx, *fills, preferred=None):
     """*preferred* where it can be seen on *fills* (3:1, WCAG for a graphic), else the text colour."""
-    from .style import contrast_ratio  # noqa: PLC0415
-
     ground = _seen(ctx, *fills)
-    if preferred is not None and contrast_ratio(preferred, ground) >= 3.0:
+    if preferred is not None and _style.contrast_ratio(preferred, ground) >= 3.0:
         return preferred
     return _col(Col.TEXT)
 
@@ -984,15 +981,13 @@ def _text_over(ctx, pos, text: str, bar, bar_colour, clip) -> None:
     The part over the bar is drawn in the colour that reads on it: light text on the accent blue
     reaches 3:1 only, and the digits under a slider's grab were the ones hardest to read.
     """
-    from .style import contrast_ratio, most_readable  # noqa: PLC0415
-
     plain = _col(Col.TEXT)
     width, _height = ctx.draw.calc_text_size(text)
     x0, x1 = max(bar[0], clip[0]), min(bar[0] + bar[2], clip[0] + clip[2])
     ground = _seen(ctx, bar_colour)
     on_bar = plain
-    if not ctx.item_flags & ItemFlags.DISABLED and contrast_ratio(plain, ground) < 4.5:
-        on_bar = most_readable(ground, plain, (12, 14, 18, 255), (250, 250, 252, 255))
+    if not ctx.item_flags & ItemFlags.DISABLED and _style.contrast_ratio(plain, ground) < 4.5:
+        on_bar = _style.most_readable(ground, plain, (12, 14, 18, 255), (250, 250, 252, 255))
     if x1 <= pos[0] or x0 >= pos[0] + width or on_bar == plain:
         ctx.draw.push_clip_rect((clip[0], clip[1]), (clip[0] + clip[2], clip[1] + clip[3]))
         ctx.draw.add_text(pos, plain, text)
@@ -1044,8 +1039,6 @@ def _role_colours(ctx, role):
     and dimmed like any disabled item, the text the theme's own: the main action that cannot
     run must not look like one that can.
     """
-    from . import style as _style  # noqa: PLC0415
-
     colours = _style.button_role(role, ctx.style.color(Col.WINDOW_BG))
     if colours is None:
         return None
@@ -1066,8 +1059,6 @@ def button(label: str, size=None, role: str | None = None) -> bool:
     not reach a role button -- the role is the declaration.
     """
     ctx = get_current_context()
-    from . import style as _style  # noqa: PLC0415
-
     shown = _visible_label(label)
     roled = _role_colours(ctx, _style.role_for(shown, role))
     width, height = _calc_item_size(
@@ -1207,9 +1198,7 @@ def _draw_label_lines(ctx, box, height, lines, line_h):
 
 def _check_mark(ctx, box, colour) -> None:
     """The tick of a check box in a square *box*."""
-    from .style import check_mark  # noqa: PLC0415
-
-    check_mark(ctx.draw.p, box[0], box[1], box[3], colour)
+    _style.check_mark(ctx.draw.p, box[0], box[1], box[3], colour)
 
 
 def checkbox(label: str, value: bool) -> tuple[bool, bool]:
@@ -1966,9 +1955,7 @@ def _elided(ctx, text: str, room: float, start: bool = False) -> str:
     clip cut it mid-letter with no hint that there was more; the tooltip keeps
     the whole name.
     """
-    from .style import elide  # noqa: PLC0415
-
-    return elide(lambda t: ctx.draw.calc_text_size(t)[0], text, room, start)
+    return _style.elide(lambda t: ctx.draw.calc_text_size(t)[0], text, room, start)
 
 def combo(label: str, current: int, items: Sequence[str],
           items_count: int = -1,
