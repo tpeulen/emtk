@@ -537,6 +537,8 @@
      "add_triangle": "def(self, p1, p2, p3, col, thickness=1.0)",
      "add_triangle_filled": "def(self, p1, p2, p3, col)",
      "calc_text_size": "def(self, text)",
+     "channels_are_split": "def(self)",
+     "channels_drop": "def(self)",
      "channels_merge": "def(self)",
      "channels_set_current": "def(self, index)",
      "channels_split": "def(self, count)",
@@ -919,7 +921,7 @@
    },
    "add_frame_error_handler": "def(handler)",
    "draw_control": "def(control, painter, x, y, w, h)",
-   "draw_error_panel": "def(painter, x, y, w, h, record)",
+   "draw_error_panel": "def(painter, x, y, w, h, record, whole_frame=True)",
    "remove_frame_error_handler": "def(handler)",
    "report_frame_error": "def(error)"
   },
@@ -1589,6 +1591,7 @@
      "tooltip_grace": "field=",
      "tooltip_max_width": "field=",
      "window_border_size": "field=",
+     "window_padding": "field=",
      "window_shadow_color": "field=",
      "window_shadow_size": "field="
     }
@@ -1990,6 +1993,8 @@
    "AXIS_FLAGS_OPPOSITE": "value",
    "AXIS_FLAGS_PAN_STRETCH": "value",
    "AXIS_FLAGS_RANGE_FIT": "value",
+   "AXIS_MAX": "value",
+   "AXIS_MIN_SIZE": "value",
    "AXIS_X1": "value",
    "AXIS_X2": "value",
    "AXIS_X3": "value",
@@ -3411,6 +3416,7 @@
    "coverage": "def(u, v, radius=None)",
    "disc_quads": "def(centres, radius, ring=0.0)",
    "disc_uv": "def(radius, ring=0.0)",
+   "hard_rects": "def(a, b, half_width)",
    "marker_quads": "def(centres, fill_shape, line_shape, filled, outlined, radius, weight, same=False)",
    "segments_of": "def(points, closed=False)",
    "snap_box": "def(points, inset=0.0)",
@@ -4006,7 +4012,7 @@
     }
    },
    "draw_form": "def(spec, model, state, titles=True)",
-   "draw_sections": "def(sections, model, state, n_col=1, titles=True, indent_wraps=True, _path=())",
+   "draw_sections": "def(sections, model, state, n_col=1, titles=True, indent_wraps=True, _path=(), _stack=False)",
    "find_section": "def(spec, title)",
    "format_value": "def(value, section)",
    "icon_caption": "def(icon, text)",
@@ -6498,6 +6504,6 @@
    }
   }
  },
- "sha256": "1c02067f937f7fc0ef99a70b479d51ff416fcedd7936dcb328e32dda140bb9aa",
- "version": "0.1.59"
+ "sha256": "29bd296324675475b1eb04b7b45ce7b86a3b3b57c371fc5000f1c2e3c68e9a2a",
+ "version": "0.1.60"
 }
