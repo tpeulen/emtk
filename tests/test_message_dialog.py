@@ -265,6 +265,20 @@ def test_a_long_question_is_centred_on_its_real_height():
     assert abs((x + w / 2) - (fx + fw / 2)) < 2.0
 
 
+def test_a_theme_with_button_colours_gives_them_to_the_answers():
+    from emtk import style, theme
+    from emtk.message_dialog import ROLE_COLOURS, role_colours
+
+    assert role_colours("yes") == ROLE_COLOURS["yes"]
+    for name in ("dark", "light"):
+        theme.apply_theme(name)
+        for role, button in (("yes", "success"), ("no", "danger"), ("cancel", "warning")):
+            fill, _hovered, _active, text = role_colours(role)
+            assert fill == style.BUTTON_ROLES[button].resolve(style.WINDOW_BG).fill != ROLE_COLOURS[role][0]
+            assert style.contrast_ratio(fill, text) >= 4.5
+    assert role_colours("another") is None
+
+
 def test_every_question_colours_its_buttons_by_role():
     """Save / Don't Save / Cancel as Yes / No / Cancel: green, red, yellow -- and a caller's own
     keys by the roles it names."""

@@ -107,10 +107,12 @@ import math
 import os
 import pathlib
 import sys
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple, Union
 
+from . import boxes
 from . import im_core as _core
 from . import style as _style
 from .accents import header_colours, neutral_tab, resolve
@@ -868,6 +870,35 @@ def anchor_of(frame: Rect, bounds: Rect, slack: float = 0.5) -> Optional[str]:
 HINT_BAND = 3.0
 #: The accent stripe under a tab strip and along an inactive accented tab, logical pixels.
 ACCENT_STRIPE = 2.0
+
+
+def _grip_colour(style, hot: bool):
+    """The colour of a resize handle (:func:`emtk.boxes.grip`), under the pointer or not."""
+    if style.window_rounding > 0.0:
+        return style.color(_core.Col.TEXT if hot else _core.Col.TEXT_DISABLED)
+    return style.color(_core.Col.BUTTON_HOVERED if hot else _core.Col.HEADER)
+
+
+def _accent_line(p, box: Rect, colour, rounding: float) -> None:
+    """The line of an accent's colour along the top of a tab or a title bar."""
+    x, y, w, _h = box
+    inset = rounding if rounding > 0.0 else 0.0    # the round corners keep the bar's colour
+    p.fill_rect(x + inset, y, max(w - 2.0 * inset, 0.0), ACCENT_STRIPE, colour)
+
+
+@contextmanager
+def _docked_look(style) -> Iterator[None]:
+    """*style* for the box of a docked region: an area of the frame, not a window over it."""
+    rounding = _style.METRICS["area_rounding"]
+    if rounding <= 0.0:
+        yield
+        return
+    kept = style.window_rounding, style.window_border_size, style.window_shadow_size
+    style.window_rounding, style.window_border_size, style.window_shadow_size = rounding, 0.0, 0.0
+    try:
+        yield
+    finally:
+        style.window_rounding, style.window_border_size, style.window_shadow_size = kept
 _MISSING = object()
 
 
@@ -2451,6 +2482,8 @@ class DockManager:
         area = f"##{self.name}.area"
         ctx.begin(area, self.box, WindowFlags.NO_BACKGROUND)
         submitted.append(area)
+        if self.region_boxes and _style.METRICS["area_rounding"] > 0.0:
+            ctx.p.fill_rect(*self.box, _style.AREA_GAP)
         self._draw_splitters(ctx)
         if not self.region_boxes and not any(win.visible for win in self.windows.values()):
             if self._mouse_item(ctx, self.box, self._id("empty", self.name)) and io.mouse_clicked[1]:
@@ -2460,7 +2493,8 @@ class DockManager:
         workspace = self.workspace
         for region, rect in self.region_boxes.items():
             name = f"##{self.name}.region.{region}"
-            ctx.begin(name, rect)
+            with _docked_look(ctx.style):
+                ctx.begin(name, rect)
             submitted.append(name)
             if region == workspace:
                 self._draw_workspace(ctx, region, rect)
@@ -2523,7 +2557,7 @@ class DockManager:
         th = self._title_h
         accent = resolve(win.accent, style)
         fill, ink = self._tab_colours(style, accent, True, False)
-        draw.add_rect_filled((x, y), (x + w, y + th), fill)
+        boxes.fill(ctx.p, x, y, w, th, fill, ctx.style.window_rounding, boxes.TOP)
         caption = tr("Restore", domain="emtk")
         bw = ctx.p.text_width(caption) + (style.frame_padding[0] + 4.0) * 2.0
         button = (x + w - bw - 2.0, y + 1.0, bw, th - 2.0)
@@ -2615,7 +2649,8 @@ class DockManager:
         x, y, w, h = rect
         th = self._title_h
         pad_x = style.frame_padding[0] + 2.0
-        draw.add_rect_filled((x, y), (x + w, y + th), style.color(_core.Col.TITLE_BG))
+        boxes.fill(ctx.p, x, y, w, th, style.color(_core.Col.TITLE_BG),
+                   0.0 if region == self.workspace else "area_rounding", boxes.TOP)
         shown = [k for k in self.tabs[region] if self.windows[k].visible]
         top = self.active_tab(region)
         top_win = self.windows.get(top) if top else None
@@ -2752,11 +2787,10 @@ class DockManager:
             active = key == top
             accent = resolve(win.accent, style)
             fill, ink = self._tab_colours(style, accent, active, hovered)
-            draw.add_rect_filled((tab[0], tab[1]), (tab[0] + tab[2], tab[1] + tab[3]), fill)
-            if accent is not None and not active:
+            boxes.fill(ctx.p, *tab, fill, "tab_rounding", boxes.TOP)
+            if accent is not None and (not active or _style.METRICS["tab_rounding"] > 0.0):
                 # A muted tab keeps a line of its full colour, so the kind still reads at a glance.
-                draw.add_rect_filled((tab[0], tab[1]), (tab[0] + tab[2], tab[1] + ACCENT_STRIPE),
-                                     accent.fill)
+                _accent_line(ctx.p, tab, accent.fill, _style.METRICS["tab_rounding"])
             text_h = ctx.p.line_height()
             draw.add_text((tab[0] + pad_x, tab[1] + (tab[3] - text_h) / 2.0), ink,
                           shown_title)
@@ -2802,7 +2836,7 @@ class DockManager:
         x, y, w, h = rect
         th = self._title_h
         pad_x = style.frame_padding[0]
-        draw.add_rect_filled((x, y), (x + w, y + th), style.color(_core.Col.MENU_BAR_BG))
+        boxes.fill(ctx.p, x, y, w, th, style.color(_core.Col.MENU_BAR_BG), "area_rounding", boxes.TOP)
         draw.add_line((x, y + th - 1.0), (x + w, y + th - 1.0), style.color(_core.Col.BORDER))
         children = self.workspace_children()
         buttons = [
@@ -2831,7 +2865,7 @@ class DockManager:
             enabled = bool(children)
             draw.add_rect_filled((button[0], button[1]),
                                  (button[0] + button[2], button[1] + button[3]),
-                                 style.color(_core.Col.BUTTON), 3.0)
+                                 style.color(_core.Col.BUTTON), max(style.frame_rounding, 3.0))
             if arrow:
                 # The list opens below: a small down-pointing triangle after the caption.
                 cx, cy, r = button[0] + bw - pad_x - arrow / 2.0, y + th / 2.0, th * 0.16
@@ -2900,7 +2934,8 @@ class DockManager:
         if not minimized:
             return
         sy = y + h - strip_h
-        draw.add_rect_filled((x, sy), (x + w, y + h), style.color(_core.Col.MENU_BAR_BG))
+        boxes.fill(ctx.p, x, sy, w, y + h - sy, style.color(_core.Col.MENU_BAR_BG), "area_rounding",
+                   boxes.BOTTOM)
         cursor = x + 2.0
         for key in minimized:
             win = self.windows[key]
@@ -2915,10 +2950,9 @@ class DockManager:
                 hovered, held, pressed = ctx.button_behavior(chip, item)
             accent = resolve(win.accent, style)
             fill, ink = self._tab_colours(style, accent, False, hovered or held)
-            draw.add_rect_filled((chip[0], chip[1]), (chip[0] + chip[2], chip[1] + chip[3]), fill)
+            boxes.fill(ctx.p, *chip, fill, style.frame_rounding)
             if accent is not None:
-                draw.add_rect_filled((chip[0], chip[1]), (chip[0] + chip[2], chip[1] + ACCENT_STRIPE),
-                                     accent.fill)
+                _accent_line(ctx.p, chip, accent.fill, style.frame_rounding)
             ctx.p.push_clip(*chip)
             draw.add_text((chip[0] + pad_x + 2.0, chip[1] + (th - ctx.p.line_height()) / 2.0),
                           ink, title)
@@ -2940,14 +2974,14 @@ class DockManager:
         title_text = style.color(_core.Col.TEXT)
         accent = resolve(win.accent, style)
         if accent is None:
-            draw.add_rect_filled((x, y), (x + w, y + th),
-                                 style.color(_core.Col.TITLE_BG_ACTIVE if front
-                                             else _core.Col.TITLE_BG))
+            title_bg = style.color(_core.Col.TITLE_BG_ACTIVE if front else _core.Col.TITLE_BG)
         else:
             title_bg, title_text = self._tab_colours(style, accent, front, False)
-            draw.add_rect_filled((x, y), (x + w, y + th), title_bg)
-            if not front:
-                draw.add_rect_filled((x, y), (x + w, y + ACCENT_STRIPE), accent.fill)
+        rounding = style.window_rounding
+        corners = boxes.ALL if win.collapsed else boxes.TOP
+        boxes.fill(ctx.p, x, y, w, th, title_bg, rounding, corners)
+        if accent is not None and (not front or rounding > 0.0):
+            _accent_line(ctx.p, (x, y, w, th), accent.fill, rounding)
         # The resize bands first: the outermost pixels of every edge resize the window
         # (the first item to claim the pointer keeps it); the buttons and the title own
         # everything inside them.
@@ -3037,8 +3071,7 @@ class DockManager:
         self._draw_content(ctx, win, (x, y + th, w, fh - th))
         if grip is not None:
             gx, gy, gw, gh = grip
-            colour = style.color(_core.Col.BUTTON_HOVERED if grip_hot else _core.Col.HEADER)
-            draw.add_triangle_filled((gx + gw, gy), (gx + gw, gy + gh), (gx, gy + gh), colour)
+            boxes.grip(ctx.p, gx + gw, gy + gh, gw, _grip_colour(style, grip_hot))
 
     def _resize_zones(self, ctx, win: DockWindow, frame: Rect) -> None:
         """Claim the eight resize zones of *win* (:func:`resize_zones`): the pointer shape
@@ -3247,6 +3280,14 @@ class DockManager:
         (more of it under the pointer) and whichever text reads better on that.
         """
         text = style.color(_core.Col.TEXT)
+        if _style.METRICS["tab_rounding"] > 0.0:
+            # quiet: the chosen tab is one with its panel, the others with the strip they are in
+            base = (style.color(_core.Col.WINDOW_BG) if active
+                    else _style.TAB_HOVERED if hovered else style.color(_core.Col.TITLE_BG))
+            if accent is None:
+                return base, text if active or hovered else _style.DIM
+            background = accent.mute(base, accent.muted * (1.0 if active or hovered else 0.6))
+            return background, accent.muted_text(background, text)
         if accent is None:
             role = (_core.Col.TAB_SELECTED if active
                     else (_core.Col.HEADER_HOVERED if hovered else _core.Col.TAB))
@@ -3275,7 +3316,8 @@ class DockManager:
             x, y, w, h = rect
             ctx.draw.add_rect_filled((x + 2.0, y + 2.0), (x + w - 2.0, y + h - 2.0),
                                      ctx.style.color(_core.Col.BUTTON_ACTIVE if held
-                                                     else _core.Col.BUTTON_HOVERED))
+                                                     else _core.Col.BUTTON_HOVERED),
+                                     min(ctx.style.frame_rounding, 3.0))
         if label:
             x, y, w, h = rect
             tw = ctx.p.text_width(label)

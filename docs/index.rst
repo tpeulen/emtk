@@ -15,6 +15,7 @@ window at all.
    install
    quickstart
    concepts
+   themes
    font_selection
    porting
    localization

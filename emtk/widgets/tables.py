@@ -62,7 +62,7 @@ import math
 from collections.abc import Sequence
 from typing import Any
 
-from .. import style
+from .. import boxes, style
 from ..painter import ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Colour, Painter
 from .basic import ScrollBar
 
@@ -1635,7 +1635,7 @@ class DataTable:
         menu_x = style.clamp(at[0] if at else x + 8.0, x, x + max(w - menu_w, 0.0))
         menu_y = style.clamp(at[1] if at else y + 8.0, y, y + max(h - menu_h, 0.0))
         self._menu_geometry = (menu_x, menu_y, menu_w, menu_h, line_h)
-        p.stroke_rect(menu_x, menu_y, menu_w, menu_h, style.BORDER, style.POPUP_BG)
+        boxes.popup(p, menu_x, menu_y, menu_w, menu_h, style.BORDER, style.POPUP_BG)
         p.push_clip(menu_x, menu_y, menu_w, menu_h)
         for position, (label, index, checked, item_enabled) in enumerate(items):
             item_y = menu_y + 3.0 + position * line_h

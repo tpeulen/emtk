@@ -23,6 +23,7 @@ off by a narrow axis gutter.
 
 from __future__ import annotations
 
+from .. import boxes
 from .. import style as _style
 from ..i18n import mark, tr
 from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_VCENTER
@@ -75,8 +76,8 @@ def contains(rect, px: float, py: float) -> bool:
 def draw(painter, rect, hovered: bool = False) -> None:
     """Draw the boxed "A" at *rect*; lit while *hovered*."""
     x, y, w, h = rect
-    painter.stroke_rect(x, y, w, h, _style.BORDER,
-                        _style.BUTTON_HOVERED if hovered else _style.PLOT_LEGEND_BG)
+    boxes.frame(painter, x, y, w, h, _style.BORDER,
+                _style.BUTTON_HOVERED if hovered else _style.PLOT_LEGEND_BG)
     painter.text(x, y, w, h, ALIGN_CENTER, "A", _style.TEXT)
 
 
@@ -96,6 +97,6 @@ def draw_tooltip(painter, rect, bounds) -> None:
     y = rect[1] + rect[3] - height
     x = max(x, bx)
     y = max(min(y, by + bh - height), by)
-    painter.stroke_rect(x, y, width, height, _style.BORDER, _style.POPUP_BG)
+    boxes.popup(painter, x, y, width, height, _style.BORDER, _style.POPUP_BG)
     painter.text(x + pad, y + pad, width - 2.0 * pad, row, ALIGN_LEFT | ALIGN_VCENTER, text,
                  _style.TEXT)

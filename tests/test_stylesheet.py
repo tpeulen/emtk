@@ -257,11 +257,23 @@ def test_apply_stylesheet_updates_all_active_styles_and_menu_popup():
     assert menus._opaque_popup_bg() == (68, 102, 136, 255)
 
 
+def test_a_sheet_takes_what_it_does_not_name_from_the_theme_it_is_based_on():
+    apply_stylesheet(":root { --button: #203550; --frame-rounding: 7px; }", name="blue_buttons")
+    made, dark = theme.THEMES["blue_buttons"], theme.THEMES["dark"]
+    assert made.palette["PANEL_HEADER"] == (32, 53, 80, 255), "section bars follow the buttons"
+    assert made.palette["TEXT"] == dark.palette["TEXT"]
+    assert made.metrics["frame_rounding"] == 7.0
+    assert made.metrics["window_rounding"] == dark.metrics["window_rounding"]
+    assert made.ui_font == dark.ui_font
+    theme.apply_theme("classic_dark")
+    theme.apply_theme("blue_buttons")
+    assert emtk.style.METRICS["frame_rounding"] == 7.0, "it can be chosen again by its name"
+
+
 def test_theme_switch_updates_all_active_styles():
     standalone_style = Style()
-    theme.apply_theme("light")
-    assert standalone_style.color(Col.WINDOW_BG)[:3] == (243, 244, 246)
-    theme.apply_theme("dark")
-    assert standalone_style.color(Col.WINDOW_BG)[:3] == (15, 15, 15)
+    for name in ("light", "dark", "classic_light", "classic_dark"):
+        theme.apply_theme(name)
+        assert standalone_style.color(Col.WINDOW_BG)[:3] == theme.THEMES[name].palette["WINDOW_BG"][:3]
 
 

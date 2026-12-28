@@ -1,9 +1,10 @@
 Native font selection
 =====================
 
-The packaged ``monospace`` face remains the default. Selecting no font, or
-calling ``painter.set_font(None)``, restores its original metrics and atlas
-pixels. The native GPU, Pillow and reference Pixel painters also support real
+The interface face is that of the theme (:doc:`themes`): Inter, which comes with
+emtk, in ``dark`` and ``light``, and the packaged ``monospace`` face in the classic
+themes and in a painter used without a theme. Selecting no font, or calling
+``painter.set_font(None)``, goes back to it. The native GPU, Pillow and reference Pixel painters also support real
 system font families when Pillow's existing FreeType support is available.
 No Qt import or new dependency is needed by the font-selection code.
 

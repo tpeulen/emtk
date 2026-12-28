@@ -67,9 +67,9 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
-from .. import style
+from .. import boxes, style
 from .menus import best_popup_pos
-from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_VCENTER, Painter
+from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_VCENTER, Painter, fill_convex
 from .selection import SELECTABLE_SPAN_ALL_COLUMNS, Selectable
 from .basic import ScrollBar
 
@@ -172,6 +172,24 @@ _FAR = 1.0e9
 #: large enough that the popup never flips, small enough to stay below
 #: :data:`_FAR`.
 _UNBOUNDED = (1.0e6, 1.0e6)
+
+
+def _edge(p: Painter, x: float, y: float, w: float, h: float) -> None:
+    """The outline of a combo's field, where the theme gives fields one."""
+    if style.METRICS["frame_rounding"] <= 0.0:
+        p.stroke_rect(x, y, w, h, style.BORDER, None)
+    elif style.FRAME_BORDER_SIZE > 0.0:
+        boxes.outline(p, x, y, w, h, style.BORDER, "frame_rounding", style.FRAME_BORDER_SIZE)
+
+
+def _arrow(p: Painter, x: float, y: float, w: float, h: float) -> None:
+    """The mark that says a list opens: the arrow head of the immediate-mode combo."""
+    if style.METRICS["frame_rounding"] <= 0.0:
+        p.text(x, y, w, h, ALIGN_CENTER, "▼", style.TEXT)
+        return
+    cx, cy, half = x + w * 0.5, y + h * 0.5, min(w, h) * 0.22
+    fill_convex(p, ((cx - half, cy - half * 0.6), (cx + half, cy - half * 0.6), (cx, cy + half * 0.6)),
+                style.TEXT)
 
 
 class ComboPress(NamedTuple):
@@ -535,30 +553,25 @@ class ComboBox:
         # The reference's split point: everything left of it is the preview,
         # everything right of it is the arrow button.
         value_x2 = max(x, x + frame_w - arrow)
+        # in a round field the arrow stands on the field itself, not on a button of its own
+        quiet = style.METRICS["frame_rounding"] > 0.0 and not self.flags & COMBO_NO_PREVIEW
 
         if not (self.flags & COMBO_NO_PREVIEW):
-            p.fill_rect(
-                x,
-                y,
-                value_x2 - x,
-                h,
-                style.FRAME_BG_HOVERED if self.hovered else style.FRAME_BG,
-            )
+            fill = style.FRAME_BG_HOVERED if self.hovered else style.FRAME_BG
+            joined = quiet or not self.flags & COMBO_NO_ARROW_BUTTON
+            boxes.fill(p, x, y, (frame_w if quiet else value_x2 - x), h, fill, "frame_rounding",
+                       boxes.ALL if quiet or not joined else boxes.LEFT)
         if not (self.flags & COMBO_NO_ARROW_BUTTON):
             lit = self.open or self.hovered
-            p.fill_rect(
-                value_x2,
-                y,
-                x + frame_w - value_x2,
-                h,
-                style.BUTTON_HOVERED if lit else style.BUTTON,
-            )
+            if not quiet:
+                boxes.fill(p, value_x2, y, x + frame_w - value_x2, h,
+                           style.BUTTON_HOVERED if lit else style.BUTTON, "frame_rounding")
             # The reference draws the arrow only when there is room for it, so
             # a frame narrower than its own button shows the button and no mark
             # rather than a mark hanging outside the frame.
             if value_x2 + arrow - FRAME_PAD <= x + frame_w:
-                p.text(value_x2, y, arrow, h, ALIGN_CENTER, "▼", style.TEXT)
-        p.stroke_rect(x, y, frame_w, h, style.BORDER, None)
+                _arrow(p, value_x2, y, arrow, h)
+        _edge(p, x, y, frame_w, h)
 
         if not (self.flags & COMBO_NO_PREVIEW):
             room = max(value_x2 - x - 2.0 * FRAME_PAD, 1.0)
@@ -632,7 +645,7 @@ class ComboBox:
         body_h = row_h * visible
         self._geometry = (pos_x, top, list_w, row_h, visible)
 
-        p.stroke_rect(pos_x, pos_y, width, height, style.BORDER, style.POPUP_BG)
+        boxes.popup(p, pos_x, pos_y, width, height, style.BORDER, style.POPUP_BG)
         p.push_clip(pos_x, top, list_w, body_h)
         try:
             for offset in range(visible):
@@ -901,8 +914,9 @@ class EditableComboBox(ComboBox):
         self._frame = (x, y, frame_w, h)
         value_x2 = max(x, x + frame_w - arrow)
 
-        p.fill_rect(x, y, value_x2 - x, h, style.FRAME_BG)
-        p.stroke_rect(x, y, frame_w, h, style.BORDER, None)
+        quiet = style.METRICS["frame_rounding"] > 0.0
+        boxes.fill(p, x, y, frame_w if quiet else value_x2 - x, h, style.FRAME_BG, "frame_rounding")
+        _edge(p, x, y, frame_w, h)
         room = max(value_x2 - x - 2.0 * FRAME_PAD, 1.0)
         p.push_clip(x, y, max(value_x2 - x, 0.0), h)
         try:
@@ -929,9 +943,10 @@ class EditableComboBox(ComboBox):
         finally:
             p.pop_clip()
         if not (self.flags & COMBO_NO_ARROW_BUTTON):
-            p.fill_rect(value_x2, y, x + frame_w - value_x2, h, style.BUTTON)
+            if not quiet:
+                p.fill_rect(value_x2, y, x + frame_w - value_x2, h, style.BUTTON)
             if value_x2 + arrow - FRAME_PAD <= x + frame_w:
-                p.text(value_x2, y, arrow, h, ALIGN_CENTER, "▼", style.TEXT)
+                _arrow(p, value_x2, y, arrow, h)
         if self.label:
             left = x + frame_w + INNER_SPACING
             room = max(x + w - left, 1.0)

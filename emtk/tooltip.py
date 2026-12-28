@@ -154,6 +154,7 @@ def draw(ctx, text: str) -> tuple[float, float, float, float]:
     In the default style: the popup background (made opaque, as a list over a
     form is), the border and the text colour of ``ctx.style``.
     """
+    from . import boxes  # noqa: PLC0415 - as im_core
     from .im_core import Col  # noqa: PLC0415 - im_core imports this module
     from .painter import ALIGN_LEFT, ALIGN_VCENTER  # noqa: PLC0415
 
@@ -176,7 +177,7 @@ def draw(ctx, text: str) -> tuple[float, float, float, float]:
     background = (*background[:3], 255)
     p.push_clip(fx, fy, fw, fh)
     try:
-        p.stroke_rect(x, y, w, h, tuple(style.color(Col.BORDER)), background)
+        boxes.popup(p, x, y, w, h, tuple(style.color(Col.BORDER)), background)
         for i, line in enumerate(lines):
             p.text(x + PAD, y + PAD * 0.5 + i * line_h, max(w - 2.0 * PAD, 1.0), line_h,
                    ALIGN_LEFT | ALIGN_VCENTER, line, tuple(style.color(Col.TEXT)))

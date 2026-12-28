@@ -208,6 +208,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping, MutableMapping, Optional, Sequence
 
 from .. import _spec
+from .. import boxes
 from .. import style as _style
 from ..events import ALT_MODIFIER, CONTROL_MODIFIER, META_MODIFIER, SHIFT_MODIFIER
 from ..keys import (
@@ -1564,7 +1565,7 @@ class DataTable:
 
     def _draw_filter(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         field = self.filter.field
-        p.stroke_rect(x, y, w, h, _style.GOLD if self.filter_focused else _style.BORDER, _style.FRAME_BG)
+        boxes.frame(p, x, y, w, h, _style.GOLD if self.filter_focused else _style.BORDER, _style.FRAME_BG)
         p.push_clip(x, y, w, h)
         if field.text:
             self._filter_xs = paint_field(p, field, x, y, w, h, _style.TEXT,
@@ -1707,8 +1708,8 @@ class DataTable:
         """The frame and down arrow of a ``choices`` cell (drawn under its text). *on_fill*: the
         ink of a cell with a ``background`` fill -- the frame is then not filled over it (the
         cell shows its colour at full strength) and the arrow takes that ink."""
-        p.stroke_rect(x + 1.0, y + 1.0, max(w - 2.0, 1.0), max(h - 2.0, 1.0), _style.BORDER,
-                      None if on_fill is not None else _style.FRAME_BG)
+        boxes.frame(p, x + 1.0, y + 1.0, max(w - 2.0, 1.0), max(h - 2.0, 1.0), _style.BORDER,
+                    None if on_fill is not None else _style.FRAME_BG)
         side = min(h * 0.32, 8.0)
         cx, cy = x + w - self.CELL_PAD_X - side, y + h / 2.0
         fill_convex(p, ((cx - side / 2.0, cy - side * 0.3), (cx + side / 2.0, cy - side * 0.3),
@@ -1730,15 +1731,16 @@ class DataTable:
         """A check box centred in the cell."""
         side = max(8.0, min(h - 6.0, p.line_height() * 0.95))
         bx, by = x + (w - side) / 2.0, y + (h - side) / 2.0
-        p.stroke_rect(bx, by, side, side, _style.BORDER, _style.FRAME_BG)
+        boxes.frame(p, bx, by, side, side, _style.BORDER, _style.CHECK_BG_ON if on else _style.FRAME_BG,
+                    rounding=min(_style.METRICS["frame_rounding"], side * 0.3))
         if on:
-            _style.check_mark(p, bx, by, side, _style.CHECK_MARK)
+            _style.check_mark(p, bx, by, side, _style.CHECK_MARK_ON)
 
     def _draw_editor(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         """The cell being typed into: a field with a caret."""
         field = self.editor.field
         self._editor_box = (x, y, w, h)
-        p.stroke_rect(x + 1.0, y + 1.0, w - 2.0, h - 2.0, _style.CHECK_MARK, _style.FRAME_BG)
+        boxes.frame(p, x + 1.0, y + 1.0, w - 2.0, h - 2.0, _style.CHECK_MARK, _style.FRAME_BG)
         p.push_clip(x + 1.0, y + 1.0, w - 2.0, h - 2.0)
         self._editor_xs = paint_field(p, field, x + 1.0, y, w - 2.0, h, _style.TEXT, _style.TEXT)
         p.pop_clip()

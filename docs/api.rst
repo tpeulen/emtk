@@ -436,6 +436,9 @@ Fonts, pictures and export
 .. automodule:: emtk.theme
    :noindex:
 
+.. automodule:: emtk.boxes
+   :noindex:
+
 The widget gallery
 ------------------
 

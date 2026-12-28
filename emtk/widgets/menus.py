@@ -67,7 +67,7 @@ from collections.abc import Sequence
 from itertools import pairwise
 from typing import NamedTuple, Union
 
-from .. import style
+from .. import boxes, style
 from ..i18n import tr
 from ..keys import (
     KEY_DOWN,
@@ -523,7 +523,7 @@ def _paint_panel(
     title : str
         The caption, or ``""``.
     """
-    p.stroke_rect(x, y, w, h, style.BORDER, _opaque_popup_bg())
+    boxes.popup(p, x, y, w, h, style.BORDER, _opaque_popup_bg())
     row_h = p.line_height() * ROW_SCALE
     title_h = row_h if title else 0.0
     if title:
@@ -546,6 +546,12 @@ def _paint_panel(
     for entry, rect in rows:
         if isinstance(entry, Menu) and entry.open:
             entry.draw_panel(p, *rect)
+
+
+def _bar(p: Painter, x: float, y: float, w: float, h: float, colour) -> None:
+    """The bar behind the row of a menu under the pointer, clear of the menu's outline."""
+    inset = 3.0 if style.METRICS["window_rounding"] > 0.0 else 1.0
+    boxes.row(p, x + inset, y, max(w - 2.0 * inset, 1.0), h, colour)
 
 
 def _route(rows: Sequence[Row], x: float, y: float) -> PopupPress:
@@ -690,7 +696,7 @@ class MenuItem:
         """
         mark_w = p.line_height() * MARK_SCALE
         if self.hovered and self.enabled:
-            p.fill_rect(x + 1.0, y, max(w - 2.0, 1.0), h, style.HEADER_HOVERED)
+            _bar(p, x, y, w, h, style.MENU_ITEM_HOVERED)
 
         shortcut_w = self._shortcut_width(p)
         mark_left = x + w - PAD - mark_w
@@ -963,16 +969,15 @@ class Menu:
 
         if self.horizontal:
             if self.open:
-                p.fill_rect(x, y, w, h, style.HEADER_ACTIVE)
+                boxes.row(p, x, y, w, h, style.HEADER_ACTIVE)
             elif self.hovered and self.enabled:
-                p.fill_rect(x, y, w, h, style.HEADER_HOVERED)
+                boxes.row(p, x, y, w, h, style.HEADER_HOVERED)
             p.text(x, y, w, h, ALIGN_VCENTER | ALIGN_HCENTER,
                    style.fit_text(p, self.display_label, w - 2.0 * PAD), colour)
             return
 
         if self.open or (self.hovered and self.enabled):
-            p.fill_rect(x + 1.0, y, max(w - 2.0, 1.0), h,
-                        style.HEADER_HOVERED if self.hovered else style.HEADER)
+            _bar(p, x, y, w, h, style.MENU_ITEM_HOVERED if self.hovered else style.HEADER)
         mark_w = p.line_height() * MARK_SCALE
         left = x + PAD + _draw_icon(p, self.icon, self.column_icon_width, x + PAD, y, h, colour)
         room = max(w - 2.0 * PAD - mark_w - SPACING - self.column_icon_width, 1.0)
@@ -1607,7 +1612,7 @@ class Popup:
 
         # Opaque, as emtk's windows are: a list over a form must not show the
         # form's text through its rows.
-        p.stroke_rect(pos_x, pos_y, width, height, style.BORDER, _opaque_popup_bg())
+        boxes.popup(p, pos_x, pos_y, width, height, style.BORDER, _opaque_popup_bg())
         if self.title:
             p.text(pos_x + PAD, pos_y + PAD, max(width - 2.0 * PAD, 1.0), row_h,
                    ALIGN_VCENTER | ALIGN_LEFT,
@@ -1642,7 +1647,7 @@ class Popup:
     def _draw_filter(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         """The filter field: what is typed and a caret, or a dim placeholder."""
         self._filter_rect = (x, y, w, h)
-        p.stroke_rect(x, y, w, h, style.FRAME_BG_ACTIVE, style.FRAME_BG)
+        boxes.frame(p, x, y, w, h, style.FRAME_BG_ACTIVE, style.FRAME_BG)
         room = max(w - 2.0 * PAD, 1.0)
         if not self.query:
             p.fill_rect(x + PAD, y + 3.0, 1.0, max(h - 6.0, 1.0), style.TEXT)
@@ -1698,7 +1703,8 @@ class Popup:
             return
         bar = (view[0] + view[2] - SCROLLBAR_W, view[1], SCROLLBAR_W, view[3])
         self._bar = bar
-        p.fill_rect(*bar, style.SCROLLBAR_BG)
+        if len(style.SCROLLBAR_BG) < 4 or style.SCROLLBAR_BG[3] > 0:
+            p.fill_rect(*bar, style.SCROLLBAR_BG)
         span = max(bar[3] * view[3] / max(content, 1.0), min(16.0, bar[3]))
         at = bar[1] + (bar[3] - span) * (self.scroll / self._max_scroll)
         self._thumb = (bar[0] + 2.0, at, SCROLLBAR_W - 4.0, span)
@@ -1706,7 +1712,7 @@ class Popup:
         hovered = self._pointer is not None and style.hit(*self._pointer, *self._thumb)
         colour = (style.SCROLLBAR_GRAB_ACTIVE if grabbed
                   else style.SCROLLBAR_GRAB_HOVERED if hovered else style.SCROLLBAR_GRAB)
-        p.fill_rect(*self._thumb, colour)
+        boxes.fill(p, *self._thumb, colour, "frame_rounding")
 
     def _draw_tooltip(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         """Show a highlighted row's description, or its full truncated label."""
@@ -1734,7 +1740,7 @@ class Popup:
         if tip_y + tip_h > y + h:
             tip_y = rect[1] - tip_h - 2.0
         tip_y = style.clamp(tip_y, y, y + h - tip_h)
-        p.stroke_rect(tip_x, tip_y, tip_w, tip_h, style.BORDER, _opaque_popup_bg())
+        boxes.popup(p, tip_x, tip_y, tip_w, tip_h, style.BORDER, _opaque_popup_bg())
         for i, line in enumerate(lines):
             p.text(tip_x + PAD, tip_y + PAD * 0.5 + i * line_h, tip_w - 2.0 * PAD, line_h,
                    ALIGN_VCENTER | ALIGN_LEFT, line, style.TEXT)

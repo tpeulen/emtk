@@ -55,6 +55,7 @@ import re
 from collections.abc import Sequence
 
 from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_VCENTER, Painter
+from .. import boxes
 from .. import style as _style
 from ..style import clamp, fit_text, format_value, hit, lerp
 
@@ -684,13 +685,19 @@ class SliderScalar:
                 self._label_w = min(p.text_width(self.label) + INNER_SPACING, w * 0.5)
         frame = self._frame(x, y, w, h)
         f_x, f_y, f_w, f_h = frame
-        p.stroke_rect(f_x, f_y, f_w, f_h, _style.BORDER,
-                      _style.FRAME_BG_ACTIVE if self._held else _style.FRAME_BG)
+        boxes.frame(p, f_x, f_y, f_w, f_h, _style.BORDER,
+                    _style.FRAME_BG_ACTIVE if self._held else _style.FRAME_BG)
 
         pos_min, pos_max, grab_sz = self._track(frame)
         grab_pos = lerp(pos_min, pos_max, self._grab_t())
         grab_colour = _style.SLIDER_GRAB_ACTIVE if self._held else _style.SLIDER_GRAB
-        if grab_sz > 0.0:
+        if _style.METRICS["slider_fill"] and grab_sz > 0.0:
+            t = self._grab_t()
+            cut = (f_x, f_y + f_h * (1.0 - t), f_w, f_h * t) if self.vertical else (f_x, f_y, f_w * t, f_h)
+            p.push_clip(*cut)
+            boxes.fill(p, f_x, f_y, f_w, f_h, grab_colour, "frame_rounding")
+            p.pop_clip()
+        elif grab_sz > 0.0:
             if self.vertical:
                 p.fill_rect(f_x + GRAB_PADDING, grab_pos - grab_sz * 0.5,
                             max(f_w - GRAB_PADDING * 2.0, 1.0), grab_sz, grab_colour)

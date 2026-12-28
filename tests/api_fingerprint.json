@@ -162,6 +162,22 @@
    "modal_blur": "def()",
    "set_modal_blur": "def(enabled, radius=None)"
   },
+  "emtk.boxes": {
+   "ALL": "value",
+   "BOTTOM": "value",
+   "LEFT": "value",
+   "RIGHT": "value",
+   "TOP": "value",
+   "fill": "def(p, x, y, w, h, colour, rounding=0.0, corners=ALL)",
+   "frame": "def(p, x, y, w, h, edge, inside=None, *, rounding='frame_rounding', width=1.0, corners=ALL)",
+   "grip": "def(p, right, bottom, size, colour)",
+   "outline": "def(p, x, y, w, h, colour, rounding=0.0, width=1.0, corners=ALL)",
+   "part": "def(p, x, y, w, h, start, end, colour, rounding='frame_rounding')",
+   "popup": "def(p, x, y, w, h, edge, inside)",
+   "rounded_points": "def(x, y, w, h, rounding, corners=ALL)",
+   "row": "def(p, x, y, w, h, colour)",
+   "shadow": "def(p, x, y, w, h, rounding=0.0, size=None, colour=None)"
+  },
   "emtk.clipboard": {
    "commands": "def()",
    "copy": "def(text)",
@@ -847,6 +863,7 @@
    "face_count": "def(path)"
   },
   "emtk.font_render": {
+   "BUNDLED_FONTS": "value",
    "Face": {
     "bases": [],
     "decorators": [
@@ -939,7 +956,9 @@
    "role_family": "def(role)",
    "role_font": "def(role)",
    "role_size_pt": "def(role)",
+   "set_theme_faces": "def(ui, prose='')",
    "system_families": "def(monospace=False)",
+   "theme_family": "def(family)",
    "update": "def(**changes)",
    "zoom": "def()"
   },
@@ -963,7 +982,7 @@
     "bases": [],
     "decorators": [],
     "members": {
-     "__init__": "def(self, title, size, draw, clicks=(), hover=None)"
+     "__init__": "def(self, title, size, draw, clicks=(), hover=None, behind=False)"
     }
    },
    "Pages": {
@@ -1632,6 +1651,7 @@
      "tooltip_max_width": "field=",
      "window_border_size": "field=",
      "window_padding": "field=",
+     "window_rounding": "field=",
      "window_shadow_color": "field=",
      "window_shadow_size": "field="
     }
@@ -2844,7 +2864,8 @@
     }
    },
    "ROLE_COLOURS": "value",
-   "auto_answer": "@contextlib.contextmanager def(**answers)"
+   "auto_answer": "@contextlib.contextmanager def(**answers)",
+   "role_colours": "def(role)"
   },
   "emtk.native": {
    "CHAR_BACKENDS": "value",
@@ -3246,6 +3267,8 @@
      "gradient_triangle": "def(self, p0, p1, p2, c0, c1, c2)",
      "image": "def(self, x, y, w, h, handle, uv0=(0.0, 0.0), uv1=(1.0, 1.0), tint=(255, 255, 255, 255))",
      "image_triangle": "def(self, p0, p1, p2, handle, uv0=(0.0, 0.0), uv1=(1.0, 0.0), uv2=(1.0, 1.0), tint=(255, 255, 255, 255))",
+     "image_uv_resolver": "@property def(self)",
+     "image_uv_resolver.setter": "@image_uv_resolver.setter def(self, resolve)",
      "line_height": "def(self)",
      "markers": "def(self, points, marker, fill_shape, line_shape, fill, outline, radius, weight)",
      "polyline": "def(self, points, width, colour, closed=False)",
@@ -3480,6 +3503,7 @@
    "stroke_quads": "def(a, b, half_width)"
   },
   "emtk.style": {
+   "AREA_GAP": "value",
    "Accent": {
     "bases": [],
     "decorators": [
@@ -3518,7 +3542,9 @@
     }
    },
    "CARD_BG": "value",
+   "CHECK_BG_ON": "value",
    "CHECK_MARK": "value",
+   "CHECK_MARK_ON": "value",
    "CHECK_ON": "value",
    "CODE_BG": "value",
    "CODE_INLINE_BG": "value",
@@ -3541,8 +3567,13 @@
    "HOST_BG": "value",
    "LINKED": "value",
    "MENU_BAR_BG": "value",
+   "MENU_ITEM_HOVERED": "value",
+   "METRICS": "value",
    "MODAL_DIM_BG": "value",
    "NAV_CURSOR": "value",
+   "PANEL_HEADER": "value",
+   "PANEL_HEADER_ACTIVE": "value",
+   "PANEL_HEADER_HOVERED": "value",
    "PLOT_AXIS_LINE": "value",
    "PLOT_BG": "value",
    "PLOT_FRAME_BG": "value",
@@ -3566,6 +3597,7 @@
    "SEPARATOR": "value",
    "SEPARATOR_ACTIVE": "value",
    "SEPARATOR_HOVERED": "value",
+   "SHADOW": "value",
    "SLIDER_GRAB": "value",
    "SLIDER_GRAB_ACTIVE": "value",
    "TAB": "value",
@@ -3639,6 +3671,7 @@
    "role_for": "def(label, role)",
    "set_button_role": "def(name, role)",
    "set_role_policy": "def(policy)",
+   "use_metrics": "def(values)",
    "use_palette": "def(colours)",
    "with_alpha": "def(colour, alpha)"
   },
@@ -3958,8 +3991,25 @@
    "get_texture": "def(source, filter='linear', cache=None)"
   },
   "emtk.theme": {
+   "DEFAULT": "value",
+   "ENV": "value",
    "TEXT_SURFACES": "value",
    "THEMES": "value",
+   "Theme": {
+    "bases": [],
+    "decorators": [
+     "dataclass(frozen=True)"
+    ],
+    "members": {
+     "__iter__": "def(self)",
+     "metrics": "field=",
+     "palette": "field=",
+     "prose_font": "field=",
+     "roles": "field=",
+     "ui_font": "field="
+    }
+   },
+   "apply_default": "def()",
    "apply_stylesheet": "def(source_or_path, name='custom', styles=())",
    "apply_theme": "def(name, styles=())",
    "available_stylesheets": "def()",
@@ -3967,7 +4017,7 @@
    "is_light": "def()",
    "on_change": "def(callback)",
    "palette_names": "def()",
-   "register_theme": "def(name, palette, frame_border=0.0)"
+   "register_theme": "def(name, palette, frame_border=None, base=DEFAULT, **changes)"
   },
   "emtk.tk_host": {
    "TkHost": {
@@ -6592,6 +6642,6 @@
    }
   }
  },
- "sha256": "2a510bd5beb1fe9ddef43f4c2bf50342d7d6a0888e3d1ed6706c4231a44e9da2",
- "version": "0.1.62"
+ "sha256": "6a3048838762e5824c9b41824a81c857fb14dc49dbb042c2758bf0c466d28c92",
+ "version": "0.1.63"
 }

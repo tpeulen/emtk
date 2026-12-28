@@ -34,6 +34,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from . import boxes
 from . import im_core as _core
 from . import im_widgets as _w
 from .i18n import tr
@@ -199,18 +200,17 @@ class DialogWindow:
         if resizing or self._resize is not None:
             self._moved = True
         r, g, b = style.color(_core.Col.WINDOW_BG)[:3]
-        draw.add_rect_filled((x, y), (x + w, y + h), (r, g, b, 255))
-        draw.add_rect_filled((x, y), (x + w, y + self.HEADER_H),
-                             style.color(_core.Col.TITLE_BG_ACTIVE))
-        draw.add_rect((x, y), (x + w, y + h), style.color(_core.Col.BORDER))
+        rounding = style.window_rounding
+        boxes.fill(draw.p, x, y, w, h, (r, g, b, 255), rounding)
+        boxes.fill(draw.p, x, y, w, self.HEADER_H, style.color(_core.Col.TITLE_BG_ACTIVE), rounding,
+                   boxes.ALL if self.folded else boxes.TOP)
+        boxes.outline(draw.p, x, y, w, h, style.color(_core.Col.BORDER), rounding)
         if self.resizable and not (self.folded or self.fit_height):
             # The visible handle, as on a floating dock window: every edge resizes too.
-            from .docking import GRIP  # noqa: PLC0415
+            from .docking import GRIP, _grip_colour  # noqa: PLC0415
 
             hot = self._resize is not None and self._resize[0] == "se"
-            colour = style.color(_core.Col.BUTTON_HOVERED if hot else _core.Col.HEADER)
-            draw.add_triangle_filled((x + w, y + h - GRIP), (x + w, y + h),
-                                     (x + w - GRIP, y + h), colour)
+            boxes.grip(draw.p, x + w, y + h, GRIP, _grip_colour(style, hot))
         # Translated once, then measured and drawn as the same string; the
         # pressed label stays the caller's source label.
         title = tr(self.title)

@@ -36,6 +36,7 @@ import time as _time
 from typing import Any, Callable, Optional
 
 from . import im_core as _core
+from . import style as _style
 from .script_text import line_width
 
 # --------------------------------------------------------------------------- #
@@ -2374,6 +2375,11 @@ def _imgui_col(which) -> tuple:
 
 def get_auto_color(idx: int) -> tuple:
     """``GetAutoColor``: a style colour from the emtk (ImGui) style."""
+    if _style.METRICS["plot_on_window"]:
+        quiet = {COL_FRAME_BG: (0, 0, 0, 0), COL_PLOT_BG: _style.PLOT_BG, COL_AXIS_TEXT: _style.PLOT_LABEL_TEXT,
+                 COL_AXIS_GRID: _style.PLOT_GRID}.get(idx)
+        if quiet is not None:
+            return rgba(quiet)
     Col = _core.Col
     if idx == COL_FRAME_BG:
         return _imgui_col(Col.FRAME_BG)

@@ -67,6 +67,7 @@ __all__ = [
 # `from .style import X as _X` because fourteen aliased imports are split into
 # fourteen statements by the import sorter, which buries the one thing this
 # block is trying to say: that these names are that module's, unchanged.
+from .. import boxes
 from .. import style as _style
 from ..style import (
     _PERCENT_SPEC as _PERCENT_SPEC,
@@ -127,12 +128,10 @@ class SliderFloat:
         norm = self.fraction
 
         # Track background
-        p.stroke_rect(x, y, w, h, _style.BORDER, _style.TRACK_BG)
+        boxes.frame(p, x, y, w, h, _style.BORDER, _style.TRACK_BG)
 
         # Filled track progress
-        fill_w = norm * w
-        if fill_w > 0:
-            p.fill_rect(x, y, fill_w, h, _style.THUMB)
+        boxes.part(p, x, y, w, h, 0.0, norm, _style.THUMB)
 
         # Thumb knob, centred on the value: the pointer sets the fraction of
         # the track, so the thumb has to sit *on* that point rather than
@@ -140,7 +139,8 @@ class SliderFloat:
         thumb_w = 8.0
         thumb_x = min(max(x + norm * w - thumb_w * 0.5, x), x + max(w - thumb_w, 0.0))
         thumb_color = _style.THUMB_HELD if self._held else _style.GOLD
-        p.fill_rect(thumb_x, y, thumb_w, h, thumb_color)
+        if not _style.METRICS["slider_fill"]:
+            p.fill_rect(thumb_x, y, thumb_w, h, thumb_color)
 
         # Value text + label
         text_val = _format(self.fmt, self.value)
@@ -220,7 +220,7 @@ class ColorEdit4:
     def draw(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         """Paint the color swatch square and label text."""
         swatch_size = h
-        p.stroke_rect(x, y, swatch_size, swatch_size, _style.BORDER, self.color)
+        boxes.frame(p, x, y, swatch_size, swatch_size, _style.BORDER, self.color)
 
         if self.label:
             p.text(x + swatch_size + 6.0, y, max(w - swatch_size - 6.0, 1.0), h, ALIGN_VCENTER | ALIGN_LEFT, self.label, _style.TEXT)
@@ -416,7 +416,7 @@ class Table:
 
         p.push_clip(x, y, w, h)
 
-        p.stroke_rect(x, y, list_w, header_h, _style.BORDER, _style.HEADER_BG)
+        boxes.frame(p, x, y, list_w, header_h, _style.BORDER, _style.HEADER_BG)
         col_x = x
         for idx, head in enumerate(self.headers):
             cw = widths[idx]
@@ -424,7 +424,7 @@ class Table:
             p.text(col_x + 3.0, y, max(cw - 6.0, 1.0), header_h,
                    ALIGN_VCENTER | ALIGN_LEFT,
                    fit_text(p, f"{head}{sort_mark}", cw - 6.0), _style.GOLD, bold=True)
-            p.stroke_rect(col_x, y, cw, header_h, _style.BORDER, None)
+            boxes.frame(p, col_x, y, cw, header_h, _style.BORDER, None)
             col_x += cw
 
         row_y = y + header_h
@@ -434,7 +434,7 @@ class Table:
                 break
             row_data = self.rows[r_idx]
             bg_color = _style.ROW_SEL if (self.selected_row == r_idx) else (_style.TABLE_ROW_BG if (r_idx % 2 == 0) else _style.TABLE_ROW_BG_ALT)
-            p.stroke_rect(x, row_y, list_w, row_h, _style.BORDER, bg_color)
+            boxes.frame(p, x, row_y, list_w, row_h, _style.BORDER, bg_color)
             col_x = x
             for c_idx in range(num_cols):
                 cw = widths[c_idx]
@@ -510,9 +510,13 @@ class Checkbox:
     def draw(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         """Paint the checkbox square, checkmark and label text."""
         box_size = h * 0.8
-        p.stroke_rect(x, y + (h - box_size) * 0.5, box_size, box_size, _style.BORDER, _style.TRACK_BG)
+        round_look = _style.METRICS["frame_rounding"] > 0.0
+        boxes.frame(p, x, y + (h - box_size) * 0.5, box_size, box_size, _style.BORDER,
+                    _style.CHECK_BG_ON if round_look and self.checked else _style.TRACK_BG)
 
-        if self.checked:
+        if self.checked and round_look:
+            _style.check_mark(p, x, y + (h - box_size) * 0.5, box_size, _style.CHECK_MARK_ON)
+        elif self.checked:
             p.fill_rect(
                 x + box_size * 0.25,
                 y + (h - box_size) * 0.5 + box_size * 0.25,
@@ -556,7 +560,7 @@ class Combo:
         """Paint selector box `< Value >` and label."""
         val_str = self.value
         display = f"{self.label}: < {val_str} >" if self.label else f"< {val_str} >"
-        p.stroke_rect(x, y, w, h, _style.BORDER, _style.BTN_BG)
+        boxes.frame(p, x, y, w, h, _style.BORDER, _style.BTN_BG)
         p.text(x + 4.0, y, max(w - 8.0, 1.0), h, ALIGN_VCENTER | ALIGN_LEFT, display, _style.GOLD)
 
     def press(self, x: float, y: float, box_x: float, box_y: float, box_w: float, box_h: float) -> str:
@@ -576,8 +580,9 @@ class Button:
     def draw(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         """Paint button box and label text."""
         bg = _style.BTN_HELD if self._held else _style.BTN_BG
-        p.stroke_rect(x, y, w, h, _style.BORDER, bg)
-        p.text(x, y, w, h, ALIGN_CENTER, f"[ {self.label} ]", _style.TEXT)
+        boxes.frame(p, x, y, w, h, _style.BORDER, bg)
+        caption = self.label if _style.METRICS["frame_rounding"] > 0.0 else f"[ {self.label} ]"
+        p.text(x, y, w, h, ALIGN_CENTER, caption, _style.TEXT)
 
     def press(self, x: float, y: float, box_x: float, box_y: float, box_w: float, box_h: float) -> bool:
         """Process mouse press. Returns True if hit."""
@@ -602,10 +607,8 @@ class ProgressBar:
 
     def draw(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         """Paint progress bar background, fill and text."""
-        p.stroke_rect(x, y, w, h, _style.BORDER, _style.TRACK_BG)
-        fill_w = self.fraction * w
-        if fill_w > 0:
-            p.fill_rect(x, y, fill_w, h, _style.THUMB)
+        boxes.frame(p, x, y, w, h, _style.BORDER, _style.TRACK_BG)
+        boxes.part(p, x, y, w, h, 0.0, self.fraction, _style.THUMB)
 
         percent_str = _format(self.fmt, self.fraction)
         display = f"{self.label} {percent_str}".strip()
@@ -699,11 +702,12 @@ class Toggle:
         track_w = h * 2.0
         track_h = h * 0.7
         track_y = y + (h - track_h) * 0.5
-        p.stroke_rect(x, track_y, track_w, track_h, _style.BORDER,
-                      _style.CHECK_ON if self.on else _style.TRACK_BG)
+        boxes.frame(p, x, track_y, track_w, track_h, _style.BORDER,
+                    _style.CHECK_ON if self.on else _style.TRACK_BG)
         knob_w = track_w * 0.45
         knob_x = x + (track_w - knob_w) if self.on else x
-        p.fill_rect(knob_x, track_y, knob_w, track_h, _style.GOLD if self.on else _style.DIM)
+        boxes.fill(p, knob_x, track_y, knob_w, track_h, _style.GOLD if self.on else _style.DIM,
+                   "frame_rounding")
         if self.label:
             left = x + track_w + 6.0
             p.text(left, y, max(w - track_w - 6.0, 1.0), h,
@@ -768,7 +772,7 @@ class RadioGroup:
             cell_x = left + idx * cell
             dot = h * 0.5
             dot_y = y + (h - dot) * 0.5
-            p.stroke_rect(cell_x, dot_y, dot, dot, _style.BORDER, _style.TRACK_BG)
+            boxes.frame(p, cell_x, dot_y, dot, dot, _style.BORDER, _style.TRACK_BG)
             if picked:
                 p.fill_rect(cell_x + dot * 0.25, dot_y + dot * 0.25,
                             dot * 0.5, dot * 0.5, _style.THUMB)
@@ -852,9 +856,9 @@ class InputInt:
             label_w = max(w - btn * 2.0 - 40.0, 1.0)
             p.text(x, y, label_w, h, ALIGN_VCENTER | ALIGN_LEFT, self.label, _style.TEXT)
         right = x + w
-        p.stroke_rect(right - btn, y, btn, h, _style.BORDER, _style.BTN_BG)
+        boxes.frame(p, right - btn, y, btn, h, _style.BORDER, _style.BTN_BG)
         p.text(right - btn, y, btn, h, ALIGN_CENTER, "+", _style.TEXT)
-        p.stroke_rect(right - btn * 3.0, y, btn, h, _style.BORDER, _style.BTN_BG)
+        boxes.frame(p, right - btn * 3.0, y, btn, h, _style.BORDER, _style.BTN_BG)
         p.text(right - btn * 3.0, y, btn, h, ALIGN_CENTER, "-", _style.TEXT)
         p.text(right - btn * 3.0, y, btn * 3.0, h, ALIGN_CENTER, str(self.value), _style.GOLD)
 
@@ -925,7 +929,7 @@ class ListBox:
             p.text(x, y, w, head_h, ALIGN_VCENTER | ALIGN_LEFT, self.label, _style.DIM)
             top = y + head_h
         body_h = max(y + h - top, 1.0)
-        p.stroke_rect(x, top, w, body_h, _style.BORDER, _style.TABLE_ROW_BG)
+        boxes.frame(p, x, top, w, body_h, _style.BORDER, _style.TABLE_ROW_BG)
         p.push_clip(x, top, w, body_h)
         row_h = body_h / self.visible_rows
         start = self.first_visible
@@ -1002,8 +1006,8 @@ class Tabs:
             current = idx == self.index
             cell_x = x + idx * cell
             pill_w = cell * 0.92
-            p.stroke_rect(cell_x, y, pill_w, h, _style.BORDER,
-                          _style.HEADER_BG if current else _style.TRACK_BG)
+            boxes.frame(p, cell_x, y, pill_w, h, _style.BORDER,
+                        _style.HEADER_BG if current else _style.TRACK_BG)
             p.text(cell_x, y, pill_w, h, ALIGN_CENTER,
                    fit_text(p, label, pill_w - 4.0),
                    _style.GOLD if current else _style.DIM)
@@ -1065,7 +1069,7 @@ class PlotLines:
 
     def draw(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         """Paint the frame, the staircase and the caption."""
-        p.stroke_rect(x, y, w, h, _style.BORDER, _style.TRACK_BG)
+        boxes.frame(p, x, y, w, h, _style.BORDER, _style.TRACK_BG)
         if len(self.values) >= 2:
             p.push_clip(x, y, w, h)
             step = w / (len(self.values) - 1)
@@ -1122,7 +1126,7 @@ class Histogram:
 
     def draw(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         """Paint the frame, one bar per sample and the caption."""
-        p.stroke_rect(x, y, w, h, _style.BORDER, _style.TRACK_BG)
+        boxes.frame(p, x, y, w, h, _style.BORDER, _style.TRACK_BG)
         if self.values:
             p.push_clip(x, y, w, h)
             low, high = self.range()
@@ -1159,7 +1163,7 @@ class Tooltip:
 
     def draw(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         """Paint the box and its lines."""
-        p.stroke_rect(x, y, w, h, _style.BORDER, _style.TABLE_ROW_BG_ALT)
+        boxes.frame(p, x, y, w, h, _style.BORDER, _style.TABLE_ROW_BG_ALT)
         line_h = p.line_height() * 1.2
         for idx, line in enumerate(self.lines):
             p.text(x + 6.0, y + 4.0 + idx * line_h, max(w - 12.0, 1.0), line_h,
@@ -1238,7 +1242,7 @@ class TextInput:
             p.text(x, y, label_w, h, ALIGN_VCENTER | ALIGN_LEFT, self.label, _style.TEXT)
             left = x + label_w
             box_w = max(w - label_w, 1.0)
-        p.stroke_rect(left, y, box_w, h, _style.BORDER, _style.TRACK_BG)
+        boxes.frame(p, left, y, box_w, h, _style.BORDER, _style.TRACK_BG)
         p.push_clip(left, y, box_w, h)
         if self.field.text:
             from .text_field import paint  # noqa: PLC0415

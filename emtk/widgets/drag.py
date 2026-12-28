@@ -64,6 +64,7 @@ import re
 from collections.abc import Sequence
 
 from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_VCENTER, Painter
+from .. import boxes
 from .. import style as _style
 from ..style import clamp, fit_text, format_value, hit
 
@@ -835,7 +836,7 @@ class _DragScalar:
         self._label_w = (p.text_width(self.label) + _INNER_SPACING) if self.label else 0.0
         frame_w = max(w - self._label_w, 1.0)
         frame = _style.FRAME_BG_ACTIVE if (self._held or self._editing) else _style.FRAME_BG
-        p.stroke_rect(x, y, frame_w, h, _style.BORDER, frame)
+        boxes.frame(p, x, y, frame_w, h, _style.BORDER, frame)
 
         p.push_clip(x, y, frame_w, h)
         if self._editing:

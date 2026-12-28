@@ -67,6 +67,7 @@ from typing import Any
 
 from .. import im_core as _core
 from .. import im_widgets as _w
+from .. import boxes
 from .. import style as _style
 from ..events import ALT_MODIFIER, SHIFT_MODIFIER
 from ..flags import InputTextFlags
@@ -488,8 +489,10 @@ def _calendar(ctx, item_id, value: _dt.date | None, min_date, max_date, first_we
     ctx.draw.add_rect((x0, y0), (x0 + box[2], y0 + box[3]),
                       _sheet_colour("border", _w._col(Col.BORDER)), ctx.style.frame_rounding)
     header = (x0, y0, box[2], m["header_h"])
-    ctx.draw.add_rect_filled((header[0], header[1]), (header[0] + header[2], header[1] + header[3]),
-                             _sheet_colour("header", _w._col(Col.HEADER)), ctx.style.frame_rounding)
+    quiet = _style.METRICS["panel_headers"]
+    boxes.fill(ctx.draw.p, *header, _sheet_colour("header", _w._col_of(ctx, _style.PANEL_HEADER) if quiet
+                                                  else _w._col(Col.HEADER)),
+               ctx.style.frame_rounding, boxes.TOP if quiet else boxes.ALL)
     side = m["cell_h"]
     arrows = (
         (-12, True, (x0 + 1.0, y0 + 1.0, side, side), tr("Previous year", domain="emtk")),
@@ -735,10 +738,8 @@ def _popup_overlay(item_id, anchor, value, min_date, max_date, first_weekday, we
                 ctx.storage["__replay_click__"] = (0, *io.mouse_pos)
             ctx.request_frame()
             return False
-        shadow = ctx.style.window_shadow_size
-        if shadow > 0:
-            ctx.draw.add_rect_filled((x + shadow, y + shadow), (x + w + shadow, y + h + shadow),
-                                     ctx.style.window_shadow_color, ctx.style.frame_rounding)
+        boxes.shadow(ctx.draw.p, x, y, w, h, ctx.style.frame_rounding, ctx.style.window_shadow_size,
+                     ctx.style.window_shadow_color)
         ctx.draw.add_rect_filled((x, y), (x + w, y + h), _w._col(Col.POPUP_BG), ctx.style.frame_rounding)
         ctx.draw.add_rect((x, y), (x + w, y + h), _w._col(Col.BORDER), ctx.style.frame_rounding)
         saved = ctx.layout

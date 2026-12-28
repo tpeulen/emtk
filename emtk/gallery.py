@@ -295,7 +295,7 @@ class Page:
     """One page of the gallery: a title, a size and a ``draw(box)`` run inside a frame."""
 
     def __init__(self, title: str, size: tuple[float, float], draw: Callable[[Any], None],
-                 clicks: tuple = (), hover: tuple | None = None) -> None:
+                 clicks: tuple = (), hover: tuple | None = None, behind: bool = False) -> None:
         self.title = title
         self.size = size
         self.draw = draw
@@ -303,6 +303,8 @@ class Page:
         #: the picture is taken: a menu nobody opened shows nothing.
         self.clicks = clicks
         self.hover = hover
+        #: A window here shows what lies behind it, blurred, from the frame it opened in.
+        self.behind = behind
 
 
 class _FormModel:
@@ -414,8 +416,8 @@ class Pages:
             Page("Small plots", (930.0, 300.0), self.small_plots),
             Page("Docks", (760.0, 420.0), self.docks),
             Page("Menus", (420.0, 250.0), self.menus, clicks=("menu",), hover="item"),
-            Page("Dialog", (520.0, 260.0), self.dialog),
-            Page("Question", (520.0, 260.0), self.question),
+            Page("Dialog", (520.0, 260.0), self.dialog, behind=True),
+            Page("Question", (520.0, 260.0), self.question, behind=True),
             Page("Messages", (720.0, 380.0), self.messages, hover="tip"),
             Page("Text", (560.0, 420.0), self.text),
             Page("Dates", (520.0, 330.0), self.dates),
@@ -818,19 +820,30 @@ def draw_page(painter, page: Page, io=None, storage: dict | None = None,
 def picture(title: str, painter: Callable[[int, int], Any] | None = None, frames: int = 24):
     """The page *title* as it looks at rest, its menu open and its tooltip up, in the current theme.
 
-    *painter* makes the canvas from a width and a height (default:
-    :class:`emtk.testing.PixelPainter`); the last one drawn on is returned.
+    *painter* makes the canvas from a width and a height; the last one drawn on is returned.
+    The default is a :class:`emtk.testing.PixelPainter` of twice the size, as on a sharp
+    screen, in the interface face.
     """
-    if painter is None:
-        from .testing import PixelPainter as painter  # noqa: PLC0415
+    sharp = painter is None
+    if sharp:
+        from .painter import adopt_interface_font  # noqa: PLC0415
+        from .scaled_painter import ScaledPainter  # noqa: PLC0415
+        from .testing import PixelPainter  # noqa: PLC0415
+
+        def painter(width: int, height: int):
+            canvas = ScaledPainter(PixelPainter(width * 2, height * 2), 2.0)
+            adopt_interface_font(canvas)
+            return canvas
 
     pages = Pages()
     page = pages.page(title)
     io, storage = _core.IO(), {}
     io.wall_clock, io.delta_time = False, 0.1      # tooltips wait: by frames here, not by the clock
 
-    def frame():
+    def frame(seen: bool = not sharp or page.behind):
         canvas = painter(round(page.size[0]) + 16, round(page.size[1]) + 16)
+        if not seen:                        # a frame before the last: nobody looks at its pixels
+            canvas.push_clip(0.0, 0.0, 0.0, 0.0)
         draw_page(canvas, page, io=io, storage=storage)
         return canvas
 
@@ -850,9 +863,10 @@ def picture(title: str, painter: Callable[[int, int], Any] | None = None, frames
         frame()
     if page.hover:
         io.mouse_pos = middle(page.hover)
-    for _ in range(frames):
-        canvas = frame()
-    return canvas
+    for _ in range(frames - 1):
+        frame()
+    canvas = frame(True)
+    return canvas.painter if sharp else canvas
 
 
 def make_app():
@@ -869,10 +883,12 @@ def make_app():
         im.begin("pages", (x, y, 130.0, h))
         from . import theme  # noqa: PLC0415
 
-        light = theme.is_light()
-        changed, light = im.checkbox("Light theme", light)
+        names = list(theme.THEMES)
+        at = names.index(theme.current_theme()) if theme.current_theme() in names else -1
+        im.set_next_item_width(-1.0)
+        changed, at = im.combo("##theme", at, names)
         if changed:
-            theme.apply_theme("light" if light else "dark")
+            theme.apply_theme(names[at])
         im.separator()
         for page in pages.pages:
             if im.selectable(page.title, page.title == chosen["page"]):

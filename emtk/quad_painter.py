@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from dataclasses import replace
 
 import numpy as np
 
@@ -230,6 +231,7 @@ class QuadPainter:
         self._base_font_scale = float(font_scale)
         self._font_scale = float(font_scale)
         self._font_spec = None
+        self._font_asked = (None, 0.0)
         self._font_size_ratio = 1.0
         self._font_bold = False
         self._data: list[float] = []
@@ -300,7 +302,7 @@ class QuadPainter:
         #: ``None`` to decline. emtk never looks inside the handle -- where
         #: an image lives is the host's knowledge (an atlas it owns), which
         #: is why this is a hook rather than a table.
-        self.image_uv_resolver = None
+        self._image_uv_resolver = None
         self._image_quads = []
         self._image_triangles = []
         #: Advance width of one character, in logical pixels.
@@ -340,13 +342,32 @@ class QuadPainter:
         self._glyph_h = atlas.cell[1] * self._shrink
 
     def set_font(self, value=None, size=0.0) -> None:
-        """Select an actual family/style, with size in points."""
+        """Select an actual family/style, with size in points.
+
+        A painter without a place for glyphs (:attr:`image_uv_resolver`) keeps the baked face
+        for text nobody chose a face for.
+        """
         from .font_render import font_spec
         spec = font_spec(value, size)
+        self._font_asked = (value, size)
+        named = value.get("family") if isinstance(value, dict) else value
+        if self._image_uv_resolver is None and not named:
+            spec = replace(spec, family="monospace")
         self._font_spec = spec if spec.family != "monospace" else None
         self._font_bold = spec.bold
         self._font_size_ratio = spec.size / self._atlas.font_pt if self._font_spec is None else 1.0
         self._refresh_text_metrics()
+
+    @property
+    def image_uv_resolver(self):
+        """Where the host put an image: ``handle -> ((u0, v0), (u1, v1))``, or ``None``."""
+        return self._image_uv_resolver
+
+    @image_uv_resolver.setter
+    def image_uv_resolver(self, resolve) -> None:
+        had, self._image_uv_resolver = self._image_uv_resolver, resolve
+        if (had is None) != (resolve is None):
+            self.set_font(*self._font_asked)
 
     # -- output ------------------------------------------------------------
 

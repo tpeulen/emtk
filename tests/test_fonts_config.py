@@ -30,7 +30,8 @@ def _installed(*families):
 # -- defaults are today's look ------------------------------------------------ #
 def test_defaults_are_the_type_scale_as_it_was():
     cfg = fonts.config()
-    assert cfg.ui.family == "monospace" and cfg.code.family == "monospace"
+    assert cfg.ui.family == "theme" and fonts.role_family("ui") == "monospace"
+    assert cfg.code.family == "monospace"
     assert cfg.prose.family == "prose" and cfg.heading.bold and cfg.zoom == 1.0
     body = type_scale.size_pt("body")
     assert body == pytest.approx(type_scale._baked_pt())
@@ -205,11 +206,17 @@ def test_a_new_painter_adopts_the_interface_face():
     family = _installed("Verdana", "DejaVu Sans", "Arial", "Helvetica")
     if family is None:
         pytest.skip("no proportional face installed")
-    baked = QuadPainter().text_width("iiii")
+    def width(place=lambda handle: ((0.0, 0.0), (1.0, 1.0))):
+        painter = QuadPainter()
+        painter.image_uv_resolver = place
+        return painter.text_width("iiii")
+
+    baked = width()
     fonts.update(ui=family)
-    assert QuadPainter().text_width("iiii") != pytest.approx(baked)
+    assert width() != pytest.approx(baked)
+    assert width(None) == pytest.approx(baked), "nowhere to put the glyphs of another face"
     fonts.reset()
-    assert QuadPainter().text_width("iiii") == pytest.approx(baked)
+    assert width() == pytest.approx(baked)
 
 
 def test_the_editor_draws_in_the_code_role_unless_its_host_pushed_a_font():

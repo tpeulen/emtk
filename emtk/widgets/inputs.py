@@ -36,6 +36,7 @@ import re
 from collections.abc import Callable, Sequence
 
 from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_VCENTER, Painter
+from .. import boxes
 from .. import style as _style
 from ..style import clamp, fit_text, format_value, hit
 from .text_field import TextField, paint as paint_field
@@ -524,8 +525,8 @@ class InputScalar:
         field_w = max(box_w - button * 2.0, 1.0)
         self._box = (left, field_w, button)
 
-        p.stroke_rect(left, y, field_w, h, _style.BORDER,
-                      _style.FRAME_BG_ACTIVE if self.editing else _style.FRAME_BG)
+        boxes.frame(p, left, y, field_w, h, _style.BORDER,
+                    _style.FRAME_BG_ACTIVE if self.editing else _style.FRAME_BG)
         p.push_clip(left, y, field_w, h)
         if self.editing:
             paint_field(p, self.field, left, y, field_w, h, _style.TEXT, _style.GOLD)
@@ -536,9 +537,9 @@ class InputScalar:
 
         if button:
             minus_x = left + field_w
-            p.stroke_rect(minus_x, y, button, h, _style.BORDER, _style.BUTTON)
+            boxes.frame(p, minus_x, y, button, h, _style.BORDER, _style.BUTTON)
             p.text(minus_x, y, button, h, ALIGN_CENTER, "-", _style.TEXT)
-            p.stroke_rect(minus_x + button, y, button, h, _style.BORDER, _style.BUTTON)
+            boxes.frame(p, minus_x + button, y, button, h, _style.BORDER, _style.BUTTON)
             p.text(minus_x + button, y, button, h, ALIGN_CENTER, "+", _style.TEXT)
 
     def _geometry(self, box_x: float, box_w: float, box_h: float) -> tuple[float, float, float]:
@@ -1022,7 +1023,7 @@ class InputTextWithHint:
                    fit_text(p, self.label, label_w), _style.TEXT)
             left = x + label_w
             box_w = max(w - label_w, 1.0)
-        p.stroke_rect(left, y, box_w, h, _style.BORDER, _style.FRAME_BG)
+        boxes.frame(p, left, y, box_w, h, _style.BORDER, _style.FRAME_BG)
         p.push_clip(left, y, box_w, h)
         showing = self.showing_hint
         p.text(left + 4.0, y, max(box_w - 8.0, 1.0), h, ALIGN_VCENTER | ALIGN_LEFT,
@@ -1401,7 +1402,7 @@ class InputTextMultiline:
         self._geometry = (x, top_y, w, body_h, line_h)
         self._measure = p.text_width
 
-        p.stroke_rect(x, top_y, w, body_h, _style.BORDER, _style.FRAME_BG)
+        boxes.frame(p, x, top_y, w, body_h, _style.BORDER, _style.FRAME_BG)
         p.push_clip(x, top_y, w, body_h)
         for offset in range(rows):
             index = self.top + offset

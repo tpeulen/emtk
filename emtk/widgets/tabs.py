@@ -43,7 +43,7 @@ from collections.abc import Sequence
 from functools import cmp_to_key
 from typing import NamedTuple
 
-from .. import style
+from .. import boxes, style
 from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_VCENTER, Painter
 
 __all__ = [
@@ -420,9 +420,12 @@ class TabItem:
         # the frame below it.
         top = y + 1.0
         body = max(h - 1.0, 1.0)
-        p.stroke_rect(x, top, w, body, style.BORDER, fill)
-        if self.selected and not self.button:
-            p.fill_rect(x, top, w, max(1.0, h * 0.09), style.NAV_CURSOR)
+        if style.METRICS["tab_rounding"] > 0.0:
+            boxes.fill(p, x, top, w, body, fill, "tab_rounding", boxes.TOP)
+        else:
+            p.stroke_rect(x, top, w, body, style.BORDER, fill)
+            if self.selected and not self.button:
+                p.fill_rect(x, top, w, max(1.0, h * 0.09), style.NAV_CURSOR)
 
         button_box = self.close_button_box(p, x, y, w, h)
         self._close_size = button_box[2] if button_box else 0.0
@@ -939,8 +942,8 @@ class TabBar:
 
         if self._popup_box is not None:
             box_x, box_y, box_w, box_h = self._popup_box
-            p.stroke_rect(box_x, box_y + 1.0, box_w, max(box_h - 1.0, 1.0),
-                          style.BORDER, style.FRAME_BG)
+            boxes.frame(p, box_x, box_y + 1.0, box_w, max(box_h - 1.0, 1.0),
+                        style.BORDER, style.FRAME_BG)
             p.text(box_x, box_y, box_w, box_h, ALIGN_CENTER, "▾", style.DIM)
 
         vis_x, vis_y, vis_w, vis_h = self._visible
@@ -961,8 +964,8 @@ class TabBar:
                 self._scroll_boxes, ("◀", "▶"), (can_scroll_left, can_scroll_right)
             ):
                 box_x, box_y, box_w, box_h = box
-                p.stroke_rect(box_x, box_y + 1.0, box_w, max(box_h - 1.0, 1.0),
-                              style.BORDER, style.FRAME_BG)
+                boxes.frame(p, box_x, box_y + 1.0, box_w, max(box_h - 1.0, 1.0),
+                            style.BORDER, style.FRAME_BG)
                 glyph_col = style.TEXT if enabled else style.TEXT_DISABLED
                 p.text(box_x, box_y, box_w, box_h, ALIGN_CENTER, glyph, glyph_col)
 
@@ -979,13 +982,13 @@ class TabBar:
         width = max(p.text_width(one.label) for one in rows) + PAD_X * 3.0
         width = min(max(width, 40.0), max(w, 40.0))
         top = y + h
-        p.stroke_rect(x, top, width, row_h * len(rows), style.BORDER, style.POPUP_BG)
+        boxes.popup(p, x, top, width, row_h * len(rows), style.BORDER, style.POPUP_BG)
         p.push_clip(x, top, width, row_h * len(rows))
         try:
             for at, one in enumerate(rows):
                 row_y = top + at * row_h
                 if one is self._selected:
-                    p.fill_rect(x, row_y, width, row_h, style.HEADER)
+                    boxes.row(p, x, row_y, width, row_h, style.HEADER)
                 p.text(x + PAD_X, row_y, max(width - PAD_X * 2.0, 1.0), row_h,
                        ALIGN_LEFT | ALIGN_VCENTER,
                        style.fit_text(p, one.label, max(width - PAD_X * 2.0, 1.0)),

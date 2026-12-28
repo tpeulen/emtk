@@ -428,7 +428,7 @@ def gallery_page(title: str, theme_name: str, folder: pathlib.Path = OUT / "gall
 
     from emtk import gallery, theme
 
-    before = "light" if theme.is_light() else "dark"
+    before = theme.current_theme()
     theme.apply_theme(theme_name)
     try:
         painter = gallery.picture(title)

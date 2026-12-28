@@ -35,7 +35,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from .. import style
+from .. import boxes, style
 from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_VCENTER, Painter
 from .basic import ScrollBar
 
@@ -215,7 +215,7 @@ class Selectable:
                 colour = style.HEADER
             if self.disabled:
                 colour = style.with_alpha(colour, _alpha_of(colour) // 2)
-            p.fill_rect(frame_x, y, frame_w, h, colour)
+            boxes.row(p, frame_x, y, frame_w, h, colour)
         p.push_clip(frame_x, y, frame_w, h)
         room = max(w - 8.0, 1.0)
         p.text(x + 4.0, y, room, h, ALIGN_LEFT | ALIGN_VCENTER,
@@ -384,7 +384,7 @@ class CollapsingHeader:
             bg = style.HEADER_HOVERED
         else:
             bg = style.HEADER
-        p.stroke_rect(x, y, w, h, style.BORDER, bg)
+        boxes.frame(p, x, y, w, h, style.BORDER, bg)
         arrow = "v " if self.expanded else "> "
         room = max(w - 8.0, 1.0)
         if self.closable:
@@ -396,7 +396,7 @@ class CollapsingHeader:
                style.fit_text(p, f"{arrow}{self.label}", room), style.TEXT, bold=True)
         if self.closable:
             btn_x, btn_y, btn_w, btn_h = self.close_box(x, y, w, h)
-            p.stroke_rect(btn_x, btn_y, btn_w, btn_h, style.BORDER, style.BUTTON)
+            boxes.frame(p, btn_x, btn_y, btn_w, btn_h, style.BORDER, style.BUTTON)
             p.text(btn_x, btn_y, btn_w, btn_h, ALIGN_CENTER, "x", style.TEXT)
         p.pop_clip()
 
@@ -1086,7 +1086,7 @@ class TypingSelect:
         """
         if not self.buffer or self.single_char_mode:
             return
-        p.stroke_rect(x, y, w, h, style.BORDER, style.POPUP_BG)
+        boxes.popup(p, x, y, w, h, style.BORDER, style.POPUP_BG)
         room = max(w - 8.0, 1.0)
         p.text(x + 4.0, y, room, h, ALIGN_LEFT | ALIGN_VCENTER,
                style.fit_text(p, self.buffer, room), style.GOLD)

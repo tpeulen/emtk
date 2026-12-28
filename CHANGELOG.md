@@ -2,6 +2,34 @@
 
 What a program that uses emtk gains or has to know, newest version first.
 
+## 0.1.63
+
+### New
+
+- **A new look, and themes that carry all of it.** `dark` and `light` are drawn in the manner of Blender: neutral
+  greys, round corners, sections as cards, one blue, soft shadows, quiet tabs, text in Inter, which comes with emtk.
+  An application takes the new look without a change. The look so far is there as `classic_dark` and `classic_light`;
+  `$EMTK_THEME` names the theme to start in, and `theme.apply_theme(name)` switches at any time.
+- A theme (`emtk.theme.Theme`) has measures (corner radii, padding, spacing, shadow), faces and button colours beside
+  its palette. `theme.register_theme(name, palette, base=..., metrics=...)` makes one from a few changes to another,
+  and a style sheet gives what it names and takes the rest from `dark` or `light`. `palette, border = THEMES[name]`
+  still works. The manual has a page on themes.
+- `emtk.boxes` draws fields, cards, rows, shadows and pop-ups with the corners of the theme, for widgets of one's own.
+- The generic font family `theme` is the interface face of the theme. A face chosen in the font settings goes before it.
+
+### Changed
+
+- An `ImApp` applies the default theme when nobody has applied one. A program that draws with a painter and widgets
+  only keeps the classic look until it calls `theme.apply_theme`.
+- The buttons of a question take the green, red and amber of the theme (`message_dialog.role_colours`).
+- `gallery.picture` draws at twice the size in the interface face, as a sharp screen shows it.
+
+### Repaired
+
+- A GPU painter without a place for glyphs raised an error when a font was set for the interface. It keeps the baked
+  face now for text nobody chose a face for.
+- A link whose colour has no brighter shade did not change under the pointer.
+
 ## 0.1.62
 
 ### Repaired

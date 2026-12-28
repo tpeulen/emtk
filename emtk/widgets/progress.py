@@ -46,7 +46,7 @@ from __future__ import annotations
 
 import time
 
-from .. import style
+from .. import boxes, style
 from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_VCENTER
 
 __all__ = ["ProgressOverlay"]
@@ -301,8 +301,11 @@ class ProgressOverlay:
         # not accepting input.
         painter.fill_rect(0, 0, width, height, (0, 0, 0, 140))
 
-        painter.fill_rect(px, py, panel_w, panel_h, style.WINDOW_BG)
-        painter.stroke_rect(px, py, panel_w, panel_h, style.BORDER)
+        if style.METRICS["window_rounding"] > 0.0:
+            boxes.popup(painter, px, py, panel_w, panel_h, style.BORDER, style.WINDOW_BG)
+        else:
+            painter.fill_rect(px, py, panel_w, panel_h, style.WINDOW_BG)
+            painter.stroke_rect(px, py, panel_w, panel_h, style.BORDER)
 
         text_x = px + pad
         text_w = panel_w - 2 * pad
@@ -316,7 +319,7 @@ class ProgressOverlay:
 
         y += line + pad * 0.4
         bar_w = panel_w - 2 * pad
-        painter.fill_rect(text_x, y, bar_w, bar_h, style.FRAME_BG)
+        boxes.fill(painter, text_x, y, bar_w, bar_h, style.FRAME_BG, "frame_rounding")
         if self.fraction is None:
             # Indeterminate: a block that sweeps. It says "working" without
             # claiming a proportion nobody measured.
@@ -326,8 +329,8 @@ class ProgressOverlay:
                 text_x + (bar_w + span) * phase - span, y, span, bar_h, style.SLIDER_GRAB
             )
         elif self.fraction > 0.0:
-            painter.fill_rect(text_x, y, bar_w * self.fraction, bar_h, style.SLIDER_GRAB)
-        painter.stroke_rect(text_x, y, bar_w, bar_h, style.BORDER)
+            boxes.part(painter, text_x, y, bar_w, bar_h, 0.0, self.fraction, style.SLIDER_GRAB)
+        boxes.frame(painter, text_x, y, bar_w, bar_h, style.BORDER)
 
         y += bar_h + pad * 0.3
         status = self.status_text()
@@ -342,8 +345,8 @@ class ProgressOverlay:
             btn_h = line + pad * 0.4
             bx = px + panel_w - pad - btn_w
             by = py + panel_h - pad - btn_h + pad * 0.35
-            painter.fill_rect(bx, by, btn_w, btn_h, style.BUTTON)
-            painter.stroke_rect(bx, by, btn_w, btn_h, style.BORDER)
+            boxes.fill(painter, bx, by, btn_w, btn_h, style.BUTTON, "frame_rounding")
+            boxes.frame(painter, bx, by, btn_w, btn_h, style.BORDER)
             painter.text(bx, by, btn_w, btn_h, ALIGN_CENTER, label, style.TEXT)
             self._cancel_rect = (bx, by, btn_w, btn_h)
 

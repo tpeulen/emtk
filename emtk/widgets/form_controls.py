@@ -23,6 +23,7 @@ from collections.abc import Sequence
 
 from .. import im_widgets as _w
 from .. import keys as _keys
+from .. import boxes
 from .. import style as _style
 from ..events import ALT_MODIFIER, CONTROL_MODIFIER, META_MODIFIER, SHIFT_MODIFIER
 from ..i18n import tr
@@ -62,8 +63,12 @@ def checkbox_tristate(label: str, value: bool | None,
     box, lines, line_h = _w._labelled_row(ctx, height, shown)
     item_id = ctx.get_id(label)
     hovered, held, pressed = ctx.button_behavior(box, item_id)
-    mark = (box[0], box[1], height, height)
-    fill = _w._paint_field(ctx, mark, None, hovered, held)
+    mark = _w._check_box(box, height)
+    if value is not False and not pressed and _style.CHECK_BG_ON != _style.FRAME_BG:
+        fill = _w._on_fill(ctx, hovered)
+        boxes.fill(ctx.draw.p, *mark, fill, ctx.style.frame_rounding)
+    else:
+        fill = _w._paint_field(ctx, mark, None, hovered, held)
     _w._nav_ring(ctx, box, item_id, outside=2.0)
     new = value
     if pressed:
@@ -71,11 +76,12 @@ def checkbox_tristate(label: str, value: bool | None,
             new = None if value is False else value is None
         else:
             new = not bool(value) if value is not None else True
-    ink = _w._ink_on(ctx, fill, preferred=_w._col(Col.CHECK_MARK))
-    pad = height * 0.28
+    ink = _w._on_ink(ctx, fill)
+    side = mark[2]
+    pad = side * 0.28
     if new is None:
-        ctx.draw.add_rect_filled((mark[0] + pad, mark[1] + height * 0.42),
-                                 (mark[0] + height - pad, mark[1] + height * 0.58), ink)
+        ctx.draw.add_rect_filled((mark[0] + pad, mark[1] + side * 0.42),
+                                 (mark[0] + side - pad, mark[1] + side * 0.58), ink)
     elif new:
         _w._check_mark(ctx, mark, ink)
     _w._draw_label_lines(ctx, box, height, lines, line_h)
@@ -199,16 +205,15 @@ def input_text_completer(label: str, value: str, candidates: Sequence[str], hint
 
     def draw(octx) -> bool:
         oio = octx.io
-        octx.draw.add_rect_filled((x, y), (x + width, y + height), _w._col(Col.POPUP_BG))
-        octx.draw.add_rect((x, y), (x + width, y + height), _w._col(Col.BORDER))
+        boxes.popup(octx.draw.p, x, y, width, height, _w._col(Col.BORDER), _w._col(Col.POPUP_BG))
         hot = -1
         if oio.mouse_pos != (-1.0, -1.0) and _style.hit(*oio.mouse_pos, *rect):
             hot = int((oio.mouse_pos[1] - y - 1.0) // row_h)
         for index, entry in enumerate(offered):
             ry = y + 1.0 + index * row_h
             if index == highlight or index == hot:
-                octx.draw.add_rect_filled((x + 1.0, ry), (x + width - 1.0, ry + row_h),
-                                          _w._col(Col.HEADER_HOVERED if index == hot else Col.HEADER))
+                boxes.row(octx.draw.p, x + 1.0, ry, width - 2.0, row_h,
+                          _w._col(Col.HEADER_HOVERED if index == hot else Col.HEADER))
             shown = _w._elided(octx, entry, width - 2.0 * pad_x)
             octx.draw.add_text((x + pad_x, ry + pad_y / 2.0), _w._col(Col.TEXT), shown)
         if oio.mouse_released[0] and store.pop("pressed", False):

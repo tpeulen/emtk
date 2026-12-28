@@ -44,12 +44,14 @@ from typing import Any
 
 from . import im_core as _core
 from . import im_widgets as _w
+from . import style as _style
+from . import theme as _theme
 from .dialog_window import DialogWindow
 from .i18n import mark, tr
 from .keys import KEY_ENTER, KEY_ESCAPE, KEY_RETURN
 
 __all__ = ["CONFIRM_COLOURS", "KEY_ROLES", "KINDS", "MessageDialogs", "Question", "ROLE_COLOURS",
-           "auto_answer"]
+           "auto_answer", "role_colours"]
 
 _log = logging.getLogger("emtk.message_dialog")
 
@@ -58,12 +60,25 @@ KINDS = ("message", "confirm", "choice", "text")
 
 #: Button colours by role (button, hovered, pressed, text): go ahead green, the negative answer
 #: red, backing out yellow. White text on green and red, dark text on yellow -- each at a WCAG
-#: contrast above 4.5, in the light and the dark theme alike.
+#: contrast above 4.5, in the light and the dark theme alike. A theme with button colours of its
+#: own (:attr:`emtk.theme.Theme.roles`) gives its ``success``, ``danger`` and ``warning``.
 ROLE_COLOURS = {
     "yes": ((46, 125, 50, 255), (56, 142, 60, 255), (27, 94, 32, 255), (255, 255, 255, 255)),
     "no": ((183, 28, 28, 255), (198, 40, 40, 255), (140, 18, 18, 255), (255, 255, 255, 255)),
     "cancel": ((240, 190, 30, 255), (250, 205, 60, 255), (205, 160, 20, 255), (25, 25, 25, 255)),
 }
+_THEME_ROLES = {"yes": "success", "no": "danger", "cancel": "warning"}
+
+
+def role_colours(role: str) -> tuple | None:
+    """Fill, hovered, pressed and text colour of an answer's button in the theme in effect."""
+    themed = _style.BUTTON_ROLES.get(_THEME_ROLES.get(role, ""))
+    if themed is None or themed == _theme.CLASSIC_ROLES.get(_THEME_ROLES[role]):
+        return ROLE_COLOURS.get(role)
+    colours = themed.resolve(_style.WINDOW_BG) if hasattr(themed, "resolve") else themed
+    return (colours.fill, colours.hovered, colours.active, colours.text)
+
+
 #: The role of a button by its key, for every question: Yes/Save/OK go ahead, No/Don't Save/Skip
 #: are the negative answer, Cancel backs out. A question may name others (``roles=``).
 KEY_ROLES = {
@@ -365,7 +380,7 @@ class MessageDialogs:
             if index:
                 _w.same_line()
             role = (question.roles or {}).get(key) or KEY_ROLES.get(key)
-            colours = ROLE_COLOURS.get(role) if role else None
+            colours = role_colours(role) if role else None
             if colours:
                 for which, colour in zip((_core.Col.BUTTON, _core.Col.BUTTON_HOVERED,
                                           _core.Col.BUTTON_ACTIVE, _core.Col.TEXT), colours):

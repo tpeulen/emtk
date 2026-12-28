@@ -49,6 +49,7 @@ from __future__ import annotations
 import math
 
 from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_VCENTER, Colour, Painter
+from .. import boxes
 from .. import style as _style
 from ..style import clamp, disc, fit_text, hit
 
@@ -343,7 +344,7 @@ class SmallButton:
         """
         frame_h = min(h, p.line_height())
         frame_y = y + (h - frame_h) * 0.5
-        p.stroke_rect(x, frame_y, w, frame_h, _style.BORDER, self.state.background())
+        boxes.frame(p, x, frame_y, w, frame_h, _style.BORDER, self.state.background())
         p.text(x, frame_y, w, frame_h, ALIGN_CENTER,
                fit_text(p, self.label, w - _FRAME_PAD_X * 2.0), _style.TEXT)
 
@@ -445,7 +446,7 @@ class ArrowButton:
         x, y, w, h : float
             The box.
         """
-        p.stroke_rect(x, y, w, h, _style.BORDER, self.state.background())
+        boxes.frame(p, x, y, w, h, _style.BORDER, self.state.background())
         _arrow(p, x + w * 0.5, y + h * 0.5, min(w, h), self.direction, _style.TEXT)
 
     def hover(self, x: float, y: float, box_x: float, box_y: float,
@@ -538,14 +539,16 @@ class CheckboxFlags:
         """
         square = min(h, max(w, 1.0))
         square_y = y + (h - square) * 0.5
-        p.stroke_rect(x, square_y, square, square, _style.BORDER,
-                      self.state.background(_style.FRAME_BG, _style.FRAME_BG_HOVERED, _style.FRAME_BG_ACTIVE))
+        ground = self.state.background(_style.FRAME_BG, _style.FRAME_BG_HOVERED, _style.FRAME_BG_ACTIVE)
+        if self.all_on and not self.mixed and _style.CHECK_BG_ON != _style.FRAME_BG:
+            ground = _style.CHECK_BG_ON
+        boxes.frame(p, x, square_y, square, square, _style.BORDER, ground)
         if self.mixed:
             pad = max(1.0, math.trunc(square / 3.6))
             p.fill_rect(x + pad, square_y + pad, square - pad * 2.0, square - pad * 2.0, _style.CHECK_MARK)
         elif self.all_on:
             pad = max(1.0, math.trunc(square / 6.0))
-            _check_mark(p, x + pad, square_y + pad, square - pad * 2.0, _style.CHECK_MARK)
+            _check_mark(p, x + pad, square_y + pad, square - pad * 2.0, _style.CHECK_MARK_ON)
         if self.label:
             left = x + square + _INNER_SPACING
             p.text(left, y, max(x + w - left, 1.0), h, ALIGN_VCENTER | ALIGN_LEFT,

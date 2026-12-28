@@ -40,6 +40,7 @@ from .drawlist import DrawList
 from .events import LEFT_BUTTON, MIDDLE_BUTTON, RIGHT_BUTTON
 from .keys import KEY_ENTER, KEY_RETURN, KEY_SPACE
 from . import boxes
+from . import style as _style
 from .layout import Layout, LayoutStyle
 from .painter import Painter, clip_depth
 from .style import hit
@@ -333,22 +334,16 @@ class Col:
 def _metric(name: str):
     """A field of :class:`Style` that starts as the theme has it (:data:`emtk.style.METRICS`)."""
     def value():
-        from . import style as _style
-
         return _style.METRICS[name]
 
     return field(default_factory=value)
 
 
 def _default_shadow() -> tuple:
-    from . import style as _style
-
     return tuple(_style.SHADOW)
 
 
 def _default_colors() -> dict[int, tuple]:
-    from . import style as _style
-
     return {
         Col.TEXT: _style.TEXT,
         Col.TEXT_DISABLED: _style.TEXT_DISABLED,
@@ -1551,8 +1546,13 @@ class Context:
         window.padding = (pad_x, pad_y)
         self.layout = Layout(self.p, x + pad_x, y + pad_y, max(w - 2.0 * pad_x, 0.0),
                              max(h - 2.0 * pad_y, 0.0), style=self.layout.style)
-        if not flags & _WF.NO_BACKGROUND and self.style.window_shadow_size > 0:
-            boxes.shadow(self.p, *window.box, self.style.window_rounding,
+        bx, by, bw, bh = self.box
+        # a window that fills the frame is the frame: no shadow to cast and no corners to cut
+        floats = not (x <= bx and y <= by and x + w >= bx + bw and y + h >= by + bh)
+        rounding = self.style.window_rounding if floats else 0.0
+        framed = floats or not _style.METRICS["soft_shadow"]
+        if not flags & _WF.NO_BACKGROUND and self.style.window_shadow_size > 0 and framed:
+            boxes.shadow(self.p, *window.box, rounding,
                          self.style.window_shadow_size, self.style.window_shadow_color)
         self.p.push_clip(*window.box)
         if not flags & _WF.NO_BACKGROUND:
@@ -1561,9 +1561,8 @@ class Context:
             # through its contents. NoBackground is the way out.
             bg_role = Col.MENU_BAR_BG if (flags & _WF.MENU_BAR) else Col.WINDOW_BG
             bg = self.style.color(bg_role)
-            rounding = self.style.window_rounding
             boxes.fill(self.p, *window.box, (*tuple(bg)[:3], round(255 * opacity)), rounding)
-            if self.style.window_border_size > 0.0:
+            if self.style.window_border_size > 0.0 and framed:
                 boxes.outline(self.p, *window.box, self.style.color(Col.BORDER), rounding,
                               self.style.window_border_size)
         return True
@@ -1750,8 +1749,6 @@ class Context:
             thumb_y = bar_y + (travel * (curr_s / max_s) if max_s > 0 else 0.0)
 
             # Draw track background
-            from . import style as _style  # noqa: PLC0415
-
             if _style.SCROLL_TRACK[3] > 0:
                 self.p.fill_rect(bar_x, bar_y, 8.0, bar_h, _style.SCROLL_TRACK)
 

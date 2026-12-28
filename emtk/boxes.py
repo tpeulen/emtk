@@ -12,10 +12,10 @@ import math
 from functools import lru_cache
 
 from . import style as _style
-from .painter import fill_convex, polyline
+from .painter import fill_convex, line, polyline
 
-__all__ = ["ALL", "BOTTOM", "LEFT", "RIGHT", "TOP", "fill", "frame", "outline", "popup", "row",
-           "rounded_points", "shadow"]
+__all__ = ["ALL", "BOTTOM", "LEFT", "RIGHT", "TOP", "fill", "frame", "grip", "outline", "part", "popup",
+           "row", "rounded_points", "shadow"]
 
 _TL, _TR, _BL, _BR, _NONE = 1 << 4, 1 << 5, 1 << 6, 1 << 7, 1 << 8
 TOP, BOTTOM, LEFT, RIGHT = _TL | _TR, _BL | _BR, _TL | _BL, _TR | _BR
@@ -45,6 +45,14 @@ def rounded_points(x: float, y: float, w: float, h: float, rounding: float,
     return points
 
 
+def _square(p, x, y, w, h, edge, inside, width: float) -> None:
+    """The painter's outlined rectangle; *width* is named only when it is not the usual one."""
+    if width == 1.0:
+        p.stroke_rect(x, y, w, h, edge, inside)
+    else:
+        p.stroke_rect(x, y, w, h, edge, inside, width=width)
+
+
 def fill(p, x, y, w, h, colour, rounding: float | str = 0.0, corners: int = ALL) -> None:
     """A filled box. *rounding* is a radius or the name of one in :data:`emtk.style.METRICS`."""
     if isinstance(rounding, str):
@@ -61,7 +69,10 @@ def outline(p, x, y, w, h, colour, rounding: float | str = 0.0, width: float = 1
     if isinstance(rounding, str):
         rounding = _style.METRICS[rounding]
     if rounding <= 0.0 or not corners & ALL:
-        p.stroke_rect(x, y, w, h, colour, None, width=width)
+        if width == 1.0:
+            p.stroke_rect(x, y, w, h, colour)
+        else:
+            p.stroke_rect(x, y, w, h, colour, width=width)
     elif w > width and h > width:
         half = width * 0.5
         polyline(p, rounded_points(x + half, y + half, w - width, h - width,
@@ -79,11 +90,14 @@ def frame(p, x, y, w, h, edge, inside=None, *, rounding: float | str = "frame_ro
     if isinstance(rounding, str):
         rounding = _style.METRICS[rounding]
     if rounding <= 0.0:
-        p.stroke_rect(x, y, w, h, edge, inside, width=width)
+        if inside is None:
+            outline(p, x, y, w, h, edge, 0.0, width)
+        else:
+            _square(p, x, y, w, h, edge, inside, width)
         return
     if inside is not None:
         fill(p, x, y, w, h, inside, rounding, corners)
-    if _style.FRAME_BORDER_SIZE > 0.0 or tuple(edge) != tuple(_style.BORDER) or inside is None:
+    if _style.FRAME_BORDER_SIZE > 0.0 or tuple(edge) != tuple(_style.BORDER):
         outline(p, x, y, w, h, edge, rounding, width, corners)
 
 
@@ -114,6 +128,33 @@ def shadow(p, x, y, w, h, rounding: float = 0.0, size: float | None = None, colo
         out = size * (step - 0.5) / steps
         fill(p, x - out, y - out + size * 0.3, w + 2.0 * out, h + 2.0 * out, (r, g, b, each),
              rounding + out)
+
+
+def part(p, x, y, w, h, start: float, end: float, colour,
+         rounding: float | str = "frame_rounding") -> None:
+    """The part of a field from *start* to *end* (shares of its width) filled: a bar's value.
+
+    Drawn as the whole field and cut, so that its ends have the corners of the field."""
+    if end <= start or w <= 0.0:
+        return
+    if isinstance(rounding, str):
+        rounding = _style.METRICS[rounding]
+    if rounding <= 0.0:
+        p.fill_rect(x + w * start, y, w * (end - start), h, colour)
+        return
+    p.push_clip(x + w * start, y, w * (end - start), h)
+    fill(p, x, y, w, h, colour, rounding)
+    p.pop_clip()
+
+
+def grip(p, right: float, bottom: float, size: float, colour) -> None:
+    """The handle in the lower right corner of a window that can be resized."""
+    if _style.METRICS["window_rounding"] <= 0.0:
+        p.fill_triangle((right, bottom - size), (right, bottom), (right - size, bottom), colour)
+        return
+    x, y = right - 0.25 * size, bottom - 0.25 * size
+    for reach in (0.3, 0.65):
+        line(p, x - reach * size, y, x, y - reach * size, 1.0, colour)
 
 
 def popup(p, x, y, w, h, edge, inside) -> None:

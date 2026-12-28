@@ -1251,6 +1251,18 @@ def _draw_label_lines(ctx, box, height, lines, line_h):
                           _col(Col.TEXT), line)
 
 
+def _on_ink(ctx, fill):
+    """The colour of a tick or a dot on *fill*: the theme's, or a style's own check colour."""
+    lit = _style.CHECK_BG_ON != _style.FRAME_BG and fill in (_on_fill(ctx, False), _on_fill(ctx, True))
+    return _ink_on(ctx, fill, preferred=_col_of(ctx, _style.CHECK_MARK_ON) if lit else _col(Col.CHECK_MARK))
+
+
+def _on_fill(ctx, hovered: bool):
+    """The box of a check box and the disc of a radio button that is on."""
+    fill = _style.CHECK_BG_ON
+    return _col_of(ctx, _style.lerp_colour(fill, _style.CHECK_MARK_ON, 0.16) if hovered else fill)
+
+
 def _check_box(box, height: float):
     """The square of a check box in the row *box*, at the theme's size."""
     side = height * _style.METRICS["check_size"]
@@ -1275,13 +1287,13 @@ def checkbox(label: str, value: bool) -> tuple[bool, bool]:
     hovered, held, pressed = ctx.button_behavior(box, ctx.get_id(label))
     mark = _check_box(box, height)
     if value and not pressed and _style.CHECK_BG_ON != _style.FRAME_BG:
-        fill = _col_of(ctx, _style.CHECK_BG_ON)
+        fill = _on_fill(ctx, hovered)
         boxes.fill(ctx.draw.p, *mark, fill, ctx.style.frame_rounding)
     else:
         fill = _paint_field(ctx, mark, None, hovered, held)
     _nav_ring(ctx, box, ctx.get_id(label), outside=2.0)
     if value:
-        _check_mark(ctx, mark, _ink_on(ctx, fill, preferred=_col(Col.CHECK_MARK)))
+        _check_mark(ctx, mark, _on_ink(ctx, fill))
     if pressed:
         ctx.mark_item_edited(ctx.get_id(label))
     _draw_label_lines(ctx, box, height, lines, line_h)
@@ -1310,14 +1322,14 @@ def radio_button(label: str, active, value=None):
     side = height * _style.METRICS["check_size"]
     centre = (box[0] + side * 0.5, box[1] + height * 0.5)
     lit = active and _style.CHECK_BG_ON != _style.FRAME_BG
-    fill = _col_of(ctx, _style.CHECK_BG_ON) if lit else _field_fill(hovered, held)
+    fill = _on_fill(ctx, hovered) if lit else _field_fill(hovered, held)
     ctx.draw.add_circle_filled(centre, side * 0.46, fill)
     if ctx.style.frame_border_size > 0.0 and not lit:
         ctx.draw.add_circle(centre, side * 0.46 - ctx.style.frame_border_size * 0.5,
                             _col(Col.BORDER), 0, ctx.style.frame_border_size)
     if active:
         ctx.draw.add_circle_filled(centre, side * (0.18 if lit else 0.22),
-                                   _ink_on(ctx, fill, preferred=_col(Col.CHECK_MARK)))
+                                   _on_ink(ctx, fill))
     _nav_ring(ctx, box, ctx.get_id(label), outside=2.0)
     if pressed:
         ctx.mark_item_edited(ctx.get_id(label))
@@ -3680,7 +3692,8 @@ def menu_item(label: str, shortcut: str = "", selected: bool = False,
     box = ctx.layout.row(height=_frame_height(ctx))
     hovered, _held, pressed = ctx.button_behavior(box, ctx.get_id(label))
     if hovered and enabled:
-        boxes.row(ctx.draw.p, *box, _col(Col.HEADER_HOVERED))
+        boxes.row(ctx.draw.p, *box, _col(Col.HEADER_HOVERED) if _style.MENU_ITEM_HOVERED ==
+                  _style.HEADER_HOVERED else _col_of(ctx, _style.MENU_ITEM_HOVERED))
     colour = _col(Col.TEXT if enabled else Col.TEXT_DISABLED)
     x = box[0] + ctx.style.frame_padding[0]
     if selected:

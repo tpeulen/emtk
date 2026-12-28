@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import pathlib
 import re
+from dataclasses import replace
 from typing import Any
 
 from . import style as _style
@@ -415,6 +416,19 @@ class StyleSheet:
         return apply_stylesheet(self.source, name=self.name, styles=styles)
 
 
+#: Palette names that take another one's colour in a sheet that sets only that: a sheet with blue
+#: buttons has blue section bars, not the grey ones of the theme it is based on.
+_FOLLOWS = {
+    "PANEL_HEADER": "BUTTON",
+    "PANEL_HEADER_HOVERED": "BUTTON_HOVERED",
+    "PANEL_HEADER_ACTIVE": "BUTTON_ACTIVE",
+    "CHECK_BG_ON": "BUTTON_ACTIVE",
+    "MENU_ITEM_HOVERED": "HEADER_HOVERED",
+    "HEADER_BG": "TABLE_HEADER_BG",
+    "AREA_GAP": "WORKSPACE_BG",
+}
+
+
 def parse_stylesheet(
     source: str,
     base_theme: str = "dark",
@@ -435,6 +449,7 @@ def parse_stylesheet(
     valid_names = set(_theme.palette_names())
     base_palette, base_border = _theme.THEMES.get(base_theme, _theme.THEMES["dark"])
     palette: dict[str, tuple[int, int, int, int]] = dict(base_palette)
+    given: set[str] = set()     # palette names the sheet itself gives a colour
     metrics: dict[str, Any] = {"frame_border_size": float(base_border)}
     style = Style()
 
@@ -491,6 +506,7 @@ def parse_stylesheet(
                 try:
                     c = parse_color(val)
                     palette[norm_prop] = c
+                    given.add(norm_prop)
                 except ValueError:
                     pass
                 continue
@@ -563,6 +579,7 @@ def parse_stylesheet(
                         for target in _PALETTE_MAP[cat][prop_lower]:
                             if target in valid_names:
                                 palette[target] = c
+                                given.add(target)
                     except ValueError:
                         pass
 
@@ -607,6 +624,10 @@ def parse_stylesheet(
         if col_enum not in style.colors and pal_name in palette:
             style.colors[col_enum] = palette[pal_name]
 
+    for follower, leader in _FOLLOWS.items():
+        if follower not in given and leader in given:
+            palette[follower] = palette[leader]
+
     return palette, metrics, style
 
 
@@ -650,48 +671,29 @@ def apply_stylesheet(
     base = "light" if ("light" in name.lower() or _theme.is_light()) else "dark"
     palette, metrics, style_obj = parse_stylesheet(text, base_theme=base)
 
-    # Register in themes
-    border = float(metrics.get("frame_border_size", 0.0))
+    theme = replace(
+        _theme.THEMES[base],
+        palette=palette,
+        metrics={**_theme.THEMES[base].metrics,
+                 **{key: value for key, value in metrics.items() if key in _style.METRICS}},
+    )
     if name not in ("dark", "light"):
-        _theme.THEMES[name] = (palette, border)
-
-    # Use palette
-    _style.use_palette(palette)
-    _style.FRAME_BORDER_SIZE = border
+        _theme.THEMES[name] = theme
     # The calendar's own colours belong to this sheet's theme (none: the style colours again).
     from .widgets import calendar as _calendar  # noqa: PLC0415
 
     _calendar.use_stylesheet(name, metrics.get("calendar"))
 
-    # Update styles passed in and all active styles across the process
-    from .im_core import _ACTIVE_STYLES
+    # What a selector gives a style beyond the palette (`button { color: ... }`) goes on top.
+    from .im_core import _ACTIVE_STYLES  # noqa: PLC0415
 
-    all_styles = set(styles or ()) | set(_ACTIVE_STYLES)
-    for st in all_styles:
-        if st is not None:
-            st.colors.update(style_obj.colors)
-            st.frame_border_size = border
-            if "frame_rounding" in metrics:
-                st.frame_rounding = metrics["frame_rounding"]
-            if "frame_padding" in metrics:
-                st.frame_padding = metrics["frame_padding"]
-            if "item_spacing" in metrics:
-                st.item_spacing = metrics["item_spacing"]
-            if "window_border_size" in metrics:
-                st.window_border_size = metrics["window_border_size"]
-            if "window_shadow_size" in metrics:
-                st.window_shadow_size = metrics["window_shadow_size"]
-            if "disabled_alpha" in metrics:
-                st.disabled_alpha = metrics["disabled_alpha"]
+    def finish() -> None:
+        for one in set(styles or ()) | set(_ACTIVE_STYLES):
+            if one is not None:
+                one.colors.update(style_obj.colors)
+                if "disabled_alpha" in metrics:
+                    one.disabled_alpha = metrics["disabled_alpha"]
 
-    # Reset implot automatic colours
-    _theme._reset_implot()
-
-    _theme._current = name
-    for callback in list(_theme._listeners):
-        try:
-            callback(name)
-        except Exception:
-            pass
+    _theme._install(name, theme, styles, finish)
 
     return name

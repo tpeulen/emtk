@@ -54,6 +54,7 @@ import re
 
 from . import im_core as _core
 from . import painter as _painter
+from . import style as _style
 from .painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_VCENTER
 from .i18n import mark
 from .implot_internal import KEPT_IDLE, SERIES_COLOURS, Pool, exponent_text, idle_first
@@ -1576,6 +1577,11 @@ def is_color_auto(col) -> bool:
 
 
 def get_auto_color(idx: int):
+    if _style.METRICS["plot_on_window"]:
+        quiet = {COL_FRAME_BG: (0, 0, 0, 0), COL_PLOT_BG: _style.PLOT_BG, COL_AXIS_TEXT: _style.PLOT_LABEL_TEXT,
+                 COL_AXIS_GRID: _style.PLOT_GRID}.get(idx)
+        if quiet is not None:
+            return to_vec4(quiet)
     C = _core.Col
     if idx in (COL_TITLE_TEXT, COL_INLAY_TEXT, COL_LEGEND_TEXT, COL_AXIS_TEXT):
         return _imgui_color(C.TEXT)

@@ -36,6 +36,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_VCENTER, Colour, Painter
+from .. import boxes
 from .. import style as _style
 from ..style import clamp, fit_text, hit
 
@@ -512,7 +513,7 @@ class ColorButton:
             p.fill_rect(x, y, size, size, rgba)
         else:
             p.fill_rect(x, y, size, size, _opaque(rgba))
-        p.stroke_rect(x, y, size, size, _style.GOLD if self._held else _style.BORDER, None)
+        boxes.frame(p, x, y, size, size, _style.GOLD if self._held else _style.BORDER, None)
         room = w - size - _GAP
         if self.label and room > 0.0:
             p.text(x + size + _GAP, y, room, h, ALIGN_VCENTER | ALIGN_LEFT,
@@ -756,7 +757,7 @@ class ColorEditRGBA:
 
         p.push_clip(fields_x, y, fields_w, h)
         if self.mode == "HEX":
-            p.stroke_rect(fields_x, y, fields_w, h, _style.BORDER, _style.FRAME_BG)
+            boxes.frame(p, fields_x, y, fields_w, h, _style.BORDER, _style.FRAME_BG)
             p.text(fields_x, y, fields_w, h, ALIGN_CENTER,
                    fit_text(p, self.state.hex(self.alpha), fields_w - 6.0), _style.TEXT)
         else:
@@ -767,13 +768,13 @@ class ColorEditRGBA:
             for index, value in enumerate(self.values()):
                 cell_x = fields_x + index * cell
                 held = self._drag_field == index
-                p.stroke_rect(cell_x, y, cell - 1.0, h, _style.BORDER, _style.FRAME_BG)
+                boxes.frame(p, cell_x, y, cell - 1.0, h, _style.BORDER, _style.FRAME_BG)
                 shown = f"{value:d}" if hide_prefix else f"{prefixes[index]}:{value:d}"
                 p.text(cell_x, y, cell - 1.0, h, ALIGN_CENTER,
                        fit_text(p, shown, cell - 3.0), _style.GOLD if held else _style.TEXT)
         p.pop_clip()
 
-        p.stroke_rect(tag_x, y, tag_w, h, _style.BORDER, _style.FRAME_BG)
+        boxes.frame(p, tag_x, y, tag_w, h, _style.BORDER, _style.FRAME_BG)
         p.text(tag_x, y, tag_w, h, ALIGN_CENTER, self.mode, _style.DIM)
 
     # -- input ---------------------------------------------------------- #

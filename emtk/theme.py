@@ -179,6 +179,7 @@ CLASSIC_LIGHT: dict[str, tuple] = {
     "PANEL_HEADER_HOVERED": (190, 208, 238, 255),
     "PANEL_HEADER_ACTIVE": (164, 190, 232, 255),
     "CHECK_BG_ON": (255, 255, 255, 255),
+    "CHECK_MARK_ON": (25, 103, 210, 255),
     "MENU_ITEM_HOVERED": (196, 214, 240, 255),
     "AREA_GAP": (214, 217, 223, 255),
     "SHADOW": (0, 0, 0, 72),
@@ -197,7 +198,7 @@ DARK: dict[str, tuple] = {
     "POPUP_BG": _hex("1f1f1f", 250),
     "BORDER": _hex("4a4a4a"),
     "FRAME_BG": _hex("1e1e1e"),
-    "FRAME_BG_HOVERED": _hex("292929"),
+    "FRAME_BG_HOVERED": _hex("202b40"),
     "FRAME_BG_ACTIVE": _hex("161616"),
     "TITLE_BG": _hex("252525"),
     "TITLE_BG_ACTIVE": _hex("2b2b2b"),
@@ -206,15 +207,15 @@ DARK: dict[str, tuple] = {
     "SCROLLBAR_GRAB": _hex("5a5a5a"),
     "SCROLLBAR_GRAB_HOVERED": _hex("707070"),
     "SCROLLBAR_GRAB_ACTIVE": _hex("868686"),
-    "CHECK_MARK": _hex("ffffff"),
+    "CHECK_MARK": _hex("71a8ff"),
     "SLIDER_GRAB": _hex("4772b3"),
     "SLIDER_GRAB_ACTIVE": _hex("5680c2"),
     "BUTTON": _hex("505050"),
-    "BUTTON_HOVERED": _hex("5f5f5f"),
-    "BUTTON_ACTIVE": _hex("4772b3"),
-    "HEADER": _hex("3a5788"),
-    "HEADER_HOVERED": _hex("424242"),
-    "HEADER_ACTIVE": _hex("4772b3"),
+    "BUTTON_HOVERED": _hex("676767"),
+    "BUTTON_ACTIVE": _hex("3d66a5"),
+    "HEADER": _hex("375482"),
+    "HEADER_HOVERED": _hex("474747"),
+    "HEADER_ACTIVE": _hex("3d66a5"),
     "SEPARATOR": _hex("454545"),
     "SEPARATOR_HOVERED": _hex("4772b3", 220),
     "SEPARATOR_ACTIVE": _hex("5680c2"),
@@ -238,10 +239,10 @@ DARK: dict[str, tuple] = {
     "TRACK_BG": _hex("1e1e1e"),
     "THUMB": _hex("4772b3"),
     "THUMB_HELD": _hex("71a8ff"),
-    "ROW_SEL": _hex("3a5788"),
+    "ROW_SEL": _hex("375482"),
     "CHECK_ON": (120, 200, 130),
     "BTN_BG": _hex("505050"),
-    "BTN_HELD": _hex("4772b3"),
+    "BTN_HELD": _hex("3d66a5"),
     "SCROLL_TRACK": (0, 0, 0, 0),
     "SCROLL_THUMB": (112, 112, 112, 190),
     "SCROLL_THUMB_HOT": (150, 150, 150, 235),
@@ -272,10 +273,11 @@ DARK: dict[str, tuple] = {
     "WORKSPACE_BG": _hex("1c1c1c"),
     "WATERMARK": (255, 255, 255, 12),
     "PANEL_HEADER": _hex("3d3d3d"),
-    "PANEL_HEADER_HOVERED": _hex("474747"),
-    "PANEL_HEADER_ACTIVE": _hex("505050"),
+    "PANEL_HEADER_HOVERED": _hex("535353"),
+    "PANEL_HEADER_ACTIVE": _hex("5e5e5e"),
     "CHECK_BG_ON": _hex("4772b3"),
-    "MENU_ITEM_HOVERED": _hex("4772b3"),
+    "CHECK_MARK_ON": _hex("ffffff"),
+    "MENU_ITEM_HOVERED": _hex("3d66a5"),
     "AREA_GAP": _hex("191919"),
     "SHADOW": (0, 0, 0, 110),
 }
@@ -291,8 +293,8 @@ LIGHT: dict[str, tuple] = {
     "POPUP_BG": _hex("fbfbfb", 252),
     "BORDER": _hex("c2c2c2"),
     "FRAME_BG": _hex("ffffff"),
-    "FRAME_BG_HOVERED": _hex("f5f8ff"),
-    "FRAME_BG_ACTIVE": _hex("e6eefc"),
+    "FRAME_BG_HOVERED": _hex("e6eefc"),
+    "FRAME_BG_ACTIVE": _hex("d6e4fb"),
     "TITLE_BG": _hex("dcdcdc"),
     "TITLE_BG_ACTIVE": _hex("e4e4e4"),
     "MENU_BAR_BG": _hex("e0e0e0"),
@@ -300,15 +302,15 @@ LIGHT: dict[str, tuple] = {
     "SCROLLBAR_GRAB": _hex("b8b8b8"),
     "SCROLLBAR_GRAB_HOVERED": _hex("9e9e9e"),
     "SCROLLBAR_GRAB_ACTIVE": _hex("848484"),
-    "CHECK_MARK": _hex("ffffff"),
+    "CHECK_MARK": _hex("2f66c0"),
     "SLIDER_GRAB": _hex("5b8bd6"),
     "SLIDER_GRAB_ACTIVE": _hex("3f73c4"),
     "BUTTON": _hex("d9d9d9"),
-    "BUTTON_HOVERED": _hex("cccccc"),
+    "BUTTON_HOVERED": _hex("c3c3c3"),
     "BUTTON_ACTIVE": _hex("a9c4f0"),
     "HEADER": _hex("bcd2f5"),
-    "HEADER_HOVERED": _hex("dfe5ee"),
-    "HEADER_ACTIVE": _hex("a9c4f0"),
+    "HEADER_HOVERED": _hex("d6deea"),
+    "HEADER_ACTIVE": _hex("9dbbee"),
     "SEPARATOR": _hex("c8c8c8"),
     "TAB": _hex("dcdcdc"),
     "TAB_SELECTED": _hex("efefef"),
@@ -341,9 +343,10 @@ LIGHT: dict[str, tuple] = {
     "WORKSPACE_BG": _hex("d2d2d2"),
     "HOST_BG": _hex("c9c9c9"),
     "PANEL_HEADER": _hex("e0e0e0"),
-    "PANEL_HEADER_HOVERED": _hex("d6d6d6"),
-    "PANEL_HEADER_ACTIVE": _hex("cccccc"),
+    "PANEL_HEADER_HOVERED": _hex("cacaca"),
+    "PANEL_HEADER_ACTIVE": _hex("bdbdbd"),
     "CHECK_BG_ON": _hex("4a7fd0"),
+    "CHECK_MARK_ON": _hex("ffffff"),
     "MENU_ITEM_HOVERED": _hex("bcd2f5"),
     "AREA_GAP": _hex("c9c9c9"),
     "SHADOW": (0, 0, 0, 60),
@@ -368,10 +371,11 @@ METRICS: dict = {
     "soft_shadow": True,
     "slider_fill": True,
     "tab_underline": True,
+    "plot_on_window": True,
     "panel_headers": True,
 }
 
-_CLASSIC_ROLES = dict(_style.BUTTON_ROLES)
+CLASSIC_ROLES: dict = dict(_style.BUTTON_ROLES)
 
 
 def _roles(primary, success, danger, warning) -> dict[str, _style.ThemedButtonRole]:
@@ -408,14 +412,14 @@ class Theme:
 #: Theme name -> :class:`Theme`.
 THEMES: dict[str, Theme] = {
     "dark": Theme(DARK, METRICS, roles=_roles(
-        ("4772b3", "5680c2", "3a5f98"), ("3f7a4c", "4b8f5a", "33633e"),
-        ("9c4444", "b35252", "803636"), ("8f6420", "a87628", "775218"))),
+        ("3d64a2", "4977ba", "31518a"), ("33683f", "418050", "28542f"),
+        ("964040", "b04e4e", "7a3232"), ("835a18", "996b1f", "6b4912"))),
     "light": Theme(LIGHT, {**METRICS, "frame_border_size": 1.0}, roles=_roles(
-        ("3a6cc0", "2f5caa", "264c8e"), ("34794a", "2a653d", "215232"),
+        ("3a6cc0", "2f5caa", "264c8e"), ("34794a", "275f39", "1d4a2c"),
         ("b04040", "963434", "7c2a2a"), ("8f5f10", "7a500c", "644208"))),
-    "classic_dark": Theme(CLASSIC_DARK, CLASSIC_METRICS, "monospace", "", _CLASSIC_ROLES),
+    "classic_dark": Theme(CLASSIC_DARK, CLASSIC_METRICS, "monospace", "", CLASSIC_ROLES),
     "classic_light": Theme(CLASSIC_LIGHT, {**CLASSIC_METRICS, "frame_border_size": 1.0},
-                           "monospace", "", _CLASSIC_ROLES),
+                           "monospace", "", CLASSIC_ROLES),
 }
 
 #: Surfaces body text (``TEXT``) is drawn on; each must keep it at 4.5:1 in every theme.
@@ -479,8 +483,8 @@ def apply_theme(name: str, styles=()) -> str:
     return _install(name, theme, styles)
 
 
-def _install(name: str, theme: Theme, styles=()) -> str:
-    """Make *theme* the look and call it *name*."""
+def _install(name: str, theme: Theme, styles=(), finish=None) -> str:
+    """Make *theme* the look and call it *name*; *finish* runs before the listeners hear of it."""
     global _current, _applied
     from . import fonts as _fonts  # noqa: PLC0415
     from .im_core import _ACTIVE_STYLES, _default_colors  # noqa: PLC0415
@@ -489,7 +493,7 @@ def _install(name: str, theme: Theme, styles=()) -> str:
     before = dict(_style.METRICS)
     _style.use_palette(theme.palette)
     _style.use_metrics({**METRICS, **theme.metrics})
-    _style.BUTTON_ROLES.update({**_CLASSIC_ROLES, **theme.roles})
+    _style.BUTTON_ROLES.update({**CLASSIC_ROLES, **theme.roles})
     _fonts.set_theme_faces(theme.ui_font, theme.prose_font)
     colours = _default_colors()
     for style in set(styles or ()) | set(_ACTIVE_STYLES):
@@ -501,6 +505,8 @@ def _install(name: str, theme: Theme, styles=()) -> str:
             # what an application set itself is not the theme's to change
             if hasattr(style, key) and getattr(style, key) == before[key]:
                 setattr(style, key, value)
+    if finish is not None:
+        finish()
     _reset_implot()
     _current, _applied = name, True
     for callback in list(_listeners):

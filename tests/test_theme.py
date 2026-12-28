@@ -13,12 +13,6 @@ from emtk.im_core import Col, Style
 from emtk.testing import RecordingPainter
 
 
-@pytest.fixture(autouse=True)
-def _dark_after():
-    yield
-    theme.apply_theme("dark")
-
-
 def _colours(painter):
     found = set()
     for call in painter.calls:
@@ -57,6 +51,28 @@ def test_text_reads_on_every_surface(name):
     assert st.contrast_ratio(seen(palette["WINDOW_BG"]), palette["DIM"]) >= 4.5
 
 
+@pytest.mark.parametrize("name", sorted(theme.THEMES))
+def test_every_role_button_reads_in_every_state(name):
+    theme.apply_theme(name)
+    for role, colours in st.BUTTON_ROLES.items():
+        variant = colours.resolve(st.WINDOW_BG) if hasattr(colours, "resolve") else colours
+        for state in ("fill", "hovered", "active"):
+            ratio = st.contrast_ratio(getattr(variant, state), variant.text)
+            assert ratio >= 4.5, f"{name}: {role} {state} {ratio:.2f}"
+
+
+@pytest.mark.parametrize("name", sorted(theme.THEMES))
+def test_marks_and_the_keyboard_ring_can_be_seen(name):
+    """WCAG asks 3:1 of a graphic: the tick in its box, the box and the ring on the window."""
+    palette = theme.THEMES[name].palette
+    pairs = [("CHECK_MARK_ON", "CHECK_BG_ON"), ("NAV_CURSOR", "WINDOW_BG"), ("SLIDER_GRAB", "FRAME_BG"),
+             ("PROGRESS", "TRACK_BG")]
+    for ink, ground in pairs:
+        if ink in palette and ground in palette:
+            ratio = st.contrast_ratio(palette[ink], palette[ground])
+            assert ratio >= 3.0, f"{name}: {ink} on {ground} {ratio:.2f}"
+
+
 def test_light_is_light_and_dark_is_dark():
     assert not st.is_dark(theme.LIGHT["WINDOW_BG"])
     assert st.is_dark(theme.DARK["WINDOW_BG"])
@@ -68,16 +84,82 @@ def test_light_is_light_and_dark_is_dark():
 def test_the_switch_reaches_the_palette_styles_and_back():
     before = {name: getattr(st, name) for name in theme.palette_names()}
     kept = Style()
-    assert theme.apply_theme("light", styles=[kept]) == "dark"
+    assert theme.apply_theme("light", styles=[kept]) == "classic_dark"
     assert theme.current_theme() == "light" and theme.is_light()
     assert st.WINDOW_BG == theme.LIGHT["WINDOW_BG"]
     assert Style().color(Col.WINDOW_BG)[:3] == theme.LIGHT["WINDOW_BG"][:3]
     assert Style().frame_border_size == 1.0, "a light field needs an edge"
     assert kept.color(Col.TAB)[:3] == theme.LIGHT["TAB"][:3] and kept.frame_border_size == 1.0
-    theme.apply_theme("dark", styles=[kept])
+    theme.apply_theme("classic_dark", styles=[kept])
     assert {name: getattr(st, name) for name in theme.palette_names()} == before
     assert Style().frame_border_size == 0.0
     assert kept.color(Col.TAB)[:3] == before["TAB"][:3]
+
+
+def test_a_theme_carries_measures_and_styles_take_them_unless_the_application_set_its_own():
+    kept, own = Style(), Style(frame_rounding=1.0)
+    theme.apply_theme("dark")
+    assert Style().frame_rounding == kept.frame_rounding == theme.METRICS["frame_rounding"] > 0.0
+    assert kept.item_spacing == theme.METRICS["item_spacing"]
+    assert own.frame_rounding == 1.0 and own.window_rounding == theme.METRICS["window_rounding"]
+    theme.apply_theme("classic_dark")
+    assert kept.frame_rounding == 0.0 and own.frame_rounding == 1.0
+
+
+def test_a_theme_carries_the_face_of_the_interface_unless_the_user_chose_one():
+    from emtk import font_render, fonts
+
+    assert font_render.font_spec(None).family == "monospace"
+    theme.apply_theme("dark")
+    try:
+        assert font_render.font_spec(None).family == "Inter"
+        fonts.update(ui="monospace")
+        assert font_render.font_spec(None).family == "monospace"
+    finally:
+        fonts.reset()
+
+
+def test_the_face_of_the_default_look_comes_with_emtk():
+    """The same text on every computer: Inter is in the package, licence included."""
+    from importlib import resources
+
+    from emtk import font_render
+
+    files = {entry.name for entry in (resources.files("emtk") / "fontfiles").iterdir()}
+    assert {"Inter-Regular.ttf", "Inter-SemiBold.ttf", "Inter-LICENSE.txt"} <= files
+    assert "Inter" in font_render._faces()
+
+
+def test_numbers_keep_their_width_while_they_run():
+    from emtk import font_render
+
+    theme.apply_theme("dark")
+    spec = font_render.font_spec(None)
+    widths = {round(font_render.text_width(spec, digit * 6, 1.0), 3) for digit in "0123456789"}
+    assert len(widths) == 1, "a value that changes does not move the text after it"
+    assert font_render.text_width(spec, "iiii", 1.0) < font_render.text_width(spec, "MMMM", 1.0)
+
+
+def test_an_app_starts_in_the_default_theme_and_the_environment_can_name_another(monkeypatch):
+    monkeypatch.setattr(theme, "_applied", False)
+    monkeypatch.delenv(theme.ENV)
+    assert theme.apply_default() == theme.DEFAULT == theme.current_theme()
+    monkeypatch.setattr(theme, "_applied", False)
+    monkeypatch.setenv(theme.ENV, "classic_light")
+    assert theme.apply_default() == "classic_light"
+    monkeypatch.setenv(theme.ENV, "light")
+    assert theme.apply_default() == "classic_light", "a theme that was chosen stays"
+
+
+def test_a_theme_of_ones_own_is_a_few_changes_to_another():
+    made = theme.register_theme("lab", {"WINDOW_BG": (20, 30, 40, 255)}, metrics={"frame_rounding": 9.0},
+                                base="light")
+    assert made.metrics["window_rounding"] == theme.METRICS["window_rounding"]
+    theme.apply_theme("lab")
+    assert st.WINDOW_BG == (20, 30, 40, 255) and st.TEXT == theme.LIGHT["TEXT"]
+    assert st.METRICS["frame_rounding"] == 9.0
+    palette, border = theme.THEMES["lab"]
+    assert palette is made.palette and border == 1.0
 
 
 def test_listeners_hear_the_switch():

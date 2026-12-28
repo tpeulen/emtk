@@ -18,6 +18,8 @@ it. It is not allowed to stop everything else from being tested.
 """
 from __future__ import annotations
 
+import os
+
 import pytest
 
 # The `slow` mark fences the tests that bake, benchmark or otherwise take
@@ -31,6 +33,26 @@ def pytest_configure(config):
 from emtk import i18n as _i18n
 
 _i18n.set_language("en")
+
+
+#: The theme the tests run in, unless the command line names another in ``$EMTK_THEME``. Positions
+#: and pictures are written down for the plain look; ``tests/test_theme.py``,
+#: ``tests/test_boxes.py`` and the gallery draw the others.
+_LOOK = os.environ.setdefault("EMTK_THEME", "classic_dark")
+from emtk import theme as _theme
+
+_theme.apply_theme(_LOOK)
+
+
+@pytest.fixture(autouse=True)
+def _the_look_stays():
+    """A test that puts on another theme, or registers one, leaves the next test the usual one."""
+    known = dict(_theme.THEMES)
+    yield
+    _theme.THEMES.clear()
+    _theme.THEMES.update(known)
+    if _theme.current_theme() != _LOOK:
+        _theme.apply_theme(_LOOK)
 
 
 @pytest.fixture(autouse=True)

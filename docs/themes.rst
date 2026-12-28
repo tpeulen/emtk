@@ -1,0 +1,141 @@
+Themes
+======
+
+A theme is the whole look of an application: its colours, its measures (corner
+radii, padding, spacing, shadows), the faces its text is set in and the colours
+of its buttons. One call changes it for every window, dock, table, plot, field
+and menu of the process, at any time:
+
+.. testcode::
+
+    from emtk import theme
+
+    theme.apply_theme("light")
+    assert theme.current_theme() == "light" and theme.is_light()
+
+.. image:: _screenshots/gallery/form_dark.png
+   :scale: 50 %
+   :alt: A form in the dark theme
+
+.. image:: _screenshots/gallery/form_light.png
+   :scale: 50 %
+   :alt: The same form in the light theme
+
+The themes of emtk
+------------------
+
+``dark`` and ``light``
+    Neutral greys that leave the colour to the data, fields with round corners,
+    sections as cards, one blue for what is chosen, text in Inter. ``dark`` is
+    what an :class:`~emtk.app.ImApp` starts in.
+``classic_dark`` and ``classic_light``
+    Square fields on near-black or white, a monospaced face and tight rows, as
+    Dear ImGui draws them.
+
+The environment variable ``EMTK_THEME`` names another theme to start in. It has
+no effect on an application that applies a theme itself.
+
+:mod:`emtk.styles` has style sheets with more colours (``dark_blue``,
+``dark_green``, ``dark_orange``, ``dark_violet``):
+
+.. testcode::
+
+    from emtk import theme
+
+    assert "dark_blue" in theme.available_stylesheets()
+    theme.apply_stylesheet("dark_blue")
+
+A theme of one's own
+--------------------
+
+:func:`~emtk.theme.register_theme` takes what differs from another theme. The
+names of the colours are those of :mod:`emtk.style`, the names of the measures
+the keys of :data:`emtk.style.METRICS`:
+
+.. testcode::
+
+    from emtk import theme
+
+    theme.register_theme(
+        "night",
+        {"WINDOW_BG": (24, 26, 34, 255), "FRAME_BG": (14, 15, 20, 255)},
+        base="dark",
+        metrics={"frame_rounding": 2.0, "item_spacing": (6.0, 4.0)},
+    )
+    theme.apply_theme("night")
+
+The same as a style sheet, in a string or in a file:
+
+.. testcode::
+
+    from emtk import theme
+
+    theme.apply_stylesheet(
+        """
+        :root { --window-bg: #181a22; --frame-bg: #0e0f14; --frame-rounding: 2px; }
+        button { background: #3a4a6a; }
+        """,
+        name="night_sheet",
+    )
+
+What a sheet does not name comes from ``dark``, or from ``light`` when the name
+contains "light" or a light theme is in effect.
+
+Body text should have a contrast of 4.5:1 with every surface it stands on
+(WCAG AA); :func:`emtk.style.contrast_ratio` computes it:
+
+.. testcode::
+
+    from emtk import style, theme
+
+    palette = theme.THEMES["light"].palette
+    for surface in theme.TEXT_SURFACES:
+        assert style.contrast_ratio(palette[surface], palette["TEXT"]) >= 4.5
+
+Drawing in the look of the theme
+--------------------------------
+
+A widget of one's own reads the colours when it draws, not when the module is
+imported, and draws its boxes with :mod:`emtk.boxes`, which knows the corners
+and outlines of the theme:
+
+.. testcode::
+
+    from emtk import boxes, style, theme
+    from emtk.painter import ALIGN_CENTER
+    from emtk.testing import RecordingPainter
+
+    def badge(painter, x, y, text):
+        width = painter.text_width(text) + 12.0
+        boxes.frame(painter, x, y, width, 20.0, style.BORDER, style.FRAME_BG)
+        painter.text(x, y, width, 20.0, ALIGN_CENTER, text, style.TEXT)
+
+    badge(RecordingPainter(), 0.0, 0.0, "2.4 ns")
+
+A colour that has a meaning of its own (a detector, a data set) stays with the
+application. :func:`~emtk.theme.on_change` tells when to look the others up
+again:
+
+.. testcode::
+
+    from emtk import theme
+
+    stop = theme.on_change(lambda name: print("now", name))
+    theme.apply_theme("dark")
+    stop()
+
+.. testoutput::
+
+    now dark
+
+Fonts
+-----
+
+``ui_font`` and ``prose_font`` of a theme are chains of family names; the first
+one that is installed is used. Inter comes with emtk, so ``dark`` and ``light``
+show the same text on every computer; its digits all have the same width, and a
+value does not move the text after it when it changes. A face the user chooses
+(:doc:`font_selection`) goes before that of the theme.
+
+Inter is Copyright (c) 2016 The Inter Project Authors and licensed under the SIL
+Open Font License 1.1; the licence is in ``emtk/fontfiles``.

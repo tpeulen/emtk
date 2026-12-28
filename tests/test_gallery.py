@@ -37,10 +37,8 @@ def _drawn(title: str) -> np.ndarray:
 
 @pytest.fixture(params=["dark", "light"])
 def theme_name(request):
-    before = "light" if theme.is_light() else "dark"
     theme.apply_theme(request.param)
-    yield request.param
-    theme.apply_theme(before)
+    return request.param
 
 
 @pytest.mark.parametrize("title", PAGES)
@@ -83,4 +81,4 @@ def test_the_gallery_runs_as_a_program():
     for _ in range(2):
         painter = MetricPainter()
         app.draw(painter, 0.0, 0.0, 900.0, 640.0)
-    assert {"Light theme", *PAGES} <= set(painter.strings)
+    assert {theme.current_theme(), *PAGES} <= set(painter.strings)

@@ -132,6 +132,7 @@ __all__ = [
     "PANEL_HEADER_HOVERED",
     "PANEL_HEADER_ACTIVE",
     "CHECK_BG_ON",
+    "CHECK_MARK_ON",
     "MENU_ITEM_HOVERED",
     "AREA_GAP",
     "SHADOW",
@@ -359,6 +360,8 @@ PANEL_HEADER_HOVERED = BUTTON_HOVERED
 PANEL_HEADER_ACTIVE = BUTTON_ACTIVE
 #: The box of a check box and the disc of a radio button that is on.
 CHECK_BG_ON = FRAME_BG
+#: The tick, the dot and the dash on it.
+CHECK_MARK_ON = CHECK_MARK
 #: A menu's row under the pointer.
 MENU_ITEM_HOVERED = HEADER_HOVERED
 #: Between docked areas, and what their rounded corners show.
@@ -396,6 +399,9 @@ METRICS: dict = {
     "soft_shadow": False,
     #: A slider is filled from its left end to the value, instead of a grab that travels.
     "slider_fill": False,
+    #: A plot lies on its window, and its dark (or white) part is the area of the data, instead of
+    #: a frame of its own round an area in the window's colour.
+    "plot_on_window": False,
     #: Tabs of a panel are marked by a line under the chosen one, instead of by boxes.
     "tab_underline": False,
     #: A folding section has a bar of its own colour (``PANEL_HEADER``) with an open arrow head,

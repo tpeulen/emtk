@@ -272,6 +272,11 @@ def _shade(colour: Colour, delta: float) -> tuple[int, int, int, int]:
         level = int(round(style.clamp(delta, 0.0, 1.0) * 255.0))
         return (level, level, level, alpha)
     value = top / 255.0
+    if delta > 0.0 and value + delta > 1.0:
+        # No brighter value left: the rest of the step takes saturation away.
+        rest = (value + delta - 1.0) * 0.5
+        full = [channel / value for channel in (red, green, blue)]
+        return (*(int(round(style.clamp(c + (255.0 - c) * rest, 0.0, 255.0))) for c in full), alpha)
     factor = style.clamp(value + delta, 0.0, 1.0) / value
     return (
         int(round(style.clamp(red * factor, 0.0, 255.0))),

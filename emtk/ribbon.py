@@ -54,7 +54,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import boxes
 from . import im_widgets as _w
+from . import style as _style
 from .accents import AnyAccent, resolve
 from .i18n import mark, tr
 from .icons import draw_icon, icon_box
@@ -463,8 +465,11 @@ class Ribbon:
             selected = tab is current and (not self.folded or self.peek)
             if selected or hovered:
                 colour = _col(Col.TAB_SELECTED) if selected else _col(Col.HEADER_HOVERED)
-                ctx.draw.add_rect_filled((x, y), (x + w, y + h), colour, 0.0)
-            ctx.draw.add_text((x + pad, y + ctx.style.frame_padding[1]), _col(Col.TEXT), caption)
+                boxes.fill(ctx.draw.p, x, y, w, h + 1.0, colour, "tab_rounding", boxes.TOP)
+            ink = _col(Col.TEXT)
+            if _style.METRICS["tab_rounding"] > 0.0 and not (selected or hovered):
+                ink = (*_style.DIM[:3], 255)
+            ctx.draw.add_text((x + pad, y + ctx.style.frame_padding[1]), ink, caption)
             self.item_rects[f"{self.name}.tab.{tab.title}"] = tab_box
             x += w + 2.0
 
@@ -630,9 +635,8 @@ class Ribbon:
         ctx.draw.add_text((tx, box[1] + pad_y), colour, tr(button.label))
         accent = resolve(button.accent)
         if accent is not None:
-            ctx.draw.add_rect_filled((box[0], box[1] + 3.0),
-                                     (box[0] + ACCENT_LINE + 1.0, box[1] + box[3] - 3.0),
-                                     accent.foreground)
+            boxes.fill(ctx.draw.p, box[0], box[1] + 3.0, ACCENT_LINE + 1.0, box[3] - 6.0,
+                       accent.foreground, "frame_rounding")
         self.item_rects[f"{self.name}.button.{button.key}"] = tuple(box)
         return self._fire(button) if clicked else None
 
