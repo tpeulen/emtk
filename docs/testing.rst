@@ -182,3 +182,31 @@ frames::
 per frame, followed by a decaying momentum tail. Replay input as the real
 sequence -- the notch, then the hover that follows it -- rather than as a
 single synthetic call.
+
+Checking a change to emtk itself
+--------------------------------
+
+``pytest tests`` runs everything below in a short form. After a change to
+
+- **the look of a widget**, look at the page in :doc:`gallery`, then write the
+  pictures again: ``python docs/make_screenshots.py gallery``. Until then
+  ``tests/test_gallery.py`` fails and names the page. It compares with a
+  tolerance that lets antialiasing pass and notices one pixel of padding. The
+  pictures are the same on Linux and macOS, except the page of texts, which
+  uses the fonts of the system and is not compared.
+- **input or layout**, let the fuzz test run for longer:
+  ``python tests/fuzz.py --seconds 600 --keep-going``. It sends random events,
+  resizes and texts to every page and prints the seed and the step of a
+  failure; the same seed repeats it. ``pytest -m slow tests/test_fuzz.py`` is
+  the long form, about twenty minutes.
+- **a public name or signature**, record the interface:
+  ``python tools/api_fingerprint.py --record``. A new name also needs
+  ``python tools/gen_names.py``, and every public function a description.
+- **anything drawn often**, compare the time per frame before and after with
+  many points and rows; ``tests/test_long_runs.py`` and
+  ``tests/test_windows_threads_and_rest.py`` watch memory and that a window
+  nobody touches stops drawing.
+
+No test reaches the clipboard of the person who runs it: ``tests/conftest.py``
+closes it. What was copied is in ``emtk.clipboard.last_copied()``. Do the same
+in the tests of a program that uses emtk.
