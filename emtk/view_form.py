@@ -1458,12 +1458,12 @@ def _ample_width(section: dict, model: Any) -> float:
                   getattr(model, str(section.get("attr", "")), None))]
     style = _core.get_style()
     fh = _core.get_frame_height()
-    width = max(_w.calc_text_size(text)[0] for text in texts) + 2.0 * style.frame_padding[0] + 2.0
+    width = _w.calc_text_size(max(texts, key=len))[0] + 2.0 * style.frame_padding[0] + 2.0
     if kind == "choice":
         width += fh * 0.25
     elif _has_stepper(section):
         width += fh * 0.6
-    return max(width, _min_width(section, model))
+    return width
 
 
 def _draw_control(section: dict, model: Any, state: FormState, width: float) -> None:
@@ -1840,11 +1840,11 @@ def _draw_grid(leaves: list, model: Any, state: FormState, n_col: int,
         common = [max(own, state._columns.get((n_col, c) if c else 0, 0.0)) if own else 0.0
                   for c, own in enumerate(label_w)]
         if common != label_w and runs == _segments(common, need_w, avail, spacing, frozenset(breaks)):
-            ample = [max((_ample_width(row[c], model) for row in rows
-                          if c < len(row) and _weight(row[c]) > 0), default=0.0) for c in range(n_col)]
             for k, run in enumerate(runs):
                 own, (_, least, wide) = place(k, run, label_w)[2], place(k, run, common)
-                if least > avail + 0.5 or any(wide[c] < min(own[c], ample[c]) - 0.5 for c in run):
+                if least > avail + 0.5 or any(
+                        wide[c] < own[c] - 0.5 and wide[c] < _ample_width(row[c], model) - 0.5
+                        for c in run for row in rows if c < len(row) and _weight(row[c]) > 0):
                     break
             else:
                 label_w = common
