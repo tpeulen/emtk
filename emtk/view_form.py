@@ -152,7 +152,7 @@ SECTION_KEYS: dict[str, frozenset[str]] = {
                          "style", "filter", "call", "editable", "placeholder"}),
     "toggle": frozenset({"call"}),
     "toggle_row": frozenset({"items"}),
-    "button_row": frozenset({"buttons"}),
+    "button_row": frozenset({"buttons", "stretch"}),
     "progress": frozenset({"text_source"}),
     "info": frozenset({"source", "text", "is_markdown", "is_html", "tooltip_source", "wrap"}),
     "custom": frozenset({"source", "options", "height", "read_only", "stretch", "min_height"}),
@@ -1129,6 +1129,11 @@ def _button_role(item: dict, model: Any):
 
 #: The narrowest a button-row button is drawn, however short its label.
 BUTTON_MIN_WIDTH = 16.0
+#: How wide the buttons of a row grow to fill it, in digits, unless a label needs more. In a
+#: panel the row still ends where the fields above it end; across a wide window two buttons are
+#: not half a metre long. A row with a ``weight``, a ``width``
+#: or ``"stretch": true`` fills it.
+BUTTON_MAX_CHARS = 24
 
 
 def _button_natural(label: str) -> float:
@@ -1182,7 +1187,8 @@ def _flow(widths: Sequence[float], room: float, spacing: float) -> list[list[int
 def _draw_buttons(section: dict, model: Any, state: FormState, width: float) -> None:
     """A button row: the buttons share *width*; when their labels do not fit
     side by side they **wrap**, each line's buttons sharing that line, so a
-    narrow column shows every label whole instead of clipping them all."""
+    narrow column shows every label whole instead of clipping them all.
+    None grows beyond :data:`BUTTON_MAX_CHARS`, unless the row is to stretch."""
     buttons = [item for item in section.get("buttons") or [] if not _hidden(item, model)]
     if not buttons:
         return
@@ -1202,6 +1208,10 @@ def _draw_buttons(section: dict, model: Any, state: FormState, width: float) -> 
                 lines = even
                 break
             cap += 4.0
+    stretch = section.get("stretch")
+    if stretch is None:
+        stretch = bool(section.get("weight") or section.get("width"))
+    most = math.inf if stretch else BUTTON_MAX_CHARS * _w.calc_text_size("0")[0]
     for line in lines:
         room = width - spacing * (len(line) - 1)
         need = sum(natural[i] for i in line)
