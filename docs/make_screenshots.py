@@ -8,6 +8,9 @@ or through the docs Makefile::
 
     make -C docs screenshots
 
+``python docs/make_screenshots.py gallery`` writes only the pages of :mod:`emtk.gallery`, in both
+themes; ``tests/test_gallery.py`` compares the widgets with these.
+
 The images are committed, because a documentation build should not need to
 execute the library it documents -- Read the Docs builds this repository with
 nothing but Sphinx installed. Regenerating them is therefore a deliberate step,
@@ -417,8 +420,37 @@ def file_dialog() -> pathlib.Path:
     return path
 
 
+def gallery_page(title: str, theme_name: str, folder: pathlib.Path = OUT / "gallery") -> pathlib.Path:
+    """One page of :mod:`emtk.gallery` in the theme *theme_name* (``"dark"`` or ``"light"``)."""
+    from PIL import Image
+
+    from emtk import gallery, theme
+
+    before = "light" if theme.is_light() else "dark"
+    theme.apply_theme(theme_name)
+    try:
+        painter = gallery.picture(title)
+    finally:
+        theme.apply_theme(before)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{title.lower().replace(' ', '_')}_{theme_name}.png"
+    Image.frombytes("RGBA", (painter.width, painter.height), bytes(painter.px)).convert("RGB").save(path, optimize=True)
+    return path
+
+
+def gallery_pages() -> None:
+    from emtk.gallery import Pages
+
+    for page in Pages().pages:
+        for theme_name in ("dark", "light"):
+            print(gallery_page(page.title, theme_name).relative_to(OUT.parent.parent))
+
+
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
+    gallery_pages()
+    if "gallery" in sys.argv[1:]:
+        return 0
     for name, title, gui, size, clicks, hover in SHOTS:
         path = shot(name, title, gui, size, clicks, hover)
         print(f"{path.relative_to(OUT.parent.parent)}  {size[0]}x{size[1]}")
