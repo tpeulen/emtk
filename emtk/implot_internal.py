@@ -1792,7 +1792,7 @@ class Axis:
             # clamp, and a peak sits on the frame with half its stroke clipped.
             lo, hi = math.log10(self.fit_min), math.log10(self.fit_max)
             ext = (hi - lo) * 0.5 * padding
-            self.fit_min, self.fit_max = 10.0 ** (lo - ext), 10.0 ** (hi + ext)
+            self.fit_min, self.fit_max = 10.0 ** (lo - ext), 10.0 ** min(hi + ext, 300.0)
         else:
             ext_size = (self.fit_max - self.fit_min) * 0.5
             if math.isfinite(ext_size):
@@ -2485,9 +2485,10 @@ def calc_bins(values, count: int, meth: int, rng):
         bins = int(math.ceil(2 * count ** (1.0 / 3.0)))
     elif meth == BIN_SCOTT:
         mu = sum(values[:count]) / count
-        sd = math.sqrt(sum((v - mu) ** 2 for v in values[:count]) / max(count - 1, 1))
+        sd = math.sqrt(sum((v - mu) * (v - mu) for v in values[:count]) / max(count - 1, 1))
         width = 3.49 * sd / count ** (1.0 / 3.0)
-        bins = int(round((rmax - rmin) / width)) if width > 0 else 1
+        wanted = (rmax - rmin) / width if width > 0 else 1.0
+        bins = int(round(wanted)) if math.isfinite(wanted) else 1
     else:
         bins = 1
     bins = max(bins, 1)

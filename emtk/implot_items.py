@@ -69,6 +69,29 @@ def _is_series(v) -> bool:
     return v is not None and not isinstance(v, (str, bytes)) and hasattr(v, "__len__")
 
 
+def _number(value) -> float:
+    """One sample; a missing one (``None``, a masked element) is NaN, which every item draws as a gap."""
+    if value is None or (np is not None and value is np.ma.masked):
+        return math.nan
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"a plot takes numbers, not {type(value).__name__} {str(value)[:40]!r}") from None
+
+
+def _numbers(values) -> list:
+    """The samples of any sequence as floats (:func:`_number`)."""
+    try:
+        return list(map(float, values))
+    except (TypeError, ValueError):
+        return [_number(v) for v in values]
+
+
+def _finite(points):
+    """Whether every coordinate of *points* can be drawn."""
+    return all(math.isfinite(x) and math.isfinite(y) for x, y in points)
+
+
 def _values(data, count=None, offset: int = 0, stride: int = I.IMPLOT_AUTO) -> list:
     """``IndexerIdx``: ``count`` samples starting at ``offset`` (wrapping), taking
     every ``stride``-th element. ``stride`` is in *elements* here -- Python
@@ -77,6 +100,11 @@ def _values(data, count=None, offset: int = 0, stride: int = I.IMPLOT_AUTO) -> l
         return []
     if not _is_series(data):
         data = [data]
+    if np is not None and isinstance(data, np.ndarray):
+        if data.ndim != 1:
+            raise ValueError(f"a plot takes one row of numbers, not an array of shape {data.shape}")
+        if isinstance(data, np.ma.MaskedArray):
+            data = data.astype(float).filled(math.nan)
     step = 1 if stride in (I.IMPLOT_AUTO, None, 0) else int(stride)
     n = len(data) // step if step > 1 else len(data)
     count = n if count is None else min(int(count), n)
@@ -90,8 +118,8 @@ def _values(data, count=None, offset: int = 0, stride: int = I.IMPLOT_AUTO) -> l
             return arr[:count].tolist()
         return arr[((off + np.arange(count)) % count) * step].tolist()
     if off == 0 and step == 1:
-        return [float(data[i]) for i in range(count)]
-    return [float(data[((off + i) % count) * step]) for i in range(count)]
+        return _numbers(data[i] for i in range(count)) if count < n else _numbers(data)
+    return _numbers([data[((off + i) % count) * step] for i in range(count)])
 
 
 class _Points(list):
@@ -791,7 +819,8 @@ def _render_stairs(pts, pre: bool, col, colors, weight) -> None:
     if np is not None:
         P = _transform_points(pts)
         a, b = P[:-1], P[1:]
-        drawn = np.flatnonzero(_overlaps_array(cull, a[:, 0], a[:, 1], b[:, 0], b[:, 1]))
+        whole = np.isfinite(P).all(axis=1)
+        drawn = np.flatnonzero(_overlaps_array(cull, a[:, 0], a[:, 1], b[:, 0], b[:, 1]) & whole[:-1] & whole[1:])
         if colors is None:
             # both rectangles of every drawn step, in the scalar order, as one batch
             A, B = a[drawn], b[drawn]
@@ -938,6 +967,9 @@ def _render_shaded_scalar(pts1, pts2, col, colors) -> None:
         xs = (P11[0], P12[0], P21[0], P22[0])
         ys = (P11[1], P12[1], P21[1], P22[1])
         if not (min(ys) < cull[3] and max(ys) > cull[1] and min(xs) < cull[2] and max(xs) > cull[0]):
+            P11, P12 = P21, P22
+            continue
+        if not _finite((P11, P12, P21, P22)):       # a gap in the data is a gap in the band
             P11, P12 = P21, P22
             continue
         c = colors[prim] if colors is not None else col
@@ -1769,6 +1801,8 @@ def plot_error_bars(label_id: str, xs, ys, err, *args, **kw) -> None:
             for i in range(n):
                 p1 = t(*p_neg[i])
                 p2 = t(*p_pos[i])
+                if not _finite((p1, p2)):
+                    continue
                 _line(p, p1[0], p1[1], p2[0], p2[1], w, col)
                 if rend_whisker:
                     if horizontal:
@@ -1940,7 +1974,13 @@ def plot_pie_chart(label_ids, values, count=None, x: float = 0.5, y: float = 0.5
             total = sum(vals)
         return total
 
+    vals = [v if math.isfinite(v) else 0.0 for v in vals]
     total = pie_sum()
+    if not math.isfinite(total):
+        vals = [v / 1e300 for v in vals]        # a sum beyond a double: the shares stay the same
+        total = pie_sum()
+    if total and any(abs(v / total) > 1e6 for v in vals):       # positive and negative cancel: no shares
+        vals, total = [0.0] * n, 0.0
     normalize = has_flag(spec.flags, I.PIE_CHART_FLAGS_NORMALIZE) or total > 1.0
     center = (float(x), float(y))
     a0 = a1 = math.radians(angle0)
@@ -1954,7 +1994,7 @@ def plot_pie_chart(label_ids, values, count=None, x: float = 0.5, y: float = 0.5
         if not skip:
             a1 = a0 + 2 * math.pi * percent
         if begin_item_ex(label_ids[i], _fitter_rect(pmin, pmax), spec):
-            if total > 0.0:
+            if total > 0.0 and math.isfinite(a1 - a0):
                 col = gp.current_item.color
                 slices.append((label_ids[i], a0, a1, percent, col))
             end_item()
@@ -2014,7 +2054,8 @@ def _render_heatmap(vals, rows, cols, scale_min, scale_max, fmt, bmin, bmax, rev
     t = _transformer()
     cull = _cull_rect()
     if scale_min == 0 and scale_max == 0:
-        scale_min, scale_max = min(vals[:rows * cols]), max(vals[:rows * cols])
+        finite = [v for v in vals[:rows * cols] if math.isfinite(v)] or [0.0]
+        scale_min, scale_max = min(finite), max(finite)
     if scale_min == scale_max:
         a = t(*bmin)
         b = t(*bmax)
@@ -2026,9 +2067,12 @@ def _render_heatmap(vals, rows, cols, scale_min, scale_max, fmt, bmin, bmax, rev
     h = (bmax[1] - bmin[1]) / rows
     xe = [t(bmin[0] + c * w, 0.0)[0] for c in range(cols + 1)]
     ye = [t(0.0, yref + ydir * r * h)[1] for r in range(rows + 1)]
-    if not fmt:
+    if np is not None:
         _render_heatmap_runs(p, vals, rows, cols, scale_min, scale_max, col_maj, cmap_colour,
                              xe, ye, cull)
+    if fmt and not _labels_fit(fmt, scale_min, scale_max, abs(xe[-1] - xe[0]) / cols, abs(ye[-1] - ye[0]) / rows):
+        fmt = None
+    if np is not None and not fmt:
         return
     labels = []
     for idx in range(rows * cols):
@@ -2048,7 +2092,8 @@ def _render_heatmap(vals, rows, cols, scale_min, scale_max, fmt, bmin, bmax, rev
             y0, y1 = y1, y0
         if col[3] == 0 or not (y0 < cull[3] and y1 > cull[1] and x0 < cull[2] and x1 > cull[0]):
             continue
-        p.fill_rect(x0, y0, max(x1 - x0, 1), max(y1 - y0, 1), col)
+        if np is None:
+            p.fill_rect(x0, y0, max(x1 - x0, 1), max(y1 - y0, 1), col)
         if fmt:
             labels.append((((x0 + x1) * 0.5, (y0 + y1) * 0.5), v, col))
     if fmt:
@@ -2057,6 +2102,16 @@ def _render_heatmap(vals, rows, cols, scale_min, scale_max, fmt, bmin, bmax, rev
             text = I.format_printf(fmt, v)
             size = I.calc_text_size(text)
             dl.add_text((cx - size[0] * 0.5, cy - size[1] * 0.5), I.calc_text_color(col), text)
+
+
+def _labels_fit(fmt, scale_min: float, scale_max: float, width: float, height: float) -> bool:
+    """Whether a cell of *width* x *height* pixels has room for its number.
+
+    Without room the numbers of neighbouring cells lie over each other, and a map of
+    400 x 500 cells spent seconds of every frame on text nobody can read.
+    """
+    sizes = [I.calc_text_size(I.format_printf(fmt, v)) for v in (scale_min, scale_max)]
+    return max(size[0] for size in sizes) <= width + 1.0 and sizes[0][1] <= height + 2.0
 
 
 def _render_heatmap_runs(p, vals, rows, cols, scale_min, scale_max, col_maj, cmap_colour, xe, ye,
@@ -2088,7 +2143,7 @@ def _render_heatmap_runs(p, vals, rows, cols, scale_min, scale_max, col_maj, cma
     rects: list = []
     grid = v.reshape(cols, rows).T if col_maj else v.reshape(rows, cols)
     span = scale_max - scale_min
-    with np.errstate(invalid="ignore", divide="ignore"):
+    with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
         tt = (grid - scale_min) / span
     tt = np.where(np.isnan(tt), 0.0, np.clip(tt, 0.0, 1.0))
     levels, index = np.unique(tt, return_inverse=True)
@@ -2141,9 +2196,13 @@ _HEATMAP_RUNS: "_OrderedDict" = _OrderedDict()
 
 
 def _flat(values) -> list:
+    if np is not None and isinstance(values, np.ndarray):
+        if isinstance(values, np.ma.MaskedArray):
+            values = values.astype(float).filled(math.nan)
+        return np.asarray(values, dtype=float).ravel().tolist()
     if len(values) and _is_series(values[0]):
-        return [float(v) for row in values for v in row]
-    return [float(v) for v in values]
+        return _numbers([v for row in values for v in row])
+    return _numbers(values)
 
 
 def _heatmap_colour_fn():
@@ -2226,9 +2285,11 @@ def plot_histogram(label_id: str, values, count=None, bins: int = I.BIN_STURGES,
     else:
         rng = (float(range[0]), float(range[1]))
     if bins < 0:
-        bins, width = I.calc_bins(vals, count, bins, rng)
+        bins, width = I.calc_bins([v for v in vals if math.isfinite(v)] or vals, count, bins, rng)
     else:
         width = (rng[1] - rng[0]) / bins
+    if not math.isfinite(width):        # a range wider than a double
+        return 0.0
     if width <= 0:
         width = 1.0
     centers = [rng[0] + b * width + width * 0.5 for b in _range(bins)]
@@ -2291,18 +2352,23 @@ def plot_histogram_2d(label_id: str, xs, ys, count=None, x_bins: int = I.BIN_STU
         return 0.0
     rx = (0.0, 0.0) if range is None else (float(range[0]), float(range[1]))
     ry = (0.0, 0.0) if range is None else (float(range[2]), float(range[3]))
+    fx, fy = ([v for v in values if math.isfinite(v)] for values in (xv, yv))
+    if not fx or not fy:
+        return 0.0
     if rx == (0.0, 0.0):
-        rx = (min(xv), max(xv))
+        rx = (min(fx), max(fx))
     if ry == (0.0, 0.0):
-        ry = (min(yv), max(yv))
+        ry = (min(fy), max(fy))
     if x_bins < 0:
-        x_bins, width = I.calc_bins(xv, count, x_bins, rx)
+        x_bins, width = I.calc_bins(fx, len(fx), x_bins, rx)
     else:
         width = (rx[1] - rx[0]) / x_bins
     if y_bins < 0:
-        y_bins, height = I.calc_bins(yv, count, y_bins, ry)
+        y_bins, height = I.calc_bins(fy, len(fy), y_bins, ry)
     else:
         height = (ry[1] - ry[0]) / y_bins
+    if not (math.isfinite(width) and math.isfinite(height)):
+        return 0.0
     width = width or 1.0
     height = height or 1.0
     counts = [0.0] * (x_bins * y_bins)
@@ -2369,7 +2435,7 @@ def _plot_digital_ex(label_id, pts, spec) -> None:
                     d2[1] = I.constrain_nan(I.constrain_inf(d2[1]))
                 pix_y_0 = int(sp.line_weight)
                 d1[1] = max(0.0, d1[1])
-                pix_y_1 = sp.size * d1[1]
+                pix_y_1 = min(sp.size * d1[1], 1e6)
                 pix_y_ch = int(max(sp.size, pix_y_1) + gp.style.digital_spacing)
                 pix_y_max = max(pix_y_max, pix_y_ch)
                 pmin = list(t(d1[0], d1[1]))
