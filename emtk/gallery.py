@@ -9,9 +9,10 @@ like any other::
     python -m emtk.native --app emtk.gallery:make_app
     python -m emtk.web.serve --app emtk.gallery:make_app
 
-and it is a set of pictures: ``docs/make_screenshots.py`` renders the pages for the
-documentation, and ``tests/test_gallery.py`` compares them, in both themes and at two device
-scales, with the committed ones. A change to a colour, a size or a widget shows up there.
+and it is a set of pictures (:func:`picture`): ``python docs/make_screenshots.py gallery`` writes
+the pages in both themes for the documentation, and ``tests/test_gallery.py`` compares them with
+the committed ones. A change to a colour, a size or a widget shows up there: look at the new
+pictures, and commit them with the change.
 
 How a state is made
 -------------------
@@ -22,6 +23,7 @@ rests on it, holds it, or Tab reaches it. A widget that shows no difference show
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -32,7 +34,7 @@ from . import style as _style
 from .keys import KEY_TAB
 from .painter import ALIGN_LEFT, ALIGN_VCENTER
 
-__all__ = ["STATES", "WIDGETS", "Page", "Pages", "state_boxes", "states_page", "draw_page", "make_app"]
+__all__ = ["STATES", "WIDGETS", "Page", "Pages", "state_boxes", "states_page", "draw_page", "picture", "make_app"]
 
 #: The columns of the state pages.
 STATES = ("normal", "hovered", "pressed", "focused", "disabled")
@@ -317,6 +319,7 @@ class _FormModel:
         self.shift = 0.0
         self.fraction = 0.45
         self.files = _FILES
+        self.no_files: list = []
         self.chosen = _FILES[1]
 
     def fit(self) -> None: ...
@@ -372,6 +375,13 @@ _TABLE = {"sections": [{
 }]}
 
 
+_EMPTY_TABLE = {"sections": [
+    {"type": "data_table", "key": "curves", "source": "no_files", "height": 120,
+     "placeholder": "No decay is loaded yet. Load a photon file, or drop one here.", "columns": [
+        {"key": "file", "title": "File", "stretch": 1}, {"key": "tau", "title": "Lifetime / ns"}]},
+]}
+
+
 def _begin(name: str, box) -> tuple[float, float, float, float]:
     """A window on the page itself: no frame, its contents a few pixels in. Returns their box."""
     x, y, w, h = box
@@ -391,6 +401,8 @@ class Pages:
         self._docks = None
         self._questions = None
         self._ribbon = None
+        self._waiting = None
+        self._empty = None
         self._form_state = None
         self._form_model = _FormModel()
         self._dialog = None
@@ -404,6 +416,7 @@ class Pages:
             Page("Menus", (420.0, 250.0), self.menus, clicks=("menu",), hover="item"),
             Page("Dialog", (520.0, 260.0), self.dialog),
             Page("Question", (520.0, 260.0), self.question),
+            Page("Messages", (720.0, 380.0), self.messages, hover="tip"),
             Page("Text", (560.0, 420.0), self.text),
             Page("Dates", (520.0, 330.0), self.dates),
             Page("Ribbon", (760.0, 130.0), self.ribbon),
@@ -572,6 +585,40 @@ class Pages:
                 "last saved.", {"save": "Save", "discard": "Discard", "cancel": "Cancel"},
                 detail="/data/2026-12-01/project.csp")
         self._questions.draw(box)
+
+    def messages(self, box) -> None:
+        """What a program says besides its data: nothing there yet, busy, what a button does, an error."""
+        from . import implot  # noqa: PLC0415
+        from .frame_errors import FrameError, draw_error_panel  # noqa: PLC0415
+        from .offset_painter import OffsetPainter  # noqa: PLC0415
+        from .view_form import FormState, draw_form  # noqa: PLC0415
+        from .widgets.progress import ProgressOverlay  # noqa: PLC0415
+
+        if self._waiting is None:
+            self._empty = FormState()
+            self._waiting = ProgressOverlay()
+            self._waiting.begin("Sampling the posterior", message="chain 3 of 8", cancellable=True)
+            self._waiting.fraction = 0.35
+        self._waiting._started = time.monotonic() - 83.4     # a picture does not depend on when it is taken
+        x, y, w, h = _begin("messages", box)
+        half = (w - 8.0) / 2.0
+        im.begin_child("empty", (half, h))
+        im.button("Load a decay")
+        im.set_item_tooltip("Open a photon file or a decay (Ctrl+O). Several files are added up.")
+        self.rects["tip"] = im.get_item_rect()
+        draw_form(_EMPTY_TABLE, self._form_model, self._empty)
+        if implot.begin_plot("##nothing yet", (-1.0, -1.0)):
+            implot.setup_axes("time / ns", "counts")
+            implot.end_plot()
+        im.end_child()
+        im.end()
+        painter = _core.get_current_context().p
+        left, height = x + half + 8.0, (h - 8.0) / 2.0
+        painter.push_clip(left, y, half, height)
+        self._waiting.paint(OffsetPainter(painter, left, y), half, height)
+        painter.pop_clip()
+        error = ValueError("tau must be larger than 0 ns, not -1.2")
+        draw_error_panel(painter, left, y + height + 8.0, half, height, FrameError(error, 1), whole_frame=False)
 
     def text(self, box) -> None:
         from .widgets.markdown import render_markdown  # noqa: PLC0415
@@ -755,6 +802,46 @@ def draw_page(painter, page: Page, io=None, storage: dict | None = None,
     painter.fill_rect(0.0, 0.0, w + 2 * margin, h + 2 * margin, _style.window_colour())
     with im.frame(painter, (margin, margin, w, h), io=io, storage=storage):
         page.draw((margin, margin, w, h))
+
+
+def picture(title: str, painter: Callable[[int, int], Any] | None = None, frames: int = 24):
+    """The page *title* as it looks at rest, its menu open and its tooltip up, in the current theme.
+
+    *painter* makes the canvas from a width and a height (default:
+    :class:`emtk.testing.PixelPainter`); the last one drawn on is returned.
+    """
+    if painter is None:
+        from .testing import PixelPainter as painter  # noqa: PLC0415
+
+    pages = Pages()
+    page = pages.page(title)
+    io, storage = _core.IO(), {}
+    io.wall_clock, io.delta_time = False, 0.1      # tooltips wait: by frames here, not by the clock
+
+    def frame():
+        canvas = painter(round(page.size[0]) + 16, round(page.size[1]) + 16)
+        draw_page(canvas, page, io=io, storage=storage)
+        return canvas
+
+    def middle(name: str) -> tuple[float, float]:
+        x, y, w, h = pages.rects[name]
+        return (x + w / 2.0, y + h / 2.0)
+
+    canvas = [frame() for _ in range(3)][-1]
+    for name in page.clicks:
+        io.mouse_pos = io.mouse_clicked_pos[0] = middle(name)
+        io.mouse_down[0] = io.mouse_clicked[0] = True
+        frame()
+        io.mouse_down[0] = io.mouse_clicked[0] = False
+        io.mouse_released[0] = True
+        frame()
+        io.mouse_released[0] = False
+        frame()
+    if page.hover:
+        io.mouse_pos = middle(page.hover)
+    for _ in range(frames):
+        canvas = frame()
+    return canvas
 
 
 def make_app():

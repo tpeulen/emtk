@@ -123,6 +123,7 @@ def draw_error_panel(painter, x: float, y: float, w: float, h: float,
     clear = getattr(painter, "clear", None)
     if whole_frame and callable(clear):
         clear()     # drop the half-drawn frame and any clip it left pushed
+    painter.push_clip(x, y, w, h)
     painter.fill_rect(x, y, w, h, _PANEL)
     try:
         line = float(painter.line_height())
@@ -133,13 +134,14 @@ def draw_error_panel(painter, x: float, y: float, w: float, h: float,
     width = max(w - 2 * pad, 1.0)
     row = y + pad
 
-    def put(string: str, colour, bold: bool = False) -> None:
+    def put(string: str, colour, bold: bool = False, wrapped: bool = True) -> None:
         nonlocal row
-        if row + line > y + h:
-            return
-        painter.text(x + pad, row, width, line, ALIGN_LEFT | ALIGN_VCENTER,
-                     string, colour, bold)
-        row += line
+        for part in _lines(painter, string, width)[:6] if wrapped else [string]:
+            if row + line > y + h:
+                return
+            painter.text(x + pad, row, width, line, ALIGN_LEFT | ALIGN_VCENTER,
+                         part, colour, bold)
+            row += line
 
     put(tr("This window failed to draw."), _TITLE, bold=True)
     put(record.summary, _BODY)
@@ -148,8 +150,21 @@ def draw_error_panel(painter, x: float, y: float, w: float, h: float,
     put(tr("The full traceback is in the log."), _DIM)
     row += line * 0.5
     tail = [text for text in record.text.rstrip().splitlines() if text.strip()]
+    if tail and tail[-1].strip() == record.summary.strip():
+        tail.pop()  # said above
     for text in tail[-14:]:
-        put(text.rstrip(), _DIM)
+        put(text.rstrip(), _DIM, wrapped=False)
+    painter.pop_clip()
+
+
+def _lines(painter, text: str, width: float) -> list[str]:
+    """*text* wrapped to *width*, or as it is on a painter that cannot measure."""
+    from .tooltip import wrap  # noqa: PLC0415
+
+    try:
+        return wrap(painter, text, width)
+    except Exception:  # noqa: BLE001 - the panel must come up whatever failed before it
+        return [text]
 
 
 def draw_control(control, painter, x: float, y: float, w: float, h: float) -> bool:

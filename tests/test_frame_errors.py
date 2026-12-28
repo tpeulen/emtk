@@ -48,7 +48,7 @@ def test_a_raising_draw_is_logged_once_reported_once_and_drawn(caplog):
 
     # The last frame: the error panel covers the half-drawn frame.
     assert painter.fills[-1] == (0, 0, 400, 300, frame_errors._PANEL)
-    text = "\n".join(painter.strings)
+    text = " ".join(painter.strings)
     assert "This window failed to draw." in text
     assert "AttributeError: 'DockManager' object has no attribute 'focused'" in text
     assert "Repeated in 3 frames." in text
@@ -75,7 +75,7 @@ def test_a_failing_handler_does_not_hide_the_error(caplog):
             frame_errors.draw_control(Broken(), painter, 0, 0, 200, 100)
     finally:
         frame_errors.remove_frame_error_handler(bad)
-    assert "This window failed to draw." in painter.strings
+    assert "This window failed to draw." in " ".join(painter.strings)
 
 
 def test_version_info_names_the_version():

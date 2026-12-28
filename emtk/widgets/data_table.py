@@ -141,6 +141,9 @@ dotted names
 ``status: true``
     a line under the rows: how many are shown (of how many, while a filter
     narrows them) and across how many columns;
+``placeholder: "Load a file to begin."``
+    what an empty table shows in place of its rows: why there are none, or what
+    to do. A table whose rows a filter hides does not show it;
 ``selection: "single"``
     at most one row is selected: shift- and ctrl-clicks select the clicked
     row alone and Select All does nothing -- for a table whose selection
@@ -696,6 +699,8 @@ class DataTable:
         self.muted = muted
         #: Show the selected row's ``tooltip_key`` text under the rows.
         self.selection_note = True
+        #: What the table says while it has no rows, in its middle.
+        self.placeholder = ""
         #: Draw the row/column count under the rows.
         self.show_status = bool(status)
         #: A right click on the header asks for the column list.
@@ -1509,6 +1514,14 @@ class DataTable:
         for position in range(top, min(top + self._visible + 1, len(order))):
             self._draw_row(p, position, order[position], columns, order, x, row_y, row_h)
             row_y += row_h
+        if self.placeholder and not self.row_count():
+            from ..i18n import tr
+
+            room = max(body_h - pin, 0.0)
+            words = _wrap(p, tr(self.placeholder), list_w - 24.0, max(int(room // line), 1))
+            for offset, text in enumerate(words):
+                p.text(x + 12.0, shown_top + (room - line * len(words)) * 0.5 + offset * line, list_w - 24.0, line,
+                       ALIGN_CENTER, text, _style.DIM)
         p.pop_clip()
         # over the rows: their fills reach the edge and would leave the outline in pieces
         p.stroke_rect(x, shown_top, list_w, max(body_h - pin, 1.0), _style.BORDER)
@@ -2298,6 +2311,7 @@ class TableBinding:
         self.control.auto_fit = bool(merged.get("fit_columns", False))
         self.control.single_select = str(merged.get("selection", "") or "") == "single"
         self.control.selection_note = bool(merged.get("selection_note", True))
+        self.control.placeholder = str(merged.get("placeholder", "") or "")
         #: ``drag_call(record, x, y, dropped)`` on the model: rows can be dragged out.
         self.drag_call = str(merged.get("drag_call", "") or "")
         if self.drag_call:
