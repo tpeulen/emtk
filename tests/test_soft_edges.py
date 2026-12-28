@@ -176,3 +176,41 @@ def test_a_dense_trace_is_thinned_out_and_shows_the_same():
     assert abs(a - b).mean() < 0.02
     back = run[::-1]
     assert _thin_out(back) is back  # a path that goes back is not a trace
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.25, 1.5, 2.0, 3.0])
+def test_a_level_line_has_one_thickness_wherever_it_lies(scale):
+    """On a whole coordinate a line covers half of two rows, and rounding drew the second one in
+    dashes: under every tab bar and menu bar."""
+    def rows(rects):
+        return {(float(y), float(h)) for _x, y, _w, h in rects}
+
+    for width in (0.5, 1.0, 2.0):
+        thick = {h for at in np.arange(10.0, 12.0, 0.0625) for _y, h in rows(soft_edges.hard_rects(
+            np.array([[3.0, at]]) * scale, np.array([[50.0, at]]) * scale, 0.5 * width * scale))}
+        assert len(thick) == 1 and min(thick) >= 1.0 and all(h == int(h) for h in thick)
+    # rounding of the coordinate does not move the line
+    near = [rows(soft_edges.hard_rects(np.array([[3.0, y]]), np.array([[50.0, y]]), 0.5))
+            for y in (58.0 - 1e-5, 58.0, 58.0 + 1e-5)]
+    assert near[0] == near[1] == near[2]
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.5, 2.0])
+def test_the_painters_put_a_level_line_on_the_same_pixels(scale):
+    from emtk.scaled_painter import ScaledPainter
+
+    for y in (20.0, 20.25, 20.5, 20.9):
+        path = [(4.0, y), (40.0, y), (40.0, y + 12.0), (52.0, y + 12.0)]
+        px = PixelPainter(int(60 * scale), int(60 * scale), background=(0, 0, 0, 255))
+        polyline(ScaledPainter(px, scale), path, 1.0, WHITE)
+        drawn = np.frombuffer(bytes(px.px), np.uint8).reshape(px.height, px.width, 4)[:, :, 0]
+        assert set(np.unique(drawn)) == {0, 255}
+        gpu = QuadPainter(scale=scale)
+        polyline(gpu, path, 1.0, WHITE)
+        v = np.asarray(gpu.vertices()).reshape(-1, 6, 12)[:, :, :2]
+        want = np.zeros_like(drawn)
+        for quad in v:
+            (x0, y0), (x1, y1) = quad.min(axis=0), quad.max(axis=0)
+            assert all(c == int(c) for c in (x0, y0, x1, y1)), "a corner between two pixels"
+            want[int(y0):int(y1), int(x0):int(x1)] = 255
+        assert (want == drawn).all()

@@ -195,8 +195,10 @@ def test_a_huge_triangle_is_rasterised_in_bounded_chunks(monkeypatch):
     assert bytes(batch.px) == bytes(single.px)
 
 
-def test_an_upright_or_level_pixel_painter_polyline_is_the_segment_quads():
-    """A path without a slope keeps its hard edges (the smooth ones: test_soft_edges)."""
+def test_an_upright_or_level_pixel_painter_polyline_is_one_rectangle_per_segment():
+    """A path without a slope is drawn on whole pixels (where: test_soft_edges)."""
+    from emtk.soft_edges import hard_rects, segments_of
+
     rng = np.random.default_rng(5)
     steps = rng.uniform(-20.0, 20.0, 40)
     pts = np.array([(110.0, 100.0)] + [(d, 0.0) if k % 2 else (0.0, d) for k, d in enumerate(steps)])
@@ -204,8 +206,8 @@ def test_an_upright_or_level_pixel_painter_polyline_is_the_segment_quads():
     for colour in ((255, 255, 255, 255), (255, 128, 0, 100)):
         batch, ref = PixelPainter(260, 240), PixelPainter(260, 240)
         batch.polyline(pts, 2.5, colour)
-        for p0, p1, p2 in polyline_triangles(pts, 2.5).tolist():
-            ref.fill_triangle(p0, p1, p2, colour)
+        for x, y, w, h in hard_rects(*segments_of(pts), 1.25).tolist():
+            ref.fill_rect(x, y, w, h, colour)
         assert bytes(batch.px) == bytes(ref.px)
 
 

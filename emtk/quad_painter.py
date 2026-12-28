@@ -918,15 +918,10 @@ class QuadPainter:
         self._soft_quads(corners, uv, colour)
 
     def _stroke_hard(self, a, b, hw: float, colour: Colour) -> None:
-        """The segments as plain quads: a pixel is covered or it is not."""
-        d = b - a
-        length = np.hypot(d[:, 0], d[:, 1])
-        keep = length > 0.0
-        if not keep.any():
-            return
-        a, b, d, length = a[keep], b[keep], d[keep], length[keep]
-        off = np.column_stack([-d[:, 1], d[:, 0]]) / length[:, None] * hw
-        corners = np.stack([a + off, b + off, b - off, a - off], axis=1) * self._scale
+        """The horizontal and vertical segments on whole pixels."""
+        x, y, w, h = _soft.hard_rects(a * self._scale, b * self._scale, hw * self._scale).T
+        corners = np.stack([np.column_stack(c) for c in ((x, y), (x + w, y), (x + w, y + h), (x, y + h))],
+                           axis=1)
         self._triangle_block(corners[:, _TRIANGLES].reshape(-1, 2), self._solid_uv, colour)
 
     def _soft_quads(self, corners, uv, colour: Colour) -> None:

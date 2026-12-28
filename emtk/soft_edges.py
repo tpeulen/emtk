@@ -30,8 +30,8 @@ from __future__ import annotations
 import numpy as np
 
 __all__ = [
-    "FEATHER", "axis_aligned", "convex", "coverage", "disc_quads", "disc_uv", "marker_quads", "segments_of",
-    "snap_box", "stroke_quads",
+    "FEATHER", "axis_aligned", "convex", "coverage", "disc_quads", "disc_uv", "hard_rects", "marker_quads",
+    "segments_of", "snap_box", "stroke_quads",
 ]
 
 #: Half the width of the ramp from covered to uncovered, in pixels.
@@ -59,6 +59,36 @@ def segments_of(points, closed: bool = False):
 def axis_aligned(a, b) -> bool:
     """Whether every segment ``a[k] -> b[k]`` is horizontal or vertical."""
     return bool(((a[:, 0] == b[:, 0]) | (a[:, 1] == b[:, 1])).all())
+
+
+def hard_rects(a, b, half_width: float):
+    """The horizontal and vertical segments ``a[k] -> b[k]`` as rectangles ``(n, 4)`` of whole
+    pixels, ``x, y, w, h``.
+
+    A line one pixel wide on a whole coordinate covers half of two rows of pixels. Which of the
+    two is drawn is then a matter of rounding, pixel by pixel, and the line had a dashed twin
+    beside it. Here a line has the same thickness wherever it lies, at least one pixel, and of
+    two rows that are as good it takes the upper (the left) one. Zero-length segments and
+    segments with a value that is not finite are left out.
+    """
+    keep = np.isfinite(a).all(axis=1) & np.isfinite(b).all(axis=1) & (a != b).any(axis=1)
+    if not keep.all():
+        a, b = a[keep], b[keep]
+    n = len(a)
+    rects = np.empty((n, 4))
+    if not n:
+        return rects
+    thick = max(np.floor(2.0 * float(half_width) + 0.5), 1.0)
+    # a hair less than half a pixel, so that 57.9999 and 58.0001 are the same line
+    lo = np.ceil(np.minimum(a, b) - 0.501)
+    hi = np.ceil(np.maximum(a, b) - 0.501)
+    flat = a[:, 1] == b[:, 1]
+    row = np.ceil(np.where(flat, a[:, 1], a[:, 0]) - 0.5 * thick - 0.501)
+    rects[:, 0] = np.where(flat, lo[:, 0], row)
+    rects[:, 1] = np.where(flat, row, lo[:, 1])
+    rects[:, 2] = np.where(flat, hi[:, 0] - lo[:, 0], thick)
+    rects[:, 3] = np.where(flat, thick, hi[:, 1] - lo[:, 1])
+    return rects
 
 
 def stroke_quads(a, b, half_width: float):

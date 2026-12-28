@@ -944,7 +944,7 @@ class PixelPainter:
     def polyline(self, points, width, colour, closed=False) -> None:
         """Stroke a path as :class:`~emtk.quad_painter.QuadPainter` does: smooth edges, and hard
         ones on whole pixels for a path of only horizontal and vertical segments."""
-        from .painter import polyline_triangles, stroke_segments  # noqa: PLC0415
+        from .painter import stroke_segments  # noqa: PLC0415
 
         if _np is None or type(self).fill_triangle is not PixelPainter.fill_triangle:
             stroke_segments(self, points, width, colour, closed)
@@ -955,7 +955,7 @@ class PixelPainter:
         if not len(a) or not width > 0.0:
             return
         if soft_edges.axis_aligned(a, b):
-            self.fill_triangles(polyline_triangles(points, width, closed), colour)
+            self.fill_rects(soft_edges.hard_rects(a, b, width * 0.5), colour)
             return
         if closed and len(a) > 2:
             a = soft_edges.snap_box(a, width * 0.5)
