@@ -18,6 +18,7 @@ page makes), which is what lets the translation be tested without a browser.
 """
 from __future__ import annotations
 
+import os
 import pathlib
 
 from ..events import button_from_dom, buttons_from_dom
@@ -143,6 +144,12 @@ def in_browser() -> bool:
     import sys  # noqa: PLC0415
 
     return sys.platform == "emscripten"
+
+
+def _on_the_disk(path: str) -> bool:
+    """Whether *path* is in the mounted folder, and so on the user's own disk."""
+    path, mounted = os.path.abspath(path), os.path.abspath(MOUNT_DIR)
+    return path == mounted or path.startswith(mounted + os.sep)
 
 
 def download(name: str, data: bytes, mime: str = "application/octet-stream", js=None) -> None:

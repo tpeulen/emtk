@@ -154,7 +154,7 @@ def _local_files_hint(mode: str = "open", directory: str = "") -> str | None:
     if not page.running_on_page():
         return None
     if mode != "open":
-        if (directory + "/").startswith(page.MOUNT_DIR + "/"):      # on the user's disk already
+        if page._on_the_disk(directory):
             return None
         return mark("What is saved here also goes to the browser's downloads.", domain="emtk")
     return mark(

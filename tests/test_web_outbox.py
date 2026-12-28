@@ -235,3 +235,15 @@ def test_the_hint_promises_a_download_only_where_there_is_one(on_page, tmp_path,
     assert _local_files_hint("save", str(tmp_path / "disk" / "run")) is None
     assert _local_files_hint("save", str(tmp_path / "disk")) is None
     assert "Drop files" in _local_files_hint("open", str(tmp_path / "disk"))
+
+
+def test_a_file_saved_into_a_chosen_folder_is_handed_over_once(on_page, tmp_path):
+    box, sent = on_page
+    outbox_module.expect(str(tmp_path))
+    outbox_module.expect(str(tmp_path / "fit.csv"))
+    (tmp_path / "fit.csv").write_text("1", encoding="utf-8")
+    assert looks(box, 10) == ["fit.csv"]
+    (tmp_path / "result.txt").write_text("2", encoding="utf-8")
+    assert looks(box, 10) == [f"{tmp_path.name}.zip"]
+    with zipfile.ZipFile(io.BytesIO(sent[-1][1])) as archive:
+        assert archive.namelist() == [f"{tmp_path.name}/result.txt"]

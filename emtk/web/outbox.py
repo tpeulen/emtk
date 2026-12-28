@@ -136,7 +136,8 @@ class Outbox:
         :attr:`failed` and is not tried again.
         """
         sent, self.failed = [], []
-        for path, wanted in list(self.expected.items()):
+        # files first: one that goes by itself does not go again with the folder it is in
+        for path, wanted in sorted(self.expected.items(), key=lambda item: item[1].folder):
             start = time.monotonic()
             if start < wanted.rest_until:
                 continue
@@ -157,6 +158,9 @@ class Outbox:
                 wanted.before, wanted.quiet = now, 0
             else:
                 del self.expected[path]
+                for other in self.expected.values():
+                    if other.folder and path.startswith(other.path + os.sep):
+                        other.before = {**other.before, **now}
             try:
                 sent.append(download_path(path, changed, self.send))
             except Exception as exc:  # noqa: BLE001 - one file must not keep the others here
@@ -177,7 +181,6 @@ def expect(path: str) -> bool:
 
     if not page.running_on_page():
         return False
-    path = os.path.abspath(path)
-    if path == page.MOUNT_DIR or path.startswith(page.MOUNT_DIR + "/"):
+    if page._on_the_disk(path):
         return False
     return outbox.expect(path)
