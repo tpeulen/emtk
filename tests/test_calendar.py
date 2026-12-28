@@ -410,6 +410,18 @@ def test_time_segments_step_type_and_wrap():
     assert app.value == dt.time(9, 7, 3)
 
 
+def test_a_raised_two_is_no_digit_of_a_time():
+    """str.isdigit() accepts "²" (a key of its own on French keyboards) and "₁", int() does not."""
+    app = TimeApp()
+    driver = Driver(app, (300, 120))
+    driver.draw(2)
+    x, y, _w, h = driver.rect("time")
+    driver.click((x + 8, y + h / 2))
+    driver.type("²")
+    driver.type("τ₁ = 3")
+    assert app.value == dt.time(3, 30, 5), "only the 3 counts"
+
+
 def test_time_bounds_and_minutes_only():
     app = TimeApp(value=dt.time(8, 0), seconds=False, min_time=dt.time(8, 0), max_time=dt.time(18, 0))
     driver = Driver(app, (300, 120))

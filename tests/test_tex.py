@@ -74,6 +74,10 @@ def test_alphabets_and_bold():
     assert bold[6] is True                            # a bold face, not the regular one
 
 
+def test_the_double_struck_alphabet_leaves_what_it_does_not_have():
+    assert tex._alphabet("2", "bb") == "𝟚" and tex._alphabet("²", "bb") == "²"
+
+
 def test_display_style_stacks_the_limits_of_a_sum():
     inline = tex.typeset(r"\sum_{i=1}^{N} x", 30)
     display = tex.typeset(r"\sum_{i=1}^{N} x", 30, display=True)

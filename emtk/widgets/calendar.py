@@ -947,11 +947,11 @@ def _time_segments(ctx, item_id, value: _dt.time, width: float, seconds: bool,
             elif key == KEY_BACKSPACE:
                 store["typed"] = ""
                 parts[segment] = 0
-        digits = "".join(ch for _key, text, _mods in io.key_events for ch in text if ch.isdigit())
-        if not digits and io.text and io.text.isdigit():
+        digits = "".join(ch for _key, text, _mods in io.key_events for ch in text if ch.isdecimal())
+        if not digits and io.text and io.text.isdecimal():
             digits = io.text
         if digits:
-            io.key_events[:] = [e for e in io.key_events if not (e[1] and e[1].isdigit())]
+            io.key_events[:] = [e for e in io.key_events if not (e[1] and e[1].isdecimal())]
             io.text = ""
             io.key = 0
             for ch in digits:

@@ -190,7 +190,7 @@ def _alphabet(ch: str, variant: str) -> str:
         return chr(caps + ord(ch) - 65)
     if small is not None and "a" <= ch <= "z":
         return chr(small + ord(ch) - 97)
-    if variant == "bb" and ch.isdigit():
+    if variant == "bb" and ch.isdecimal():
         return chr(0x1D7D8 + int(ch))
     return ch
 
