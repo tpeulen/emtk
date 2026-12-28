@@ -13,7 +13,7 @@ from emtk.widgets.text_editor import Language, shipped_languages
 @pytest.fixture(autouse=True)
 def _restore_theme():
     yield
-    theme.apply_theme("dark")
+    theme.apply_theme("classic_dark")
 
 
 def test_parse_color():
@@ -202,7 +202,67 @@ def test_shipped_native_stylesheets():
 
     name = theme.apply_stylesheet("dark_blue")
     assert name == "dark_blue"
-    assert emtk.style.WINDOW_BG == (30, 34, 43, 255)
+    r, _g, b, _a = emtk.style.WINDOW_BG
+    assert b > r + 8, "a blue grey"
+
+
+def _shipped() -> list:
+    from emtk import styles
+
+    return styles.available_stylesheets()
+
+
+@pytest.mark.parametrize("name", _shipped())
+def test_a_shipped_sheet_is_the_one_its_theme_writes(name):
+    import importlib.util
+    import pathlib
+
+    from emtk import styles
+
+    path = pathlib.Path(__file__).resolve().parents[1] / "tools" / "make_styles.py"
+    spec = importlib.util.spec_from_file_location("make_styles", path)
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    assert styles.get_stylesheet(name) == tool.text(name), "run python tools/make_styles.py"
+
+
+@pytest.mark.parametrize("name", ["dark", "light"])
+def test_the_sheet_of_a_theme_gives_the_theme(name):
+    from emtk.stylesheet import to_stylesheet
+
+    made = theme.THEMES[name]
+    palette, metrics, _style = parse_stylesheet(to_stylesheet(name), base_theme="classic_dark")
+    window = made.palette["WINDOW_BG"]
+    assert palette == {key: emtk.style.parse_colour(value) for key, value in made.palette.items()}
+    assert {key: metrics[key] for key in made.metrics} == made.metrics
+    for role, colours in made.roles.items():
+        assert metrics["roles"][role].resolve(window) == colours.resolve(window)
+
+
+@pytest.mark.parametrize("name", _shipped())
+def test_text_reads_in_every_shipped_sheet(name):
+    theme.apply_stylesheet(name)
+    window = emtk.style.WINDOW_BG
+
+    def seen(colour):
+        colour = emtk.style.parse_colour(colour)
+        return emtk.style.lerp_colour(window, colour, colour[3] / 255.0)[:3]
+
+    for surface in theme.TEXT_SURFACES:
+        ratio = emtk.style.contrast_ratio(seen(getattr(emtk.style, surface)), emtk.style.TEXT)
+        assert ratio >= 4.5, f"TEXT on {surface} {ratio:.2f}"
+    for role, colours in emtk.style.BUTTON_ROLES.items():
+        colours = colours.resolve(window)
+        for state in ("fill", "hovered", "active"):
+            ratio = emtk.style.contrast_ratio(getattr(colours, state), colours.text)
+            assert ratio >= 4.5, f"{role} {state} {ratio:.2f}"
+
+
+def test_a_sheet_names_the_colour_of_the_main_button():
+    apply_stylesheet(":root { --primary: #205080; --grab-rounding: 1px; }", name="main_button")
+    primary = emtk.style.BUTTON_ROLES["primary"].resolve(emtk.style.WINDOW_BG)
+    assert primary.fill == (32, 80, 128, 255) and primary.hovered != primary.fill
+    assert emtk.style.METRICS["grab_rounding"] == 1.0
 
 
 def test_parse_stylesheet_css_variables():

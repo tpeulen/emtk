@@ -3692,7 +3692,8 @@
    "apply_stylesheet": "def(source_or_path, name='custom', styles=())",
    "parse_color": "def(value)",
    "parse_length": "def(value)",
-   "parse_stylesheet": "def(source, base_theme='dark')"
+   "parse_stylesheet": "def(source, base_theme='dark')",
+   "to_stylesheet": "def(theme)"
   },
   "emtk.svg": {
    "rasterize_svg": "def(data, scale=1.0, background=None)",
@@ -6642,6 +6643,6 @@
    }
   }
  },
- "sha256": "6a3048838762e5824c9b41824a81c857fb14dc49dbb042c2758bf0c466d28c92",
+ "sha256": "95bbfc00efc03057d3303d07fff4a88773a604a021a05dbcd56d828c7a87937c",
  "version": "0.1.63"
 }

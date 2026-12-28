@@ -412,7 +412,7 @@ class Theme:
 #: Theme name -> :class:`Theme`.
 THEMES: dict[str, Theme] = {
     "dark": Theme(DARK, METRICS, roles=_roles(
-        ("3d64a2", "4977ba", "31518a"), ("33683f", "418050", "28542f"),
+        ("3d64a2", "4774b6", "31518a"), ("33683f", "418050", "28542f"),
         ("964040", "b04e4e", "7a3232"), ("835a18", "996b1f", "6b4912"))),
     "light": Theme(LIGHT, {**METRICS, "frame_border_size": 1.0}, roles=_roles(
         ("3a6cc0", "2f5caa", "264c8e"), ("34794a", "275f39", "1d4a2c"),

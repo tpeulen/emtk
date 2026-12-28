@@ -78,6 +78,16 @@ The same as a style sheet, in a string or in a file:
         name="night_sheet",
     )
 
+:func:`~emtk.stylesheet.to_stylesheet` writes the sheet of a theme, with every
+colour and measure by its name, to copy and change:
+
+.. testcode::
+
+    from emtk.stylesheet import to_stylesheet
+
+    sheet = to_stylesheet("dark")
+    assert "--window-bg: #303030;" in sheet and "--frame-rounding: 4px;" in sheet
+
 What a sheet does not name comes from ``dark``, or from ``light`` when the name
 contains "light" or a light theme is in effect.
 

@@ -1,89 +1,131 @@
-/* EMTK Native Stylesheet — Dark Orange */
+/* Dark orange: every colour and measure of the look by its name (emtk.theme).
+   In a copy, a line that is deleted is taken from dark, or from light when the name of the
+   sheet contains it. Written by tools/make_styles.py. */
 :root {
-    --window-bg: #24211e;
-    --workspace-bg: #1a1715;
-    --popup-bg: #2c2724;
-    --frame-bg: #332d28;
-    --frame-bg-hovered: #423b34;
-    --frame-bg-active: #c46a28;
-    --text: #f8f3f0;
-    --text-disabled: #94887d;
-    --border: #473e37;
-    --button: #423731;
-    --button-hover: #54463f;
-    --button-active: #c46a28;
-    --tab: #2c2522;
-    --tab-selected: #a35620;
-    --tab-hover: #3b322d;
-    --title-bg: #201b18;
-    --title-bg-active: #3e2e22;
-    --menu-bar-bg: #241f1c;
-    --table-header-bg: #332a25;
-    --table-row-bg: #2b2420;
-    --table-row-bg-alt: #332b26;
-    --plot-bg: #221d1a;
+    --area-gap: #1a1917;
+    --border: #4f4944;
+    --btn-bg: #554f4a;
+    --btn-held: #9a5320;
+    --button: #554f4a;
+    --button-active: #9a5320;
+    --button-hovered: #6d655f;
+    --card-bg: #2a2825fa;
+    --check-bg-on: #ac5c23;
+    --check-mark: #f78c3e;
+    --check-mark-on: #ffffff;
+    --check-on: #78c882;
+    --code-bg: #1e1c1a;
+    --code-inline-bg: #ffffff16;
+    --dim: #a6a6a6;
+    --drag-drop-target: #ffb03ce6;
+    --frame-bg: #201d1c;
+    --frame-bg-active: #171514;
+    --frame-bg-hovered: #42230e;
+    --gold: #ecc878;
+    --header: #80441a;
+    --header-active: #9a5320;
+    --header-bg: #3e3a36;
+    --header-hovered: #4b4642;
+    --heading-1: #f0f0f0;
+    --heading-2: #f0f0f0;
+    --heading-3: #dedede;
+    --heading-4: #cccccc;
+    --host-bg: #1a1917;
+    --linked: #f89c59;
+    --menu-bar-bg: #211e1c;
+    --menu-item-hovered: #9a5320;
+    --modal-dim-bg: #0000006e;
+    --nav-cursor: #f78c3e;
+    --panel-header: #413c39;
+    --panel-header-active: #645d56;
+    --panel-header-hovered: #58524d;
+    --plot-axis-line: #665e58;
+    --plot-bg: #201d1c;
+    --plot-frame-bg: #00000000;
+    --plot-grid: #ffffff16;
+    --plot-histogram: #e96709;
+    --plot-label-text: #d0d0d0;
+    --plot-legend-bg: #2a2825dc;
+    --plot-lines: #bebebe;
+    --plot-minor-grid: #ffffff09;
+    --plot-tick-text: #acacac;
+    --popup-bg: #211e1cfa;
+    --row-sel: #80441a;
+    --scrollbar-bg: #2a282500;
+    --scrollbar-grab: #5f5953;
+    --scrollbar-grab-active: #868686;
+    --scrollbar-grab-hovered: #776e67;
+    --scroll-thumb: #776e67be;
+    --scroll-thumb-hot: #969696eb;
+    --scroll-track: #00000000;
+    --separator: #494440;
+    --separator-active: #c16828;
+    --separator-hovered: #ac5c23dc;
+    --shadow: #0000006e;
+    --slider-grab: #ac5c23;
+    --slider-grab-active: #c16828;
+    --tab: #211e1c;
+    --table-bar: #bf6727;
+    --table-bar-negative: #e08e38;
+    --table-bar-positive: #f16a0a;
+    --table-border-light: #3a3532;
+    --table-border-strong: #45403c;
+    --table-header-bg: #3e3a36;
+    --table-header-text: #cccccc;
+    --table-row-bg: #2a2825;
+    --table-row-bg-alt: #302c2a;
+    --tab-hovered: #3e3a36;
+    --tab-selected: #33302c;
+    --text: #e6e6e6;
+    --text-danger: #f57874;
+    --text-disabled: #888888;
+    --text-link: #f89852;
+    --text-note: #f9a265;
+    --text-quote: #b0b0b0;
+    --text-selected-bg: #ac5c2396;
+    --text-tip: #8cd496;
+    --text-warning: #ebb95f;
+    --thumb: #ac5c23;
+    --thumb-held: #f78c3e;
+    --title-bg: #272422;
+    --title-bg-active: #2e2b28;
+    --track-bg: #201d1c;
+    --watermark: #ffffff0c;
+    --window-bg: #33302c;
+    --workspace-bg: #1e1c1a;
+
     --frame-rounding: 4px;
-    --frame-border-size: 1px;
-}
+    --grab-rounding: 4px;
+    --window-rounding: 6px;
+    --area-rounding: 6px;
+    --tab-rounding: 5px;
+    --check-size: 0.8;
+    --row-rounding: 3px;
+    --frame-border-size: 0px;
+    --window-border-size: 1px;
+    --frame-padding: 6px 2.5px;
+    --item-spacing: 6px 3px;
+    --item-inner-spacing: 5px 3px;
+    --window-shadow-size: 8px;
+    --soft-shadow: true;
+    --slider-fill: true;
+    --plot-on-window: true;
+    --tab-underline: true;
+    --panel-headers: true;
 
-window {
-    background-color: var(--window-bg);
-    color: var(--text);
-}
+    --primary: #98521f;
+    --primary-hovered: #af5e24;
+    --primary-active: #7c4319;
 
-button {
-    background-color: var(--button);
-    border-radius: 4px;
-}
+    --success: #33683f;
+    --success-hovered: #418050;
+    --success-active: #28542f;
 
-button:hover {
-    background-color: var(--button-hover);
-}
+    --danger: #964040;
+    --danger-hovered: #b04e4e;
+    --danger-active: #7a3232;
 
-button:active {
-    background-color: var(--button-active);
-}
-
-input, field {
-    background-color: var(--frame-bg);
-    border-color: var(--border);
-}
-
-input:hover, field:hover {
-    background-color: var(--frame-bg-hovered);
-}
-
-input:active, field:active {
-    background-color: var(--frame-bg-active);
-}
-
-menu, popup {
-    background-color: var(--popup-bg);
-    border-color: var(--border);
-}
-
-tab {
-    background-color: var(--tab);
-}
-
-tab:selected {
-    background-color: var(--tab-selected);
-}
-
-tab:hover {
-    background-color: var(--tab-hover);
-}
-
-table {
-    background-color: var(--table-row-bg);
-    alternate-background-color: var(--table-row-bg-alt);
-    border-color: var(--border);
-}
-
-dock_title {
-    background-color: var(--title-bg);
-}
-
-dock_title:active {
-    background-color: var(--title-bg-active);
+    --warning: #835a18;
+    --warning-hovered: #996b1f;
+    --warning-active: #6b4912;
 }

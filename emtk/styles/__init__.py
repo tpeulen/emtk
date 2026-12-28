@@ -1,6 +1,8 @@
 """EMTK Native Stylesheets.
 
-Pure CSS stylesheets designed specifically for EMTK windows, docks, widgets, and plots.
+Pure CSS stylesheets designed specifically for EMTK windows, docks, widgets, and plots: the themes
+``dark`` and ``light``, and ``dark`` in blue, green, orange and violet. ``tools/make_styles.py``
+writes them from :data:`emtk.theme.THEMES`.
 """
 from __future__ import annotations
 

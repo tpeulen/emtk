@@ -21,6 +21,7 @@ __all__ = [
     "parse_color",
     "parse_length",
     "parse_stylesheet",
+    "to_stylesheet",
 ]
 
 _NAMED_COLORS: dict[str, tuple[int, int, int, int]] = {
@@ -429,6 +430,9 @@ _FOLLOWS = {
 }
 
 
+_ROLE_STATES = {"": "fill", "hovered": "hovered", "hover": "hovered", "active": "active", "text": "text"}
+
+
 def parse_stylesheet(
     source: str,
     base_theme: str = "dark",
@@ -450,6 +454,7 @@ def parse_stylesheet(
     base_palette, base_border = _theme.THEMES.get(base_theme, _theme.THEMES["dark"])
     palette: dict[str, tuple[int, int, int, int]] = dict(base_palette)
     given: set[str] = set()     # palette names the sheet itself gives a colour
+    roles: dict[str, dict] = {}
     metrics: dict[str, Any] = {"frame_border_size": float(base_border)}
     style = Style()
 
@@ -511,8 +516,19 @@ def parse_stylesheet(
                     pass
                 continue
 
+            # The colour of a role button: `--primary: #3d64a2`, `--primary-hovered: ...`
+            role, _, state = prop_lower.lstrip("-").partition("-")
+            if prop.startswith("--") and role in _style.BUTTON_ROLES and state in _ROLE_STATES:
+                try:
+                    roles.setdefault(role, {})[_ROLE_STATES[state]] = parse_color(val)
+                except ValueError:
+                    pass
+                continue
+
             # Check metrics
             prop_clean = prop_lower.lstrip("-")
+            if prop.startswith("--") and _measure(prop_clean, val, metrics, style):
+                continue
             if prop_clean in ("frame-rounding", "border-radius", "rounding"):
                 try:
                     r = parse_length(val)
@@ -627,8 +643,70 @@ def parse_stylesheet(
     for follower, leader in _FOLLOWS.items():
         if follower not in given and leader in given:
             palette[follower] = palette[leader]
+    if roles:
+        metrics["roles"] = {role: _role_from(role, states, base_theme) for role, states in roles.items()}
 
     return palette, metrics, style
+
+
+def _measure(name: str, value: str, metrics: dict, style: Style) -> bool:
+    """Take ``--grab-rounding: 4px`` for any key of :data:`emtk.style.METRICS`; whether it was one."""
+    key = name.replace("-", "_")
+    known = _style.METRICS.get(key)
+    if known is None:
+        return False
+    try:
+        if isinstance(known, bool):
+            read: Any = value.strip().lower() in ("1", "true", "yes", "on")
+        else:
+            read = parse_tuple2(value) if isinstance(known, tuple) else parse_length(value)
+    except (ValueError, TypeError):
+        return True
+    metrics[key] = read
+    if hasattr(style, key):
+        setattr(style, key, read)
+    return True
+
+
+def _role_from(role: str, states: dict, base_theme: str) -> _style.ThemedButtonRole:
+    """The colours of a button role: those a sheet names, over those of the theme below it."""
+    below = _theme.THEMES.get(base_theme, _theme.THEMES["dark"])
+    known = below.roles.get(role, _style.BUTTON_ROLES[role])
+    known = known.resolve(below.palette["WINDOW_BG"]) if hasattr(known, "resolve") else known
+    if "fill" in states:        # the states nobody named follow the colour
+        states = {"hovered": _style.lerp_colour(states["fill"], (255, 255, 255, 255), 0.1),
+                  "active": _style.lerp_colour(states["fill"], (0, 0, 0, 255), 0.2), **states}
+    made = replace(known, **states)
+    return _style.ThemedButtonRole(dark=made, light=made)
+
+
+def to_stylesheet(theme: str | _theme.Theme) -> str:
+    """The style sheet that gives *theme*, a name or a :class:`emtk.theme.Theme`: every colour and
+    measure by its name, to copy and change."""
+    made = _theme.THEMES[theme] if isinstance(theme, str) else theme
+
+    def colour(value) -> str:
+        value = _style.parse_colour(value)
+        return "#" + "".join(f"{channel:02x}" for channel in (value if value[3] < 255 else value[:3]))
+
+    def measure(key: str, value) -> str:
+        if isinstance(value, bool):
+            return "true" if value else "false"
+        if isinstance(value, tuple):
+            return " ".join(f"{part:g}px" for part in value)
+        return f"{value:g}" if key == "check_size" else f"{value:g}px"      # a share of the row
+
+    lines = [f"    --{name.lower().replace('_', '-')}: {colour(made.palette[name])};"
+             for name in _theme.palette_names()]
+    lines.append("")
+    lines += [f"    --{key.replace('_', '-')}: {measure(key, value)};" for key, value in made.metrics.items()]
+    window = made.palette["WINDOW_BG"]
+    for role, colours in made.roles.items():
+        colours = colours.resolve(window) if hasattr(colours, "resolve") else colours
+        lines.append("")
+        lines += [f"    --{role}{suffix}: {colour(getattr(colours, state))};"
+                  for suffix, state in (("", "fill"), ("-hovered", "hovered"), ("-active", "active"))]
+    return ":root {\n" + "\n".join(lines) + "\n}\n"
 
 
 def apply_stylesheet(
@@ -676,6 +754,7 @@ def apply_stylesheet(
         palette=palette,
         metrics={**_theme.THEMES[base].metrics,
                  **{key: value for key, value in metrics.items() if key in _style.METRICS}},
+        roles={**_theme.THEMES[base].roles, **metrics.get("roles", {})},
     )
     if name not in ("dark", "light"):
         _theme.THEMES[name] = theme

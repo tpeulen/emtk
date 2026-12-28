@@ -14,6 +14,9 @@ What a program that uses emtk gains or has to know, newest version first.
   its palette. `theme.register_theme(name, palette, base=..., metrics=...)` makes one from a few changes to another,
   and a style sheet gives what it names and takes the rest from `dark` or `light`. `palette, border = THEMES[name]`
   still works. The manual has a page on themes.
+- The shipped style sheets are the themes `dark` and `light` and four tints of `dark` (blue, green, orange, violet),
+  with every colour and measure by its name. `stylesheet.to_stylesheet(theme)` writes such a sheet, and a sheet can
+  set every measure (`--window-rounding: 4px`) and the colours of the main button (`--primary: #3d64a2`).
 - `emtk.boxes` draws fields, cards, rows, shadows and pop-ups with the corners of the theme, for widgets of one's own.
 - The generic font family `theme` is the interface face of the theme. A face chosen in the font settings goes before it.
 
