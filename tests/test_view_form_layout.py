@@ -142,6 +142,25 @@ def test_one_long_label_does_not_push_all_fields_away():
     assert state.rects["tau"][0] < 60.0
 
 
+@pytest.mark.parametrize("style", ["spin", "", "slider"])
+@pytest.mark.parametrize("bounds, longest", [((0.0, 1.1), "1.1000"), ((None, None), "-1000.0000")])
+def test_aligning_leaves_a_number_the_room_for_its_digits(style, bounds, longest):
+    number = {"type": "value", "kind": "float", "decimals": 4, "style": style,
+              "minimum": bounds[0], "maximum": bounds[1]}
+    pair = {"type": "panel", "title": "Points", "n_col": 2, "sections": [
+        dict(number, attr="tau", label="g1"), dict(number, attr="offset", label="s1")]}
+    other = _panel("Cursor", ("long_name", "Radius of g"), ("mode", "Radius of s"), n_col=2)
+    aligned = 0
+    for width in range(150, 640, 6):
+        (_p, alone), (_q, both) = _draw([pair], width=float(width)), _draw([pair, other], width=float(width))
+        names = ("tau.edit", "offset.edit") if style == "slider" else ("tau", "offset")
+        aligned += both.rects[names[0]][0] > alone.rects[names[0]][0]
+        for name in names:
+            need = len(longest) * 7.0 + 8.0
+            assert both.rects[name][2] >= min(alone.rects[name][2], need) - 0.5, (width, name)
+    assert aligned > 20, "in a wide window the fields still start at the same place"
+
+
 def test_aligning_never_wraps_a_line_or_leaves_the_window():
     wide = _panel("Two to a line", ("tau", "τ"), ("offset", "Δ"), n_col=2)
     other = _panel("Instrument", ("long_name", "Background rate"))

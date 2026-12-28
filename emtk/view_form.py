@@ -689,6 +689,20 @@ def _commit_value_buffer(section: dict, model: Any, state: FormState,
             _commit(model, section, parsed, state)
 
 
+def _has_stepper(section: dict) -> bool:
+    """Whether a ``value`` section shows arrows at its right edge (and the wheel steps it).
+
+    Every editable number does unless the spec says ``"spin": false``; a number beside a slider
+    opts in with ``"spin": true``.
+    """
+    wants = section.get("spin")
+    style = str(section.get("style", "")).lower()
+    return (str(section.get("kind", "str")).lower() in ("int", "float")
+            and not section.get("read_only") and wants is not False
+            and style not in ("edit", "plain")  # an explicit plain edit field stays one
+            and (style == "spin" or bool(wants) or style != "slider"))
+
+
 def _draw_value(section: dict, model: Any, state: FormState, width: float) -> None:
     name = section_name(section)
     value = getattr(model, section.get("attr", ""), None) if section.get("attr") else None
@@ -727,13 +741,7 @@ def _draw_value(section: dict, model: Any, state: FormState, width: float) -> No
         _tooltip(section)
         _w.same_line()
         field_w = max(width - swatch - 6.0, 24.0)
-    # Every editable number is a spin box (arrows at its right edge, the wheel over it) unless the
-    # spec says ``"spin": false``; a number beside a slider opts in with ``"spin": true``.
-    wants = section.get("spin")
-    style = str(section.get("style", "")).lower()
-    spin = (kind in ("int", "float") and not read_only and wants is not False
-            and style not in ("edit", "plain")  # an explicit plain edit field stays one
-            and (style == "spin" or bool(wants) or not slider))
+    spin = _has_stepper(section)
     stepper_w = _core.get_frame_height() * 0.6 if spin else 0.0
     shown = state.buffers.get(name, shown_value)
     _w.set_next_item_width(max(field_w - stepper_w, 16.0))
@@ -1433,6 +1441,32 @@ def _min_width(section: dict, model: Any = None) -> float:
     return 16.0
 
 
+#: Characters of a text or a choice that aligning labels leaves to the control.
+AMPLE_CHARS = 16
+
+
+def _ample_width(section: dict, model: Any) -> float:
+    """The width that shows a control's content whole: every number of its range, or
+    :data:`AMPLE_CHARS` characters. Aligned labels take room only above it (:func:`_draw_grid`)."""
+    kind = str(section.get("type", "")).lower()
+    if kind not in ("value", "choice"):
+        return _min_width(section, model)
+    texts = ["0" * AMPLE_CHARS]
+    if kind == "value" and str(section.get("kind", "str")).lower() in ("int", "float"):
+        lo, hi = _bounds(model, section)
+        texts = [format_value(number, section) for number in
+                 (-1000 if lo is None else lo, 1000 if hi is None else hi,
+                  getattr(model, str(section.get("attr", "")), None))]
+    style = _core.get_style()
+    fh = _core.get_frame_height()
+    width = max(_w.calc_text_size(text)[0] for text in texts) + 2.0 * style.frame_padding[0] + 2.0
+    if kind == "choice":
+        width += fh * 0.25
+    elif _has_stepper(section):
+        width += fh * 0.6
+    return max(width, _min_width(section, model))
+
+
 def _draw_control(section: dict, model: Any, state: FormState, width: float) -> None:
     """The control of a leaf section, without its label."""
     source = _spec.text(section, "tooltip_source")
@@ -1791,23 +1825,33 @@ def _draw_grid(leaves: list, model: Any, state: FormState, n_col: int,
     avail = _w.get_content_region_avail()[0]
     need_w = [fixed_w[c] + (min_w[c] if weight[c] > 0 else 0.0) for c in range(n_col)]
     runs = _segments(label_w, need_w, avail, spacing, frozenset(breaks))
-    if n_col <= 2 and indent_wraps and state._columns:
-        # the same label columns as the panels above and below, where that wraps nothing
-        common = [max(own, state._columns.get((n_col, c) if c else 0, 0.0)) if own else 0.0
-                  for c, own in enumerate(label_w)]
-        wide = _segments(common, need_w, avail, spacing, frozenset(breaks))
-        if wide == runs and all(sum(common[c] + need_w[c] for c in run) + spacing * (len(run) - 1)
-                                <= avail + 0.5 for run in runs):
-            label_w = common
-    layout = []
-    for k, run in enumerate(runs):
+
+    def place(k: int, run: list, labels: list) -> tuple:
         # A continuation whose first column has no label starts under the
         # first run's first control, not under its label.
-        indent = label_w[0] if (k and indent_wraps and not label_w[run[0]]) else 0.0
-        least = sum(label_w[c] + need_w[c] for c in run) + spacing * (len(run) - 1)
+        indent = labels[0] if (k and indent_wraps and not labels[run[0]]) else 0.0
+        least = sum(labels[c] + need_w[c] for c in run) + spacing * (len(run) - 1)
         if indent + least > avail + 0.5:
             indent = 0.0
-        widths = _share(run, label_w, fixed_w, min_w, weight, avail - indent, spacing)
+        return indent, least, _share(run, labels, fixed_w, min_w, weight, avail - indent, spacing)
+
+    if n_col <= 2 and indent_wraps and state._columns:
+        # The same label columns as the panels above and below, where that wraps nothing and
+        # leaves every control the room for its content.
+        common = [max(own, state._columns.get((n_col, c) if c else 0, 0.0)) if own else 0.0
+                  for c, own in enumerate(label_w)]
+        if common != label_w and runs == _segments(common, need_w, avail, spacing, frozenset(breaks)):
+            ample = [max((_ample_width(row[c], model) for row in rows
+                          if c < len(row) and _weight(row[c]) > 0), default=0.0) for c in range(n_col)]
+            for k, run in enumerate(runs):
+                own, (_, least, wide) = place(k, run, label_w)[2], place(k, run, common)
+                if least > avail + 0.5 or any(wide[c] < min(own[c], ample[c]) - 0.5 for c in run):
+                    break
+            else:
+                label_w = common
+    layout = []
+    for k, run in enumerate(runs):
+        indent, least, widths = place(k, run, label_w)
         if len(run) == 1 and avail > 0:
             # A control alone on its line never runs past it: a weight-0 button row
             # sized to its labels then wraps inside the line instead of leaving the window.
