@@ -194,6 +194,10 @@ Checking a change to emtk itself
   tolerance that lets antialiasing pass and notices one pixel of padding. The
   pictures are the same on Linux and macOS, except the page of texts, which
   uses the fonts of the system and is not compared.
+- **the layout of forms**, compare every form of the programs that use emtk
+  with an older version: ``python tools/compare_forms.py <older emtk> <folder
+  with view.json files>``. It names each field that got narrower or moved to
+  another line. All tests can pass while a panel somewhere loses a column.
 - **input or layout**, let the fuzz test run for longer:
   ``python tests/fuzz.py --seconds 600 --keep-going``. It sends random events,
   resizes and texts to every page and prints the seed and the step of a
