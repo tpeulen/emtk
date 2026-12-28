@@ -44,3 +44,54 @@ def test_type_specific_controls_do_not_make_typos_universally_valid():
     assert "special_text" in view_form.SECTION_KEYS["value"]
     assert "lines" in view_form.SECTION_KEYS["value"]
     assert "columns_source" in view_form.SECTION_KEYS["table"]
+
+
+def test_a_key_that_nothing_reads_is_named():
+    """A form ignores an unknown key: ``enabled_when`` on a button did nothing for months and said nothing."""
+    spec = {"title": "T", "sections": [
+        {"type": "panel", "title": "P", "sections": [
+            {"type": "value", "attr": "x", "minimun": 0},
+            {"type": "button_row", "buttons": [{"label": "Go", "action": "go", "enable_when": "ready"}]},
+            {"type": "data_table", "source": "rows", "columns": [{"key": "a", "titel": "A"}],
+             "context_menu": [{"label": "Copy", "call": "copy", "tooltip": "Copy the row"}]}]},
+        {"type": "custom", "key": "t", "options": {"columns": [{"key": "a"}, {"key": "b", "wdth": 40}]}},
+        {"type": "sldier", "attr": "y"}]}
+    assert view_form.unread_keys(spec) == [
+        "sections[0] panel.sections[0] value: nothing reads 'minimun'; is it 'minimum'?",
+        "sections[0] panel.sections[1] button_row.buttons[0]: nothing reads 'enable_when'; is it 'enabled_when'?",
+        "sections[0] panel.sections[2] data_table.columns[0]: nothing reads 'titel'; is it 'title'?",
+        "sections[0] panel.sections[2] data_table.context_menu[0]: nothing reads 'tooltip'",
+        "sections[1] custom.options.columns[1]: nothing reads 'wdth'; is it 'width'?",
+        "sections[2] sldier: unknown section type",
+    ]
+
+
+def test_an_application_names_the_keys_it_reads_itself():
+    spec = [{"type": "dock_area", "layout": 1}, {"type": "value", "attr": "x", "dock": "left"},
+            {"type": "table", "columns": [{"key": "a", "advanced": True}]}]
+    assert len(view_form.unread_keys(spec)) == 3
+    assert view_form.unread_keys(spec, {"dock_area": {"layout"}, "*": {"dock"}, "columns": {"advanced"}}) == []
+
+
+def test_every_key_read_from_an_item_is_declared():
+    """The readers of buttons, columns and menu entries, against :data:`emtk.view_form.ITEM_KEYS`."""
+    package = Path(view_form.__file__).parent
+    readers = {"buttons": ("view_form.py", "item", ("_button_label", "_button_role", "_draw_buttons")),
+               "columns": ("widgets/data_table.py", "spec", ("from_spec",)),
+               "context_menu": ("widgets/table_menu.py", "spec", ("_entries",))}
+    for name, (file, variable, functions) in readers.items():
+        read = set()
+        for function in ast.walk(ast.parse((package / file).read_text(encoding="utf-8"))):
+            if not isinstance(function, ast.FunctionDef) or function.name not in functions:
+                continue
+            for node in ast.walk(function):
+                key = None
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get" and node.args:
+                    owner, key = node.func.value, node.args[0]
+                elif isinstance(node, ast.Subscript):
+                    owner, key = node.value, node.slice
+                if isinstance(key, ast.Constant) and isinstance(key.value, str) and isinstance(owner, ast.Name) \
+                        and owner.id == variable:
+                    read.add(key.value)
+        assert len(read) > 3, f"{name}: the reader was not found"
+        assert read <= view_form.ITEM_KEYS[name], f"{name}: undeclared {sorted(read - view_form.ITEM_KEYS[name])}"

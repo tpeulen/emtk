@@ -160,6 +160,17 @@ SECTION_KEYS: dict[str, frozenset[str]] = {
     "splitter": frozenset({"between", "attr"}),
 }
 VIEW_KEYS = frozenset({"sections", "title", "model", "n_col", "hidden_when", "visible"})
+#: The keys of the entries that a section lists: the buttons of a ``button_row``, the ``items`` of a
+#: ``toggle_row``, the columns of a table and the entries of its context menu.
+ITEM_KEYS: dict[str, frozenset[str]] = {
+    "buttons": frozenset({"_comment", "label", "action", "description", "role", "icon", "label_source", "role_source",
+                          "hidden_when", "enabled_when"}),
+    "items": frozenset({"_comment", "type", "attr", "target", "label", "description", "call", "enabled_when"}),
+    "columns": frozenset({"_comment", "key", "title", "label", "units", "width", "min_width", "format", "fmt", "display", "range",
+                          "tooltip", "description", "visible", "align", "editable", "shade", "background",
+                          "collapse_order", "call", "choices", "filter_choices", "icon_key"}),
+    "context_menu": frozenset({"_comment", "label", "call", "description", "enabled_when", "separator", "items_source"}),
+}
 
 #: JSON fields carrying authored user-facing text, including lists of labels or
 #: tooltips. Choice options/choices are displayed when explicit labels are absent;
@@ -170,7 +181,7 @@ TEXT_KEYS = frozenset({
     "tooltip", "units", "descriptions", "labels", "caption", "special_text",
     "options", "choices",
 })
-__all__ += ["COMMON_KEYS", "SECTION_KEYS", "TABLE_KEYS", "VIEW_KEYS", "TEXT_KEYS"]
+__all__ += ["COMMON_KEYS", "SECTION_KEYS", "ITEM_KEYS", "TABLE_KEYS", "VIEW_KEYS", "TEXT_KEYS", "unread_keys"]
 
 
 
@@ -270,6 +281,67 @@ def find_section(spec: dict | Sequence, title: str) -> dict | None:
         if found is not None:
             return found
     return None
+
+
+def unread_keys(spec: Any, extra: Optional[dict] = None) -> list[str]:
+    """Every key of a view spec that nothing reads, one line each; an empty list for a good spec.
+
+    A form ignores a key it does not know, so a misspelt one, or one that is right in another
+    place, does nothing and says nothing. Meant for the tests of an application.
+
+    Parameters
+    ----------
+    spec : dict or list
+        A view spec, or a list of sections.
+    extra : dict, optional
+        What the application itself reads: ``{section type or item list: keys}``, for example
+        ``{"custom": {"palette"}, "columns": {"advanced"}}``; ``"*"`` for every section. A section
+        type that is neither in :data:`SECTION_KEYS` nor here is reported as unknown.
+    """
+    import difflib  # noqa: PLC0415
+
+    extra = {name: frozenset(keys) for name, keys in (extra or {}).items()}
+    found: list[str] = []
+
+    def report(where: str, key: str, known: frozenset) -> None:
+        near = difflib.get_close_matches(key, known, n=1)
+        found.append(f"{where}: nothing reads {key!r}" + (f"; is it {near[0]!r}?" if near else ""))
+
+    def walk(sections: Any, path: str) -> None:
+        for i, section in enumerate(sections or ()):
+            if not isinstance(section, dict):
+                continue
+            kind = str(section.get("type", "")).lower()
+            where = f"{path}[{i}] {kind or 'section'}"
+            if kind == "data_table":
+                kind = "table"
+            if kind not in SECTION_KEYS and kind not in extra:
+                found.append(f"{where}: unknown section type")
+            else:
+                known = COMMON_KEYS | SECTION_KEYS.get(kind, frozenset()) | extra.get(kind, frozenset()) | extra.get("*", frozenset())
+                for key in section:
+                    if key not in known:
+                        report(where, key, known)
+            options = section.get("options")                # a custom section's table keeps its columns there
+            for part, prefix in ((section, where), (options if isinstance(options, dict) else {}, where + ".options")):
+                for name, keys in ITEM_KEYS.items():
+                    known = keys | extra.get(name, frozenset())
+                    items = part.get(name)
+                    for k, item in enumerate(items if isinstance(items, (list, tuple)) else ()):
+                        for key in item if isinstance(item, dict) else ():
+                            if key not in known:
+                                report(f"{prefix}.{name}[{k}]", key, known)
+            walk(section.get("sections"), where + ".sections")
+
+    if isinstance(spec, dict):
+        known = VIEW_KEYS | {"_comment"} | extra.get("view", frozenset())
+        for key in spec:
+            if key not in known:
+                report("view", key, known)
+        walk(spec.get("sections"), "sections")
+    else:
+        walk(spec, "sections")
+    return found
 
 
 def format_value(value: Any, section: dict) -> str:
