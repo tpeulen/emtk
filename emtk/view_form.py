@@ -1432,6 +1432,9 @@ def _draw_control(section: dict, model: Any, state: FormState, width: float) -> 
 
 def _draw_control_body(section: dict, model: Any, state: FormState, width: float) -> None:
     kind = str(section.get("type", "")).lower()
+    if kind not in SECTION_KEYS:
+        _say_once(f"a form section of type {kind!r} ({section_name(section) or 'no name'}) is not known; nothing is drawn for it")
+        return
     if kind == "value":
         _draw_value(section, model, state, width)
     elif kind == "choice":

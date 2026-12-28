@@ -276,7 +276,7 @@ DEFAULT_FORMAT = "%.6g"
 def is_table_section(section: Mapping) -> bool:
     """Whether *section* declares a table this module renders."""
     kind = str(section.get("type", "")).strip().lower()
-    if kind == "table":
+    if kind in ("table", "data_table"):
         return True
     return kind == "custom" and str(section.get("key", "")).strip().lower() == "data_table"
 
@@ -424,17 +424,17 @@ class TableColumn:
         if isinstance(value, (int, float)) or hasattr(value, "__float__") and not isinstance(value, str):
             try:
                 number = float(value)
-            except (TypeError, ValueError):
-                return str(value)
+            except (TypeError, ValueError, OverflowError):
+                return _plain_text(value)
             if number != number:  # NaN
                 return "N/A"
             if isinstance(value, int) and not self.fmt:
                 return str(value)
             try:
                 return (self.fmt or DEFAULT_FORMAT) % number
-            except (TypeError, ValueError):
-                return str(value)
-        return str(value)
+            except (TypeError, ValueError, OverflowError):      # "%d" has no text for infinity
+                return _plain_text(value)
+        return _plain_text(value)
 
     def bar(self, value: Any) -> Optional[tuple]:
         """``(start, end, colour)`` as fractions of the cell width, or ``None``."""
@@ -510,12 +510,20 @@ def _np_bool():
     return numpy.bool_ if numpy is not None else bool
 
 
+def _plain_text(value: Any) -> str:
+    """``str(value)``, or the name of its type for an object whose own text raises: one bad cell is one bad cell."""
+    try:
+        return str(value)
+    except Exception:  # noqa: BLE001 - whatever the object's __str__ does
+        return f"<{type(value).__name__}>"
+
+
 def _is_number(value: Any) -> bool:
     if value is None or isinstance(value, (str, bool)):
         return False
     try:
         float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return False
     return True
 
@@ -539,15 +547,18 @@ def _sort_key(value: Any) -> tuple:
     if value is None:
         return (2, 0.0, "")
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        number = float(value)
+        try:
+            number = float(value)
+        except OverflowError:               # an integer beyond a float sorts beyond every float
+            number = math.inf if value > 0 else -math.inf
         return (2, 0.0, "") if number != number else (0, number, "")
     try:
         number = float(value)  # numpy scalars
         if not isinstance(value, str):
             return (2, 0.0, "") if number != number else (0, number, "")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         pass
-    return (1, 0.0, str(value).lower())
+    return (1, 0.0, _plain_text(value).lower())
 
 
 class TableModel:

@@ -95,3 +95,27 @@ def test_every_key_read_from_an_item_is_declared():
                     read.add(key.value)
         assert len(read) > 3, f"{name}: the reader was not found"
         assert read <= view_form.ITEM_KEYS[name], f"{name}: undeclared {sorted(read - view_form.ITEM_KEYS[name])}"
+
+
+def test_a_table_may_be_called_a_data_table_and_an_unknown_type_is_said_once(caplog):
+    """Both were drawn as nothing, without a word."""
+    from emtk import im
+    from emtk.im_core import IO
+    from emtk.testing import MetricPainter
+
+    class Model:
+        def rows(self):
+            return [{"a": "first cell"}]
+
+    spec = {"sections": [{"type": "data_table", "source": "rows", "columns": [{"key": "a", "title": "Head"}]},
+                         {"type": "sldier", "attr": "gain"}]}
+    io, storage, state = IO(), {}, view_form.FormState()
+    for _ in range(3):
+        painter = MetricPainter()
+        with im.frame(painter, (0, 0, 300, 200), io=io, storage=storage):
+            im.begin("w")
+            view_form.draw_form(spec, Model(), state)
+            im.end()
+    assert "Head" in painter.strings
+    assert "first cell" in painter.strings
+    assert caplog.text.count("'sldier' (gain) is not known") == 1
