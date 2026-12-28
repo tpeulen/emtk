@@ -1,43 +1,65 @@
-"""Themes: one set of palette values per look, switched for the whole process.
+"""Themes: one look for the whole process -- colours, measures, faces and button colours.
 
 Every colour emtk draws with is a palette name in :mod:`emtk.style` (``WINDOW_BG``,
-``TAB``, ``TABLE_ROW_BG``, ``PLOT_GRID`` ...), read by the controls as they draw, and an
-immediate-mode :class:`~emtk.im_core.Style` made without colours copies them. So a theme
-is a value for every palette name, and switching is :func:`emtk.style.use_palette` with
-all of them:
+``TAB``, ``TABLE_ROW_BG``, ``PLOT_GRID`` ...), read by the controls as they draw, and every
+measure of the look (corner radius, padding, spacing) an entry of
+:data:`emtk.style.METRICS`. A :class:`Theme` has a value for each, the face the interface is
+set in, and the colours of the button roles; :func:`apply_theme` switches all of them:
 
     from emtk import theme
     theme.apply_theme("light")      # every window, dock, table, plot, field and menu
-    theme.apply_theme("dark")       # the shipped look (the default)
+    theme.apply_theme("dark")       # neutral greys, rounded fields, one blue: the default
+
+The shipped themes
+------------------
+``dark``, ``light``
+    The look of an emtk application. Neutral greys that leave the colour to the data, fields
+    with round corners, sections as cards, one accent, text in Inter -- the manner of Blender's
+    interface.
+``classic_dark``, ``classic_light``
+    The look of Dear ImGui that emtk began with: square fields on near-black (or on white), a
+    monospaced face, tight rows. A program that draws with emtk's painters and applies no theme
+    has ``classic_dark``.
+
+An :class:`~emtk.app.ImApp` applies the default theme when nobody has applied one
+(:func:`apply_default`); ``$EMTK_THEME`` names another.
 
 What it reaches
 ---------------
-- the painter-level controls (they read ``emtk.style.<NAME>`` when they draw);
+- the painter-level controls (they read ``emtk.style`` when they draw);
 - an :class:`~emtk.app.ImApp` without a style of its own (a fresh ``Style()`` each frame);
-- an existing ``Style`` passed to :func:`apply_theme` (``styles=[app.style]``): an app
-  that keeps one must hand it over, or it keeps the old colours;
+- every :class:`~emtk.im_core.Style` that exists: its colours, and the measures it still has
+  as the theme before gave them. A measure that an application set itself stays;
 - a text editor without an assigned palette, ImPlot's automatic colours, and the button
-  roles (:data:`emtk.style.BUTTON_ROLES`, picked from the window background).
+  roles (:data:`emtk.style.BUTTON_ROLES`);
+- the interface and prose faces, unless the user chose one (:mod:`emtk.fonts`).
 
-An application keeps colours of its own (a plot's data colours, a task accent) and listens
-with :func:`on_change` for what it must re-read.
+An application keeps colours of its own (a plot's data colours) and listens with
+:func:`on_change` for what it must re-read.
 
 Contrast
 --------
-Both themes keep body text at WCAG AA (4.5:1) on every surface it is drawn on: the window,
+Every theme keeps body text at WCAG AA (4.5:1) on every surface it is drawn on: the window,
 popups, fields, tables (both row colours and the header), tabs, menus and title bars.
 ``tests/test_theme.py`` holds them to it.
 """
 from __future__ import annotations
 
+import os
+from collections.abc import Iterator
+from dataclasses import dataclass, field, replace
 from typing import Callable
 
 from . import style as _style
 
 __all__ = [
     "THEMES",
+    "DEFAULT",
+    "ENV",
+    "Theme",
     "TEXT_SURFACES",
     "apply_theme",
+    "apply_default",
     "apply_stylesheet",
     "available_stylesheets",
     "register_theme",
@@ -46,6 +68,10 @@ __all__ = [
     "on_change",
     "palette_names",
 ]
+
+#: The theme an application starts in, and the environment variable that names another.
+DEFAULT = "dark"
+ENV = "EMTK_THEME"
 
 
 def palette_names() -> list[str]:
@@ -56,12 +82,16 @@ def palette_names() -> list[str]:
     )
 
 
-#: The shipped (dark) look: :mod:`emtk.style`'s values as the module defines them.
-DARK: dict[str, tuple] = {name: tuple(getattr(_style, name)) for name in palette_names()}
+def _hex(code: str, alpha: int = 255) -> tuple[int, int, int, int]:
+    return (int(code[0:2], 16), int(code[2:4], 16), int(code[4:6], 16), alpha)
 
-#: A light desktop look. Neutral greys with a faint blue cast for surfaces, white fields
+
+#: The values :mod:`emtk.style` defines: the dark look of Dear ImGui.
+CLASSIC_DARK: dict[str, tuple] = {name: tuple(getattr(_style, name)) for name in palette_names()}
+
+#: Its light counterpart. Neutral greys with a faint blue cast for surfaces, white fields
 #: and table rows, dark text, the same accent blue made deeper so it reads on white.
-LIGHT: dict[str, tuple] = {
+CLASSIC_LIGHT: dict[str, tuple] = {
     "TEXT": (28, 30, 36),
     "DIM": (92, 96, 106),
     "LINKED": (52, 72, 180),
@@ -145,12 +175,247 @@ LIGHT: dict[str, tuple] = {
     "WORKSPACE_BG": (228, 230, 234, 255),
     "HOST_BG": (214, 217, 223, 255),
     "WATERMARK": (0, 0, 0, 16),
+    "PANEL_HEADER": (224, 228, 234, 255),
+    "PANEL_HEADER_HOVERED": (190, 208, 238, 255),
+    "PANEL_HEADER_ACTIVE": (164, 190, 232, 255),
+    "CHECK_BG_ON": (255, 255, 255, 255),
+    "MENU_ITEM_HOVERED": (196, 214, 240, 255),
+    "AREA_GAP": (214, 217, 223, 255),
+    "SHADOW": (0, 0, 0, 72),
 }
 
-#: Theme name -> ``(palette, frame border size)``.
-THEMES: dict[str, tuple[dict[str, tuple], float]] = {
-    "dark": (DARK, 0.0),
-    "light": (LIGHT, 1.0),
+#: Neutral greys, from the gaps between the areas (darkest) over fields and areas to buttons
+#: (lightest), so that what is raised is lighter. One blue for what is chosen or running.
+DARK: dict[str, tuple] = {
+    **CLASSIC_DARK,
+    "TEXT": (230, 230, 230),
+    "DIM": (166, 166, 166),
+    "LINKED": (150, 175, 255),
+    "GOLD": (236, 200, 120),
+    "TEXT_DISABLED": (136, 136, 136),
+    "WINDOW_BG": _hex("303030"),
+    "POPUP_BG": _hex("1f1f1f", 250),
+    "BORDER": _hex("4a4a4a"),
+    "FRAME_BG": _hex("1e1e1e"),
+    "FRAME_BG_HOVERED": _hex("292929"),
+    "FRAME_BG_ACTIVE": _hex("161616"),
+    "TITLE_BG": _hex("252525"),
+    "TITLE_BG_ACTIVE": _hex("2b2b2b"),
+    "MENU_BAR_BG": _hex("1f1f1f"),
+    "SCROLLBAR_BG": _hex("282828", 0),
+    "SCROLLBAR_GRAB": _hex("5a5a5a"),
+    "SCROLLBAR_GRAB_HOVERED": _hex("707070"),
+    "SCROLLBAR_GRAB_ACTIVE": _hex("868686"),
+    "CHECK_MARK": _hex("ffffff"),
+    "SLIDER_GRAB": _hex("4772b3"),
+    "SLIDER_GRAB_ACTIVE": _hex("5680c2"),
+    "BUTTON": _hex("505050"),
+    "BUTTON_HOVERED": _hex("5f5f5f"),
+    "BUTTON_ACTIVE": _hex("4772b3"),
+    "HEADER": _hex("3a5788"),
+    "HEADER_HOVERED": _hex("424242"),
+    "HEADER_ACTIVE": _hex("4772b3"),
+    "SEPARATOR": _hex("454545"),
+    "SEPARATOR_HOVERED": _hex("4772b3", 220),
+    "SEPARATOR_ACTIVE": _hex("5680c2"),
+    "TAB": _hex("1f1f1f"),
+    "TAB_SELECTED": _hex("303030"),
+    "TAB_HOVERED": _hex("3a3a3a"),
+    "PLOT_LINES": (190, 190, 190, 255),
+    "PLOT_HISTOGRAM": _hex("5e8fd6"),
+    "TABLE_HEADER_BG": _hex("3a3a3a"),
+    "TABLE_BORDER_STRONG": _hex("414141"),
+    "TABLE_BORDER_LIGHT": _hex("363636"),
+    "TABLE_ROW_BG": _hex("282828"),
+    "TABLE_ROW_BG_ALT": _hex("2d2d2d"),
+    "TABLE_HEADER_TEXT": (204, 204, 204),
+    "TEXT_LINK": _hex("7eb0ff"),
+    "TEXT_SELECTED_BG": _hex("4772b3", 150),
+    "DRAG_DROP_TARGET": (255, 176, 60, 230),
+    "NAV_CURSOR": _hex("71a8ff"),
+    "MODAL_DIM_BG": (0, 0, 0, 110),
+    "HEADER_BG": _hex("3a3a3a"),
+    "TRACK_BG": _hex("1e1e1e"),
+    "THUMB": _hex("4772b3"),
+    "THUMB_HELD": _hex("71a8ff"),
+    "ROW_SEL": _hex("3a5788"),
+    "CHECK_ON": (120, 200, 130),
+    "BTN_BG": _hex("505050"),
+    "BTN_HELD": _hex("4772b3"),
+    "SCROLL_TRACK": (0, 0, 0, 0),
+    "SCROLL_THUMB": (112, 112, 112, 190),
+    "SCROLL_THUMB_HOT": (150, 150, 150, 235),
+    "PLOT_BG": _hex("1e1e1e"),
+    "PLOT_FRAME_BG": (0, 0, 0, 0),
+    "PLOT_GRID": (255, 255, 255, 22),
+    "PLOT_MINOR_GRID": (255, 255, 255, 9),
+    "PLOT_TICK_TEXT": (172, 172, 172),
+    "PLOT_LABEL_TEXT": (208, 208, 208),
+    "PLOT_AXIS_LINE": (96, 96, 96),
+    "PLOT_LEGEND_BG": _hex("282828", 220),
+    "TABLE_BAR": _hex("4f7fc4"),
+    "TABLE_BAR_POSITIVE": _hex("5a94e6"),
+    "TABLE_BAR_NEGATIVE": (224, 142, 56, 255),
+    "CODE_BG": _hex("1c1c1c"),
+    "CODE_INLINE_BG": (255, 255, 255, 22),
+    "HEADING_1": (240, 240, 240, 255),
+    "HEADING_2": (240, 240, 240, 255),
+    "HEADING_3": (222, 222, 222, 255),
+    "HEADING_4": (204, 204, 204, 255),
+    "TEXT_NOTE": _hex("8ab8ff"),
+    "TEXT_TIP": (140, 212, 150, 255),
+    "TEXT_WARNING": (235, 185, 95, 255),
+    "TEXT_DANGER": (245, 120, 116, 255),
+    "TEXT_QUOTE": (176, 176, 176, 255),
+    "CARD_BG": _hex("282828", 250),
+    "HOST_BG": _hex("191919"),
+    "WORKSPACE_BG": _hex("1c1c1c"),
+    "WATERMARK": (255, 255, 255, 12),
+    "PANEL_HEADER": _hex("3d3d3d"),
+    "PANEL_HEADER_HOVERED": _hex("474747"),
+    "PANEL_HEADER_ACTIVE": _hex("505050"),
+    "CHECK_BG_ON": _hex("4772b3"),
+    "MENU_ITEM_HOVERED": _hex("4772b3"),
+    "AREA_GAP": _hex("191919"),
+    "SHADOW": (0, 0, 0, 110),
+}
+
+#: The same order by day: grey gaps, light areas, white fields.
+LIGHT: dict[str, tuple] = {
+    **CLASSIC_LIGHT,
+    "TEXT": (32, 32, 32),
+    "DIM": (92, 92, 92),
+    "GOLD": (130, 90, 0),
+    "TEXT_DISABLED": (126, 126, 126),
+    "WINDOW_BG": _hex("efefef"),
+    "POPUP_BG": _hex("fbfbfb", 252),
+    "BORDER": _hex("c2c2c2"),
+    "FRAME_BG": _hex("ffffff"),
+    "FRAME_BG_HOVERED": _hex("f5f8ff"),
+    "FRAME_BG_ACTIVE": _hex("e6eefc"),
+    "TITLE_BG": _hex("dcdcdc"),
+    "TITLE_BG_ACTIVE": _hex("e4e4e4"),
+    "MENU_BAR_BG": _hex("e0e0e0"),
+    "SCROLLBAR_BG": _hex("e6e6e6", 0),
+    "SCROLLBAR_GRAB": _hex("b8b8b8"),
+    "SCROLLBAR_GRAB_HOVERED": _hex("9e9e9e"),
+    "SCROLLBAR_GRAB_ACTIVE": _hex("848484"),
+    "CHECK_MARK": _hex("ffffff"),
+    "SLIDER_GRAB": _hex("5b8bd6"),
+    "SLIDER_GRAB_ACTIVE": _hex("3f73c4"),
+    "BUTTON": _hex("d9d9d9"),
+    "BUTTON_HOVERED": _hex("cccccc"),
+    "BUTTON_ACTIVE": _hex("a9c4f0"),
+    "HEADER": _hex("bcd2f5"),
+    "HEADER_HOVERED": _hex("dfe5ee"),
+    "HEADER_ACTIVE": _hex("a9c4f0"),
+    "SEPARATOR": _hex("c8c8c8"),
+    "TAB": _hex("dcdcdc"),
+    "TAB_SELECTED": _hex("efefef"),
+    "TAB_HOVERED": _hex("e8e8e8"),
+    "TABLE_HEADER_BG": _hex("e2e2e2"),
+    "TABLE_BORDER_STRONG": _hex("cecece"),
+    "TABLE_BORDER_LIGHT": _hex("e0e0e0"),
+    "TABLE_ROW_BG": _hex("ffffff"),
+    "TABLE_ROW_BG_ALT": _hex("f6f6f6"),
+    "TABLE_HEADER_TEXT": (64, 64, 64),
+    "HEADER_BG": _hex("e2e2e2"),
+    "TRACK_BG": _hex("ffffff"),
+    "THUMB": _hex("5b8bd6"),
+    "THUMB_HELD": _hex("3f73c4"),
+    "ROW_SEL": _hex("bcd2f5"),
+    "BTN_BG": _hex("d9d9d9"),
+    "BTN_HELD": _hex("a9c4f0"),
+    "SCROLL_TRACK": (0, 0, 0, 0),
+    "PLOT_FRAME_BG": (0, 0, 0, 0),
+    "PLOT_TICK_TEXT": (84, 84, 84),
+    "PLOT_LABEL_TEXT": (52, 52, 52),
+    "PLOT_AXIS_LINE": (170, 170, 170),
+    "CODE_BG": _hex("e8e8e8"),
+    "HEADING_1": (24, 24, 24, 255),
+    "HEADING_2": (24, 24, 24, 255),
+    "HEADING_3": (48, 48, 48, 255),
+    "HEADING_4": (64, 64, 64, 255),
+    "TEXT_QUOTE": (92, 92, 92, 255),
+    "CARD_BG": _hex("f8f8f8", 252),
+    "WORKSPACE_BG": _hex("d2d2d2"),
+    "HOST_BG": _hex("c9c9c9"),
+    "PANEL_HEADER": _hex("e0e0e0"),
+    "PANEL_HEADER_HOVERED": _hex("d6d6d6"),
+    "PANEL_HEADER_ACTIVE": _hex("cccccc"),
+    "CHECK_BG_ON": _hex("4a7fd0"),
+    "MENU_ITEM_HOVERED": _hex("bcd2f5"),
+    "AREA_GAP": _hex("c9c9c9"),
+    "SHADOW": (0, 0, 0, 60),
+}
+
+#: The measures :mod:`emtk.style` defines, and those of the round look.
+CLASSIC_METRICS: dict = dict(_style.METRICS)
+METRICS: dict = {
+    **CLASSIC_METRICS,
+    "frame_rounding": 4.0,
+    "grab_rounding": 4.0,
+    "window_rounding": 6.0,
+    "area_rounding": 6.0,
+    "tab_rounding": 5.0,
+    "check_size": 0.8,
+    "row_rounding": 3.0,
+    "window_border_size": 1.0,
+    "frame_padding": (6.0, 2.5),
+    "item_spacing": (6.0, 3.0),
+    "item_inner_spacing": (5.0, 3.0),
+    "window_shadow_size": 8.0,
+    "soft_shadow": True,
+    "slider_fill": True,
+    "tab_underline": True,
+    "panel_headers": True,
+}
+
+_CLASSIC_ROLES = dict(_style.BUTTON_ROLES)
+
+
+def _roles(primary, success, danger, warning) -> dict[str, _style.ThemedButtonRole]:
+    """Button roles from four ``(rest, hovered, held)`` triples of one theme."""
+    made = {}
+    for name, triple in (("primary", primary), ("success", success), ("danger", danger),
+                         ("warning", warning)):
+        role = _style.ButtonRole(*(_hex(code) for code in triple))
+        made[name] = _style.ThemedButtonRole(dark=role, light=role)
+    return made
+
+
+@dataclass(frozen=True)
+class Theme:
+    """One look: a colour for every palette name, the measures, the faces, the button roles.
+
+    ``replace(theme, metrics={...})`` and :func:`register_theme` make another from one.
+    """
+
+    palette: dict = field(default_factory=dict)
+    #: What differs from the round look (:data:`emtk.style.METRICS` names).
+    metrics: dict = field(default_factory=dict)
+    #: The faces of the ``ui`` and the ``prose`` role (:mod:`emtk.fonts`), as family chains.
+    ui_font: str = "Inter, sans-serif"
+    prose_font: str = "Inter, sans-serif"
+    #: The colours of ``primary``, ``success``, ``danger`` and ``warning`` buttons.
+    roles: dict = field(default_factory=dict)
+
+    def __iter__(self) -> Iterator:
+        """``palette, border = THEMES[name]``."""
+        return iter((self.palette, float(self.metrics.get("frame_border_size", 0.0))))
+
+
+#: Theme name -> :class:`Theme`.
+THEMES: dict[str, Theme] = {
+    "dark": Theme(DARK, METRICS, roles=_roles(
+        ("4772b3", "5680c2", "3a5f98"), ("3f7a4c", "4b8f5a", "33633e"),
+        ("9c4444", "b35252", "803636"), ("8f6420", "a87628", "775218"))),
+    "light": Theme(LIGHT, {**METRICS, "frame_border_size": 1.0}, roles=_roles(
+        ("3a6cc0", "2f5caa", "264c8e"), ("34794a", "2a653d", "215232"),
+        ("b04040", "963434", "7c2a2a"), ("8f5f10", "7a500c", "644208"))),
+    "classic_dark": Theme(CLASSIC_DARK, CLASSIC_METRICS, "monospace", "", _CLASSIC_ROLES),
+    "classic_light": Theme(CLASSIC_LIGHT, {**CLASSIC_METRICS, "frame_border_size": 1.0},
+                           "monospace", "", _CLASSIC_ROLES),
 }
 
 #: Surfaces body text (``TEXT``) is drawn on; each must keep it at 4.5:1 in every theme.
@@ -163,12 +428,13 @@ TEXT_SURFACES = (
     "HEADER_HOVERED", "HEADER_ACTIVE", "TAB_HOVERED", "ROW_SEL",
 )
 
-_current = "dark"
+_current = "classic_dark"
+_applied = False
 _listeners: list[Callable[[str], None]] = []
 
 
 def current_theme() -> str:
-    """The name of the theme in effect (``"dark"`` until one is applied)."""
+    """The name of the theme in effect (``"classic_dark"`` until one is applied)."""
     return _current
 
 
@@ -194,40 +460,64 @@ def apply_theme(name: str, styles=()) -> str:
     Parameters
     ----------
     name : str
-        A key of :data:`THEMES` (``"dark"``, ``"light"``).
+        A key of :data:`THEMES` (``"dark"``, ``"light"``, ``"classic_dark"``, ...).
     styles : iterable of emtk.im_core.Style
-        Styles that already exist and should take the theme too (an app that keeps one).
-        Their colours and frame border are replaced; their sizes and spacing are kept.
+        Styles that already exist and should take the theme too. Every style of the process
+        is known here, so an application rarely has to name one.
 
     Raises
     ------
     KeyError
         For a name that is not a theme -- a typo in a settings file must say so.
     """
-    global _current
     if name not in THEMES:
         raise KeyError(f"{name!r} is not a theme ({', '.join(sorted(THEMES))})")
-    palette, border = THEMES[name]
-    missing = set(palette_names()) - set(palette)
+    theme = THEMES[name]
+    missing = set(palette_names()) - set(theme.palette)
     if missing:
         raise KeyError(f"theme {name!r} has no value for {sorted(missing)}")
-    previous = _current
-    _style.use_palette(palette)
-    _style.FRAME_BORDER_SIZE = float(border)
-    from .im_core import _default_colors, _ACTIVE_STYLES  # noqa: PLC0415
+    return _install(name, theme, styles)
 
+
+def _install(name: str, theme: Theme, styles=()) -> str:
+    """Make *theme* the look and call it *name*."""
+    global _current, _applied
+    from . import fonts as _fonts  # noqa: PLC0415
+    from .im_core import _ACTIVE_STYLES, _default_colors  # noqa: PLC0415
+
+    previous = _current
+    before = dict(_style.METRICS)
+    _style.use_palette(theme.palette)
+    _style.use_metrics({**METRICS, **theme.metrics})
+    _style.BUTTON_ROLES.update({**_CLASSIC_ROLES, **theme.roles})
+    _fonts.set_theme_faces(theme.ui_font, theme.prose_font)
     colours = _default_colors()
-    all_styles = set(styles or ()) | set(_ACTIVE_STYLES)
-    for style in all_styles:
+    for style in set(styles or ()) | set(_ACTIVE_STYLES):
         if style is None:
             continue
         style.colors.update(colours)
-        style.frame_border_size = float(border)
+        style.window_shadow_color = tuple(_style.SHADOW)
+        for key, value in _style.METRICS.items():
+            # what an application set itself is not the theme's to change
+            if hasattr(style, key) and getattr(style, key) == before[key]:
+                setattr(style, key, value)
     _reset_implot()
-    _current = name
+    _current, _applied = name, True
     for callback in list(_listeners):
         callback(name)
     return previous
+
+
+def apply_default() -> str:
+    """Apply the theme an application starts in, unless one was applied; returns the one in effect.
+
+    :data:`DEFAULT`, or the theme ``$EMTK_THEME`` names. A host calls this before it draws its
+    first frame; an application that applied a theme before keeps it.
+    """
+    if not _applied:
+        name = os.environ.get(ENV, "").strip()
+        apply_theme(name if name in THEMES else DEFAULT)
+    return _current
 
 
 def _reset_implot() -> None:
@@ -246,15 +536,33 @@ def _reset_implot() -> None:
             pass
 
 
-def register_theme(name: str, palette: dict[str, tuple], frame_border: float = 0.0) -> None:
-    """Register or replace a theme in :data:`THEMES`."""
-    missing = set(palette_names()) - set(palette)
-    if missing:
-        # Fallback missing values to DARK theme defaults
-        filled = dict(DARK)
-        filled.update(palette)
-        palette = filled
-    THEMES[name] = (palette, float(frame_border))
+def register_theme(name: str, palette: dict[str, tuple] | Theme, frame_border: float | None = None,
+                   base: str = DEFAULT, **changes) -> Theme:
+    """Register or replace a theme in :data:`THEMES`; returns it.
+
+    Parameters
+    ----------
+    name : str
+    palette : dict or Theme
+        A theme, or the colours in which it differs from *base*.
+    frame_border : float, optional
+        The outline of fields, short for ``metrics={"frame_border_size": ...}``.
+    base : str
+        The theme everything else is taken from.
+    **changes
+        Other fields of :class:`Theme`; ``metrics`` and ``roles`` are laid over those of *base*.
+    """
+    if isinstance(palette, Theme):
+        THEMES[name] = palette
+        return palette
+    start = THEMES[base]
+    metrics = {**start.metrics, **changes.pop("metrics", {})}
+    if frame_border is not None:
+        metrics["frame_border_size"] = float(frame_border)
+    roles = {**start.roles, **changes.pop("roles", {})}
+    THEMES[name] = replace(start, palette={**start.palette, **palette}, metrics=metrics,
+                           roles=roles, **changes)
+    return THEMES[name]
 
 
 def apply_stylesheet(source_or_path, name: str = "custom", styles=()) -> str:

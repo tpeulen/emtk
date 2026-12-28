@@ -48,6 +48,9 @@ class Face:
     style: str
 
 
+#: The fonts emtk ships (Inter, SIL Open Font License), found like the installed ones.
+BUNDLED_FONTS = Path(__file__).resolve().parent / "fontfiles"
+
 _FACE_CACHE_VERSION = 1
 
 
@@ -127,6 +130,7 @@ def _faces() -> dict[str, tuple[Face, ...]]:
         Path("/usr/local/share/fonts"),
         Path.home() / ".local/share/fonts",
         Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts",
+        BUNDLED_FONTS,
     ]
     paths = sorted(
         {
@@ -172,8 +176,11 @@ def _faces() -> dict[str, tuple[Face, ...]]:
         "bold italic",
         "bolditalic",
     }
+    bundled = str(BUNDLED_FONTS)
     return {
-        name: tuple(sorted(faces, key=lambda face: face.style not in preferred))
+        # the shipped file before one installed under the same name: one look everywhere
+        name: tuple(sorted(faces, key=lambda face: (not face.path.startswith(bundled),
+                                                    face.style not in preferred)))
         for name, faces in result.items()
     }
 
@@ -306,6 +313,7 @@ def font_spec(value=None, size: float | None = 0.0) -> FontSpec:
     family = data.get("family") if explicit else _default_family()
     if not isinstance(family, str) or not family.strip():
         raise ValueError("Font family must be a nonempty name")
+    family = _with_theme_faces(family)
     for attribute in ("bold", "italic"):
         if attribute in data and not isinstance(data[attribute], bool):
             raise ValueError(f"Font {attribute} must be a boolean")
@@ -380,11 +388,17 @@ def _resolve_family(name: str) -> str | None:
     return next((f for f in faces if f.casefold() == key), None)
 
 
+def _with_theme_faces(family: str) -> str:
+    from . import fonts  # noqa: PLC0415
+
+    return fonts.theme_family(family)
+
+
 def _default_family() -> str:
     """The family a font without one is drawn in: the configured interface face."""
     from . import fonts  # noqa: PLC0415
 
-    return fonts._config.ui.family or "monospace"
+    return fonts.role_family("ui") or "monospace"
 
 
 def family_available(family: object) -> bool:
@@ -400,7 +414,7 @@ def family_available(family: object) -> bool:
         return False
     return any(
         _resolve_family(part) is not None
-        for part in family.split(",")
+        for part in _with_theme_faces(family).split(",")
         if part.strip()
     )
 
@@ -635,8 +649,7 @@ def _runs(spec: FontSpec, string: str) -> tuple[tuple[Face, int, str], ...]:
 
 @lru_cache(maxsize=16384)
 def _layout_width(spec: FontSpec, string: str) -> float:
-    return float(sum(_loaded(face, LAYOUT_PX).getlength(text)
-                     for face, _, text in _runs(spec, string)))
+    return float(sum(_run_width(face, text) for face, _, text in _runs(spec, string)))
 
 
 @lru_cache(maxsize=16384)
@@ -786,24 +799,53 @@ def _positions(spec, string):
         for char in text:
             if previous is not None:
                 pen += _kern(face, previous, char)
-            out.append(pen)
+            out.append(pen + _digit_room(face, char) * 0.5)
             pen += _advance(face, char)
             previous = char
-        offset += float(_loaded(face, LAYOUT_PX).getlength(text))
+        offset += _run_width(face, text)
     return tuple(out)
+
+
+def _run_width(face: Face, text: str) -> float:
+    """Advance of *text*, all in *face*, at :data:`LAYOUT_PX`."""
+    if not _tabular(face) or not _DIGITS.intersection(text):
+        return float(_loaded(face, LAYOUT_PX).getlength(text))
+    return sum(_advance(face, char) for char in text) + sum(
+        _kern(face, left, right) for left, right in zip(text, text[1:]))
+
+
+#: Digits are set to one width in the shipped face, as in a table: a value that counts up does
+#: not shake, and numbers under each other line up. (The font has such digits as a feature that
+#: only a shaping engine reaches.)
+_DIGITS = frozenset("0123456789")
+
+
+def _tabular(face: Face) -> bool:
+    return face.path.startswith(str(BUNDLED_FONTS))
+
+
+@lru_cache(maxsize=64)
+def _digit_room(face: Face, char: str) -> float:
+    """What a digit is narrower than the widest one, at :data:`LAYOUT_PX`; 0 for the rest."""
+    if char not in _DIGITS or not _tabular(face):
+        return 0.0
+    font = _loaded(face, LAYOUT_PX)
+    return max(float(font.getlength(d)) for d in _DIGITS) - float(font.getlength(char))
 
 
 @lru_cache(maxsize=8192)
 def _advance(face: Face, char: str) -> float:
     """Advance of *char* at :data:`LAYOUT_PX`."""
-    return float(_loaded(face, LAYOUT_PX).getlength(char))
+    return float(_loaded(face, LAYOUT_PX).getlength(char)) + _digit_room(face, char)
 
 
 @lru_cache(maxsize=65536)
 def _kern(face: Face, left: str, right: str) -> float:
-    """Kerning of the pair at :data:`LAYOUT_PX` (zero for most pairs)."""
-    font = _loaded(face, LAYOUT_PX)
-    return float(font.getlength(left + right)) - _advance(face, left) - _advance(face, right)
+    """Kerning of the pair at :data:`LAYOUT_PX` (zero for most pairs, and between digits)."""
+    if left in _DIGITS and right in _DIGITS and _tabular(face):
+        return 0.0
+    length = _loaded(face, LAYOUT_PX).getlength
+    return float(length(left + right)) - float(length(left)) - float(length(right))
 
 
 def draw_text(

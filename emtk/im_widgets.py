@@ -33,6 +33,7 @@ from typing import Any, Optional, Sequence
 from .flags import MouseCursor, SliderFlags
 from .im_core import (BackendFlags, ButtonFlags, Col, ConfigFlags,
                       ItemFlags, _intersect_rects, _mouse_only, get_current_context, hold_open)
+from . import boxes
 from . import style as _style
 from .painter import Colour, colour_bytes
 from .script_text import join_units, line_width, split_units, split_words
@@ -45,6 +46,14 @@ def _frame_border(ctx, box) -> None:
     if size > 0.0:
         ctx.draw.add_rect((box[0], box[1]), (box[0] + box[2], box[1] + box[3]),
                           _col(Col.BORDER), ctx.style.frame_rounding, 0, size)
+
+
+def _col_of(ctx, colour):
+    """A palette colour as :func:`_col` gives a style colour: dimmed in a disabled block."""
+    rgba = tuple(colour) if len(colour) == 4 else (*colour, 255)
+    if ctx.item_flags & ItemFlags.DISABLED:
+        return (*rgba[:3], int(rgba[3] * ctx.style.disabled_alpha))
+    return rgba
 
 
 def _col(which):
@@ -1009,6 +1018,17 @@ def _field_caption(ctx, field, caption: str) -> None:
                           _col(Col.TEXT), caption)
 
 
+def _paint_bar(ctx, box, x: float, w: float, colour) -> None:
+    """The part of a field from *x*, *w* wide, filled: a slider's value, a progress bar.
+
+    Drawn as the whole field and cut, so that its ends have the corners of the field."""
+    if w > 0.0:
+        ctx.draw.push_clip_rect((x, box[1]), (x + w, box[1] + box[3]))
+        ctx.draw.add_rect_filled((box[0], box[1]), (box[0] + box[2], box[1] + box[3]), colour,
+                                 ctx.style.frame_rounding)
+        ctx.draw.pop_clip_rect()
+
+
 def _text_over(ctx, pos, text: str, bar, bar_colour, clip) -> None:
     """*text* on a field with a filled *bar* in it (a slider's grab, a progress bar).
 
@@ -1057,8 +1077,9 @@ def _stepper_arrows(ctx, box, hot: int = 0, held: int = 0) -> None:
     middle = y + h * 0.5
     if hot or held:
         up = (held or hot) > 0
-        ctx.draw.add_rect_filled((x, y if up else middle), (x + w, middle if up else y + h),
-                                 _col(Col.BUTTON_ACTIVE if held else Col.BUTTON_HOVERED), 0.0)
+        boxes.fill(ctx.draw.p, x, y if up else middle, w, h * 0.5,
+                   _col(Col.BUTTON_ACTIVE if held else Col.BUTTON_HOVERED),
+                   ctx.style.frame_rounding, boxes.TOP & boxes.RIGHT if up else boxes.BOTTOM & boxes.RIGHT)
     half = max(min(w * 0.22, h * 0.2), 1.5)
     ink = _col(Col.TEXT)
     _arrow(ctx, x + w * 0.5, y + h * 0.27, half, Dir.UP, ink)
@@ -1230,6 +1251,12 @@ def _draw_label_lines(ctx, box, height, lines, line_h):
                           _col(Col.TEXT), line)
 
 
+def _check_box(box, height: float):
+    """The square of a check box in the row *box*, at the theme's size."""
+    side = height * _style.METRICS["check_size"]
+    return (box[0], box[1] + (height - side) * 0.5, side, side)
+
+
 def _check_mark(ctx, box, colour) -> None:
     """The tick of a check box in a square *box*."""
     _style.check_mark(ctx.draw.p, box[0], box[1], box[3], colour)
@@ -1246,8 +1273,12 @@ def checkbox(label: str, value: bool) -> tuple[bool, bool]:
     shown = _visible_label(label)
     box, lines, line_h = _labelled_row(ctx, height, shown)
     hovered, held, pressed = ctx.button_behavior(box, ctx.get_id(label))
-    mark = (box[0], box[1], height, height)
-    fill = _paint_field(ctx, mark, None, hovered, held)
+    mark = _check_box(box, height)
+    if value and not pressed and _style.CHECK_BG_ON != _style.FRAME_BG:
+        fill = _col_of(ctx, _style.CHECK_BG_ON)
+        boxes.fill(ctx.draw.p, *mark, fill, ctx.style.frame_rounding)
+    else:
+        fill = _paint_field(ctx, mark, None, hovered, held)
     _nav_ring(ctx, box, ctx.get_id(label), outside=2.0)
     if value:
         _check_mark(ctx, mark, _ink_on(ctx, fill, preferred=_col(Col.CHECK_MARK)))
@@ -1276,14 +1307,16 @@ def radio_button(label: str, active, value=None):
     shown = _visible_label(label)
     box, lines, line_h = _labelled_row(ctx, height, shown)
     hovered, held, pressed = ctx.button_behavior(box, ctx.get_id(label))
-    centre = (box[0] + height * 0.5, box[1] + height * 0.5)
-    fill = _field_fill(hovered, held)
-    ctx.draw.add_circle_filled(centre, height * 0.46, fill)
-    if ctx.style.frame_border_size > 0.0:
-        ctx.draw.add_circle(centre, height * 0.46 - ctx.style.frame_border_size * 0.5,
+    side = height * _style.METRICS["check_size"]
+    centre = (box[0] + side * 0.5, box[1] + height * 0.5)
+    lit = active and _style.CHECK_BG_ON != _style.FRAME_BG
+    fill = _col_of(ctx, _style.CHECK_BG_ON) if lit else _field_fill(hovered, held)
+    ctx.draw.add_circle_filled(centre, side * 0.46, fill)
+    if ctx.style.frame_border_size > 0.0 and not lit:
+        ctx.draw.add_circle(centre, side * 0.46 - ctx.style.frame_border_size * 0.5,
                             _col(Col.BORDER), 0, ctx.style.frame_border_size)
     if active:
-        ctx.draw.add_circle_filled(centre, height * 0.22,
+        ctx.draw.add_circle_filled(centre, side * (0.18 if lit else 0.22),
                                    _ink_on(ctx, fill, preferred=_col(Col.CHECK_MARK)))
     _nav_ring(ctx, box, ctx.get_id(label), outside=2.0)
     if pressed:
@@ -1481,7 +1514,10 @@ def _slider(label, value, v_min, v_max, fmt, integral: bool, flags: int = 0):
     # held, the track stays as hovered: the grab is what shows that the slider moves
     fill = _paint_field(ctx, track, None, (hovered or held) and not editing, editing=editing)
     grab = _col(Col.SLIDER_GRAB_ACTIVE) if held else _col(Col.SLIDER_GRAB)
-    if not editing:
+    if not editing and _style.METRICS["slider_fill"]:
+        grab_x, grab_w = track[0], track[2] * fraction
+        _paint_bar(ctx, track, grab_x, grab_w, grab)
+    elif not editing:
         ctx.draw.add_rect_filled((grab_x, track[1]), (grab_x + grab_w, track[1] + track[3]),
                                  grab, ctx.style.grab_rounding)
     _nav_ring(ctx, track, item_id, fill)
@@ -1905,8 +1941,11 @@ def progress_bar(fraction: float, size=None, overlay: str = "") -> None:
                              _col(Col.FRAME_BG), ctx.style.frame_rounding)
     bar = (box[0] + box[2] * start, box[1], box[2] * max(end - start, 0.0), box[3])
     if end > start:
-        ctx.draw.add_rect_filled((bar[0], bar[1]), (bar[0] + bar[2], bar[1] + bar[3]),
-                                 _col(Col.SLIDER_GRAB), ctx.style.frame_rounding)
+        if ctx.style.frame_rounding > 0.0:
+            _paint_bar(ctx, box, bar[0], bar[2], _col(Col.SLIDER_GRAB))
+        else:
+            ctx.draw.add_rect_filled((bar[0], bar[1]), (bar[0] + bar[2], bar[1] + bar[3]),
+                                     _col(Col.SLIDER_GRAB), 0.0)
     _frame_border(ctx, box)
     overlay = tr(overlay) if overlay else ""
     if overlay:
@@ -1959,6 +1998,27 @@ def selectable_icon_width() -> float:
     return _frame_height(ctx) + ctx.style.item_inner_spacing[0]
 
 
+def _paint_tab(ctx, box, item_id, selected: bool, hovered: bool):
+    """One tab of a panel; returns the colour of its caption."""
+    x, y, w, h = box
+    if _style.METRICS["tab_underline"]:
+        fill = _col_of(ctx, _style.TAB_HOVERED) if hovered and not selected else None
+        if fill is not None:
+            boxes.fill(ctx.draw.p, x, y, w, h, fill, "tab_rounding", boxes.TOP)
+        ctx.draw.add_line((x, y + h - 0.5), (x + w, y + h - 0.5), _col(Col.SEPARATOR), 1.0)
+        if selected:
+            boxes.fill(ctx.draw.p, x, y + h - 2.0, w, 2.0, _col(Col.SLIDER_GRAB_ACTIVE))
+        if item_id is not None:
+            _nav_ring(ctx, box, item_id, *(() if fill is None else (fill,)))
+        return _col(Col.TEXT) if selected or hovered else _col_of(ctx, _style.DIM)
+    fill = _col(Col.TAB_SELECTED if selected else Col.HEADER_HOVERED if hovered else Col.TAB)
+    ctx.draw.add_rect_filled((x, y), (x + w, y + h), fill, 0.0)
+    if item_id is not None:
+        _frame_border(ctx, box)
+        _nav_ring(ctx, box, item_id, fill)
+    return _col(Col.TEXT)
+
+
 def _row_fill(selected: bool, hovered: bool, held: bool = False):
     """The background of a list row in its state, or ``None``.
 
@@ -1990,7 +2050,7 @@ def selectable(label: str, selected: bool = False, size=None, icon: str | None =
     hovered, held, pressed = ctx.button_behavior(box, ctx.get_id(label))
     fill = _row_fill(selected, hovered, held)
     if fill is not None:
-        ctx.draw.add_rect_filled((box[0], box[1]), (box[0] + box[2], box[1] + box[3]), fill, 0.0)
+        boxes.row(ctx.draw.p, *box, fill)
     _nav_ring(ctx, box, ctx.get_id(label), *(() if fill is None else (fill,)))
     pad_x, pad_y = ctx.style.frame_padding
     x = box[0] + pad_x
@@ -2095,6 +2155,19 @@ def combo(label: str, current: int, items: Sequence[str],
     return (changed, current)
 
 
+def _chevron_room(ctx) -> float:
+    """What the arrow head of a folding row takes in front of its label."""
+    return ctx.p.line_height() * 1.05
+
+
+def _chevron(ctx, cx: float, cy: float, half: float, is_open: bool) -> None:
+    """An open arrow head about ``(cx, cy)``: down for what is open, right for what is folded."""
+    a, b = half, half * 0.5
+    points = [(cx - a, cy - b), (cx, cy + b), (cx + a, cy - b)] if is_open else \
+        [(cx - b, cy - a), (cx + b, cy), (cx - b, cy + a)]
+    ctx.draw.add_polyline(points, _col(Col.TEXT), 0, 1.3)
+
+
 def collapsing_header(label: str, open_: "Optional[bool | int]" = None) -> bool:
     """``ImGui::CollapsingHeader``: returns whether the body should be drawn.
 
@@ -2126,12 +2199,22 @@ def collapsing_header(label: str, open_: "Optional[bool | int]" = None) -> bool:
         is_open = not is_open
         store["open"] = is_open
         ctx._toggled = item_id
+    pad_x = ctx.style.frame_padding[0]
+    if _style.METRICS["panel_headers"]:
+        fill = _col_of(ctx, _style.PANEL_HEADER_ACTIVE if held else
+                       _style.PANEL_HEADER_HOVERED if hovered else _style.PANEL_HEADER)
+        boxes.fill(ctx.draw.p, *box, fill, ctx.style.frame_rounding)
+        _nav_ring(ctx, box, item_id, fill)
+        room = _chevron_room(ctx)
+        _chevron(ctx, box[0] + pad_x + room * 0.4, box[1] + height * 0.5, room * 0.27, is_open)
+        ctx.draw.add_text((box[0] + pad_x + room, box[1] + ctx.style.frame_padding[1]), _col(Col.TEXT),
+                          _elided(ctx, _visible_label(label), box[2] - 2.0 * pad_x - room))
+        return is_open
     fill = _col(Col.BUTTON_ACTIVE if held else Col.BUTTON_HOVERED if hovered else Col.BUTTON)
     ctx.draw.add_rect_filled((box[0], box[1]), (box[0] + box[2], box[1] + box[3]), fill,
                              ctx.style.frame_rounding)
     _nav_ring(ctx, box, item_id, fill)
     arrow = "v" if is_open else ">"
-    pad_x = ctx.style.frame_padding[0]
     ctx.draw.add_text((box[0] + pad_x, box[1] + ctx.style.frame_padding[1]), _col(Col.TEXT),
                       _elided(ctx, f"{arrow} {_visible_label(label)}", box[2] - 2.0 * pad_x))
     return is_open
@@ -3486,8 +3569,7 @@ def begin_menu(label: str, enabled: bool = True, icon: str | None = None) -> boo
         store["open"] = not store.get("open", False)
     is_open = bool(store.get("open", False)) and enabled
     if hovered or is_open:
-        ctx.draw.add_rect_filled((box[0], box[1]), (box[0] + box[2], box[1] + box[3]),
-                                 _col(Col.HEADER_HOVERED if hovered else Col.HEADER), 0.0)
+        boxes.row(ctx.draw.p, *box, _col(Col.HEADER_HOVERED if hovered else Col.HEADER))
     ctx.draw.add_text((box[0] + ctx.style.frame_padding[0], box[1] + ctx.style.frame_padding[1]),
                       _col(Col.TEXT if enabled else Col.TEXT_DISABLED), shown)
     # Popup state sync, in order:
@@ -3598,8 +3680,7 @@ def menu_item(label: str, shortcut: str = "", selected: bool = False,
     box = ctx.layout.row(height=_frame_height(ctx))
     hovered, _held, pressed = ctx.button_behavior(box, ctx.get_id(label))
     if hovered and enabled:
-        ctx.draw.add_rect_filled((box[0], box[1]), (box[0] + box[2], box[1] + box[3]),
-                                 _col(Col.HEADER_HOVERED), 0.0)
+        boxes.row(ctx.draw.p, *box, _col(Col.HEADER_HOVERED))
     colour = _col(Col.TEXT if enabled else Col.TEXT_DISABLED)
     x = box[0] + ctx.style.frame_padding[0]
     if selected:
@@ -3728,16 +3809,12 @@ def begin_tab_item(label: str, flags: int = 0, *, on_close=None) -> bool:
     if pressed or flags & TabItemFlags.SET_SELECTED:
         store["selected"] = item_id
     selected = store.setdefault("selected", item_id) == item_id
-    fill = _col(Col.TAB_SELECTED if selected else Col.HEADER_HOVERED if hovered else Col.TAB)
-    ctx.draw.add_rect_filled((box[0], box[1]), (box[0] + box[2], box[1] + box[3]), fill, 0.0)
-    _frame_border(ctx, box)
-    _nav_ring(ctx, box, item_id, fill)
-    ctx.draw.add_text((box[0] + ctx.style.frame_padding[0], box[1] + ctx.style.frame_padding[1]), _col(Col.TEXT),
+    ink = _paint_tab(ctx, box, item_id, selected, hovered)
+    ctx.draw.add_text((box[0] + ctx.style.frame_padding[0], box[1] + ctx.style.frame_padding[1]), ink,
                       shown)
     if on_close is not None:
         if close_hovered:
-            ctx.draw.add_rect_filled((close_box[0], close_box[1]),
-                (close_box[0] + close_box[2], close_box[1] + close_box[3]), _col(Col.BUTTON_HOVERED))
+            boxes.fill(ctx.draw.p, *close_box, _col(Col.BUTTON_HOVERED), ctx.style.frame_rounding)
         ctx.draw.add_text((close_box[0] + ctx.style.frame_padding[0],
                           close_box[1] + ctx.style.frame_padding[1]), _col(Col.TEXT), "×")
         if close_pressed:
@@ -4903,9 +4980,16 @@ def v_slider_float(label, size, v, v_min, v_max, fmt="%.3f"):
     fill = _paint_field(ctx, box, None, hovered or held)
     grab_h = max(ctx.style.grab_min_size, box[3] * 0.06)
     grab_y = box[1] + (1.0 - fraction) * max(box[3] - grab_h, 0.0)
-    ctx.draw.add_rect_filled((box[0], grab_y), (box[0] + box[2], grab_y + grab_h),
-                             _col(Col.SLIDER_GRAB_ACTIVE if held else Col.SLIDER_GRAB),
-                             ctx.style.grab_rounding)
+    if _style.METRICS["slider_fill"]:
+        grab_y = box[1] + (1.0 - fraction) * box[3]
+        ctx.draw.push_clip_rect((box[0], grab_y), (box[0] + box[2], box[1] + box[3]))
+        boxes.fill(ctx.draw.p, *box, _col(Col.SLIDER_GRAB_ACTIVE if held else Col.SLIDER_GRAB),
+                   ctx.style.frame_rounding)
+        ctx.draw.pop_clip_rect()
+    else:
+        ctx.draw.add_rect_filled((box[0], grab_y), (box[0] + box[2], grab_y + grab_h),
+                                 _col(Col.SLIDER_GRAB_ACTIVE if held else Col.SLIDER_GRAB),
+                                 ctx.style.grab_rounding)
     _nav_ring(ctx, box, item_id, fill)
     return (bool(held), v)
 
@@ -7290,12 +7374,9 @@ def begin_docked(name: str, dock_id: int = 0) -> bool:
         if pressed:
             node["selected"] = other
         selected = node["selected"] == other
-        ctx.draw.add_rect_filled((box[0], box[1]), (box[0] + box[2], box[1] + box[3]),
-                                 _col(Col.TAB_SELECTED if selected
-                                      else (Col.HEADER_HOVERED if hovered else Col.TAB)),
-                                 0.0)
+        ink = _paint_tab(ctx, box, None, selected, hovered)
         ctx.draw.add_text((box[0] + ctx.style.frame_padding[0], box[1] + ctx.style.frame_padding[1]),
-                          _col(Col.TEXT), shown)
+                          ink, shown)
 
     on_top = node["selected"] == key
     body = (x, y + tab_h, w, max(h - tab_h, 1.0))

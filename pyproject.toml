@@ -8,7 +8,7 @@ version = "0.1.62"
 description = "Dear ImGui for Python: an immediate-mode GUI toolkit that draws through a painter, with nothing to compile."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT"
+license = "MIT AND OFL-1.1"
 # The upstream MIT texts travel with the code that was ported from them.
 license-files = ["LICENSE", "licenses/*.txt"]
 authors = [{name = "Thomas-Otavio Peulen"}]
@@ -46,9 +46,10 @@ include = ["emtk*"]
 # `web/autoform/*` is emtk's TypeScript output, the AutoForm renderer a web page
 # takes as it is.
 # `styles/*.css` are the shipped stylesheets `theme.apply_stylesheet("dark_blue")`
-# reads by name.
+# reads by name. `fontfiles/` is the face of the themes `dark` and `light`, with its licence.
 emtk = ["*.json", "*.md", "atlas/*.json", "atlas/*.png", "wgsl/*.wgsl",
-        "web/*.js", "web/*.html", "web/autoform/*.ts", "web/autoform/*.css", "i18n/locales/*.ts", "styles/*.css"]
+        "web/*.js", "web/*.html", "web/autoform/*.ts", "web/autoform/*.css", "i18n/locales/*.ts", "styles/*.css",
+        "fontfiles/*.ttf", "fontfiles/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

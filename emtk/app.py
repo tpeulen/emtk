@@ -576,7 +576,9 @@ class ImApp:
         Ask the host for frames continuously, as a render loop does. Off by
         default: a page or window then draws on events only, and a widget that
         animates asks for its own frames (``ctx.frame_requested``).
-    style : emtk.style.Style, optional
+    style : emtk.im_core.Style, optional
+        A look of this program alone; the theme's (:mod:`emtk.theme`) by default. The first
+        program of a process applies the default theme, unless one was applied before.
 
     Notes
     -----
@@ -588,8 +590,10 @@ class ImApp:
 
     def __init__(self, gui: Callable[[], Any], continuous: bool = False,
                  style=None) -> None:
+        from . import theme  # noqa: PLC0415
         from .im_core import IO  # noqa: PLC0415
 
+        theme.apply_default()
         self.gui = gui
         self.continuous = bool(continuous)
         self.style = style

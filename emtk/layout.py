@@ -62,9 +62,10 @@ smearing text off the pixel grid one row at a time.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import ceil, floor
 
+from . import style as _style
 from .painter import Painter
 
 __all__ = [
@@ -107,7 +108,8 @@ def _trunc(value: float) -> float:
 class LayoutStyle:
     """The spacing constants a :class:`Layout` lays out with.
 
-    The defaults are :data:`FRAME_PADDING` and :data:`ITEM_SPACING`, in pixels.
+    The defaults are the theme's (:data:`emtk.style.METRICS`), in pixels; without a theme
+    :data:`FRAME_PADDING` and :data:`ITEM_SPACING`.
 
     Attributes
     ----------
@@ -128,10 +130,10 @@ class LayoutStyle:
         reference's ``SeparatorSize = 1``.
     """
 
-    item_spacing_x: float = ITEM_SPACING[0]
-    item_spacing_y: float = ITEM_SPACING[1]
-    frame_padding_x: float = FRAME_PADDING[0]
-    frame_padding_y: float = FRAME_PADDING[1]
+    item_spacing_x: float = field(default_factory=lambda: _style.METRICS["item_spacing"][0])
+    item_spacing_y: float = field(default_factory=lambda: _style.METRICS["item_spacing"][1])
+    frame_padding_x: float = field(default_factory=lambda: _style.METRICS["frame_padding"][0])
+    frame_padding_y: float = field(default_factory=lambda: _style.METRICS["frame_padding"][1])
     indent_spacing: float | None = None
     separator_size: float = 1.0
 

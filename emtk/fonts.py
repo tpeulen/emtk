@@ -50,8 +50,9 @@ size; ``heading`` and ``caption`` follow ``prose`` by their steps of the scale.
 
 Families
 --------
-A family is a name (``"Menlo"``), a generic (``"monospace"`` -- the baked
-interface face --, ``"prose"``, ``"sans-serif"``, ``"serif"``) or a
+A family is a name (``"Menlo"``), a generic (``"theme"`` -- the interface
+face of the theme, :mod:`emtk.theme` --, ``"monospace"`` -- the baked face --,
+``"prose"``, ``"sans-serif"``, ``"serif"``) or a
 comma-separated chain (``"Inter, Verdana, prose"``). The first available entry
 is the face; the others are tried, in order, for any character the face does
 not have, before the system's coverage faces (:data:`emtk.dynamic_font.FONT_CANDIDATES`)
@@ -91,6 +92,8 @@ __all__ = [
     "oversample",
     "antialias",
     "role_family",
+    "set_theme_faces",
+    "theme_family",
     "role_size_pt",
     "role_font",
     "family_chain",
@@ -171,7 +174,32 @@ def _number(value: Any, default: float) -> float:
 
 
 def _default_ui() -> RoleFont:
-    return RoleFont("monospace", 0.0)
+    return RoleFont("theme", 0.0)
+
+
+#: What the generic families ``theme`` and ``prose`` stand for in the theme in effect
+#: (:func:`set_theme_faces`); an empty prose face is the list of :mod:`emtk.font_render`.
+_theme_faces = {"theme": "monospace", "prose": ""}
+
+
+def set_theme_faces(ui: str, prose: str = "") -> None:
+    """Set the faces of the interface and of running text as a theme has them (:mod:`emtk.theme`).
+
+    They hold for every role whose family is ``theme`` (the interface's default) or ``prose``;
+    a role with another family is the user's choice and keeps it.
+    """
+    global _generation
+    faces = {"theme": ui.strip() or "monospace", "prose": prose.strip()}
+    if faces != _theme_faces:
+        _theme_faces.update(faces)
+        invalidate_caches()
+        _generation += 1
+
+
+def theme_family(family: str) -> str:
+    """*family*, a chain, with ``theme`` and ``prose`` replaced by the theme's faces."""
+    parts = [part.strip() for part in family.split(",") if part.strip()]
+    return ", ".join(_theme_faces.get(part.casefold()) or part for part in parts)
 
 
 @dataclass(frozen=True)
@@ -353,8 +381,9 @@ def heading_step() -> float:
 
 
 def role_family(role: str) -> str:
-    """The family string of *role* (``"auto"`` for an automatic math face)."""
-    return _config.role(role).family
+    """The family string of *role* (``"auto"`` for an automatic math face), the theme's
+    faces filled in."""
+    return theme_family(_config.role(role).family)
 
 
 def role_size_pt(role: str) -> float:
@@ -385,7 +414,7 @@ def role_font(role: str) -> dict:
     from .type_scale import _baked_pt, ui_font_pt  # noqa: PLC0415
 
     cfg = _config.role(role)
-    family = cfg.family if role != "math" or cfg.family != "auto" else "serif"
+    family = theme_family(cfg.family) if role != "math" or cfg.family != "auto" else "serif"
     return {
         "family": family,
         "size": _baked_pt() * role_size_pt(role) / float(ui_font_pt()),

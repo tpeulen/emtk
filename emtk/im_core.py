@@ -39,7 +39,8 @@ from .control import Control
 from .drawlist import DrawList
 from .events import LEFT_BUTTON, MIDDLE_BUTTON, RIGHT_BUTTON
 from .keys import KEY_ENTER, KEY_RETURN, KEY_SPACE
-from .layout import FRAME_PADDING, ITEM_SPACING, Layout, LayoutStyle
+from . import boxes
+from .layout import Layout, LayoutStyle
 from .painter import Painter, clip_depth
 from .style import hit
 
@@ -329,10 +330,20 @@ class Col:
     COUNT = 30
 
 
-def _default_frame_border() -> float:
+def _metric(name: str):
+    """A field of :class:`Style` that starts as the theme has it (:data:`emtk.style.METRICS`)."""
+    def value():
+        from . import style as _style
+
+        return _style.METRICS[name]
+
+    return field(default_factory=value)
+
+
+def _default_shadow() -> tuple:
     from . import style as _style
 
-    return float(_style.FRAME_BORDER_SIZE)
+    return tuple(_style.SHADOW)
 
 
 def _default_colors() -> dict[int, tuple]:
@@ -438,27 +449,29 @@ class Style:
     """
 
     #: The same defaults :class:`~emtk.layout.LayoutStyle` lays rows out with.
-    frame_padding: tuple[float, float] = FRAME_PADDING
-    item_spacing: tuple[float, float] = ITEM_SPACING
-    item_inner_spacing: tuple[float, float] = (3.0, 2.0)
-    frame_rounding: float = 0.0
+    frame_padding: tuple[float, float] = _metric("frame_padding")
+    item_spacing: tuple[float, float] = _metric("item_spacing")
+    item_inner_spacing: tuple[float, float] = _metric("item_inner_spacing")
+    frame_rounding: float = _metric("frame_rounding")
+    #: ``WindowRounding``: the corners of floating windows, menus and tooltips.
+    window_rounding: float = _metric("window_rounding")
     #: ``FrameBorderSize``: an outline in ``Col.BORDER`` around buttons, check
     #: boxes and fields. Zero (the dark theme) draws none; a light desktop
     #: theme needs it, since a white field on a pale window has no edge. A style made
-    #: without one takes the theme's (``emtk.style.FRAME_BORDER_SIZE``, :mod:`emtk.theme`).
-    frame_border_size: float = field(default_factory=lambda: _default_frame_border())
+    #: without one takes the theme's (:data:`emtk.style.METRICS`, :mod:`emtk.theme`).
+    frame_border_size: float = _metric("frame_border_size")
     #: ``WindowPadding``: the room between the outline of a window and its content, left and
     #: right, above and below. Zero, unlike the reference: the caller places a window and its
     #: box is the content's. ``push_style_var("window_padding", (8.0, 6.0))`` before ``begin``
     #: sets one window in. A menu bar still runs from edge to edge.
     window_padding: tuple[float, float] = (0.0, 0.0)
     #: ``WindowBorderSize``: the outline of a window's box (1, as the reference).
-    window_border_size: float = 1.5
+    window_border_size: float = _metric("window_border_size")
     #: Offset of the shadow rectangle, in logical pixels.
-    window_shadow_size: float = 3.0
-    window_shadow_color: tuple = (0, 0, 0, 72)
+    window_shadow_size: float = _metric("window_shadow_size")
+    window_shadow_color: tuple = field(default_factory=lambda: _default_shadow())
     grab_min_size: float = 12.0
-    grab_rounding: float = 0.0
+    grab_rounding: float = _metric("grab_rounding")
     #: What ``BeginDisabled`` multiplies colours by, as ``ImGuiStyle`` does.
     disabled_alpha: float = 0.6
     #: Seconds the pointer rests on an item before its tooltip shows.
@@ -1539,10 +1552,8 @@ class Context:
         self.layout = Layout(self.p, x + pad_x, y + pad_y, max(w - 2.0 * pad_x, 0.0),
                              max(h - 2.0 * pad_y, 0.0), style=self.layout.style)
         if not flags & _WF.NO_BACKGROUND and self.style.window_shadow_size > 0:
-            sx, sy, sw, sh = window.box
-            offset = self.style.window_shadow_size
-            self.p.fill_rect(sx + offset, sy + offset, sw, sh,
-                             self.style.window_shadow_color)
+            boxes.shadow(self.p, *window.box, self.style.window_rounding,
+                         self.style.window_shadow_size, self.style.window_shadow_color)
         self.p.push_clip(*window.box)
         if not flags & _WF.NO_BACKGROUND:
             # Dear ImGui's window: an opaque background and a border, so what
@@ -1550,10 +1561,11 @@ class Context:
             # through its contents. NoBackground is the way out.
             bg_role = Col.MENU_BAR_BG if (flags & _WF.MENU_BAR) else Col.WINDOW_BG
             bg = self.style.color(bg_role)
-            self.p.fill_rect(*window.box, (*tuple(bg)[:3], round(255 * opacity)))
+            rounding = self.style.window_rounding
+            boxes.fill(self.p, *window.box, (*tuple(bg)[:3], round(255 * opacity)), rounding)
             if self.style.window_border_size > 0.0:
-                self.p.stroke_rect(*window.box, self.style.color(Col.BORDER),
-                                   width=self.style.window_border_size)
+                boxes.outline(self.p, *window.box, self.style.color(Col.BORDER), rounding,
+                              self.style.window_border_size)
         return True
 
     def end(self) -> None:
@@ -1740,14 +1752,15 @@ class Context:
             # Draw track background
             from . import style as _style  # noqa: PLC0415
 
-            self.p.fill_rect(bar_x, bar_y, 8.0, bar_h, _style.SCROLL_TRACK)
+            if _style.SCROLL_TRACK[3] > 0:
+                self.p.fill_rect(bar_x, bar_y, 8.0, bar_h, _style.SCROLL_TRACK)
 
             # Draw thumb
             mx, my = self.io.mouse_pos
             is_drag = state.get("dragging", False)
             is_hover = (bar_x - 3.0 <= mx <= bar_x + 12.0 and thumb_y <= my <= thumb_y + thumb_h)
             thumb_col = _style.SCROLL_THUMB_HOT if (is_drag or is_hover) else _style.SCROLL_THUMB
-            self.p.fill_rect(bar_x + 1.0, thumb_y, 6.0, thumb_h, thumb_col)
+            boxes.fill(self.p, bar_x + 1.0, thumb_y, 6.0, thumb_h, thumb_col, "frame_rounding")
 
         self.layout = layout
         self.layout.advance(box[2], box[3])

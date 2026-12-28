@@ -128,7 +128,16 @@ __all__ = [
     "WORKSPACE_BG",
     "HOST_BG",
     "WATERMARK",
+    "PANEL_HEADER",
+    "PANEL_HEADER_HOVERED",
+    "PANEL_HEADER_ACTIVE",
+    "CHECK_BG_ON",
+    "MENU_ITEM_HOVERED",
+    "AREA_GAP",
+    "SHADOW",
     "FRAME_BORDER_SIZE",
+    "METRICS",
+    "use_metrics",
     "hit",
     "clamp",
     "lerp",
@@ -344,11 +353,73 @@ HOST_BG = (30, 32, 38, 255)
 #: A host-drawn workspace behind the docked windows, and a watermark drawn on it.
 WORKSPACE_BG = (12, 12, 14, 255)
 WATERMARK = (255, 255, 255, 18)
+#: The bar of a section that folds (``collapsing_header``), at rest, under the pointer, held.
+PANEL_HEADER = BUTTON
+PANEL_HEADER_HOVERED = BUTTON_HOVERED
+PANEL_HEADER_ACTIVE = BUTTON_ACTIVE
+#: The box of a check box and the disc of a radio button that is on.
+CHECK_BG_ON = FRAME_BG
+#: A menu's row under the pointer.
+MENU_ITEM_HOVERED = HEADER_HOVERED
+#: Between docked areas, and what their rounded corners show.
+AREA_GAP = HOST_BG
+#: The shadow under menus, tooltips and floating windows, at its darkest.
+SHADOW = (0, 0, 0, 72)
 
 #: The outline around fields and buttons, in pixels (``Style.frame_border_size``): none on
 #: the dark theme; a light theme needs it, since a white field on a pale window has no edge.
 #: Not a colour, so :func:`use_palette` leaves it alone; :func:`emtk.theme.apply_theme` sets it.
 FRAME_BORDER_SIZE = 0.0
+
+#: The measures of a look, in logical pixels: what a theme sets besides its colours. The names of
+#: :class:`~emtk.im_core.Style` that are here are the defaults of a ``Style`` made without them;
+#: painter-level controls read this table as they draw. :func:`use_metrics` replaces entries.
+METRICS: dict = {
+    #: Corner radius of fields and buttons, and of a slider's grab.
+    "frame_rounding": 0.0,
+    "grab_rounding": 0.0,
+    #: ... of floating windows, menus, tooltips and cards; of docked areas; of a tab's upper
+    #: corners; of a selected or hovered row.
+    "window_rounding": 0.0,
+    "area_rounding": 0.0,
+    "tab_rounding": 0.0,
+    #: The box of a check box and the disc of a radio button, in heights of the row.
+    "check_size": 1.0,
+    "row_rounding": 0.0,
+    "frame_border_size": 0.0,
+    "window_border_size": 1.5,
+    "frame_padding": (3.0, 1.5),
+    "item_spacing": (5.0, 2.0),
+    "item_inner_spacing": (3.0, 2.0),
+    "window_shadow_size": 3.0,
+    #: A shadow that fades out, instead of a dark box behind the window.
+    "soft_shadow": False,
+    #: A slider is filled from its left end to the value, instead of a grab that travels.
+    "slider_fill": False,
+    #: Tabs of a panel are marked by a line under the chosen one, instead of by boxes.
+    "tab_underline": False,
+    #: A folding section has a bar of its own colour (``PANEL_HEADER``) with an open arrow head,
+    #: instead of a button with a ``v``.
+    "panel_headers": False,
+}
+
+
+def use_metrics(values: dict) -> dict:
+    """Replace entries of :data:`METRICS`; returns the entries it replaced.
+
+    Raises
+    ------
+    KeyError
+        For a name that is not in the table.
+    """
+    global FRAME_BORDER_SIZE
+    unknown = set(values) - set(METRICS)
+    if unknown:
+        raise KeyError(f"{sorted(unknown)} are not measures of a theme")
+    previous = {name: METRICS[name] for name in values}
+    METRICS.update(values)
+    FRAME_BORDER_SIZE = float(METRICS["frame_border_size"])
+    return previous
 
 
 # --------------------------------------------------------------------------
