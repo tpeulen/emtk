@@ -490,6 +490,7 @@ _NAME_TO_MODULE: dict[str, str] = {
     "TableBgTarget": "im",
     "TableColumnFlags": "im",
     "TableFlags": "im",
+    "TableRowFlags": "im",
     "Tabs": "widgets.basic",
     "Text": "widgets.text",
     "TextColored": "widgets.text",

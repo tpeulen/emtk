@@ -976,6 +976,7 @@
      "docks": "def(self, box)",
      "form": "def(self, box)",
      "menus": "def(self, box)",
+     "messages": "def(self, box)",
      "page": "def(self, title)",
      "plots": "def(self, box)",
      "question": "def(self, box)",
@@ -989,6 +990,7 @@
    "WIDGETS": "value",
    "draw_page": "def(painter, page, io=None, storage=None, margin=8.0)",
    "make_app": "def()",
+   "picture": "def(title, painter=None, frames=24)",
    "state_boxes": "def(title, x=8.0, y=8.0)",
    "states_page": "def(painter, box, title, cells)"
   },
@@ -1494,9 +1496,11 @@
      "item_add": "def(self, box, item_id=None)",
      "item_hoverable": "def(self, box, item_id=None)",
      "item_size": "def(self, w, h)",
+     "mark_item_edited": "def(self, item_id)",
      "nav_add": "def(self, item_id)",
      "nav_move": "def(self, direction)",
      "new_frame": "def(self, now=None)",
+     "note_typing": "def(self, item_id, entered=False)",
      "open_context_popup": "def(self, name, position)",
      "open_popup": "def(self, name)",
      "overlay_open": "def(self)",
@@ -1519,6 +1523,7 @@
      "state": "def(self, key)",
      "take_next_item_width": "def(self, default=None)",
      "unwind": "def(self, mark)",
+     "was_item_active": "def(self)",
      "window_placement": "@property def(self)"
     }
    },
@@ -6566,6 +6571,6 @@
    }
   }
  },
- "sha256": "516b2a2b29084c93ae82e4d70f8dc03f7aef5e34518bdc07fc6b7204f04a9d4a",
+ "sha256": "7ea01f0f2e31960f93add920906368bee126bf4811c74351834ca4905e14ba5e",
  "version": "0.1.61"
 }

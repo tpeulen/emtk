@@ -665,6 +665,11 @@ class Context:
         #: `is_item_deactivated` true for every item that had never been
         #: touched.
         self.active_id_previous_frame: Any = None
+        #: The fields typed into in this frame. Such a field stays the active item until its editing
+        #: ends, not only while the mouse button is down in it.
+        self._typed_into: set = set()
+        self._edited: set = set()
+        self._toggled: Any = None
         self.hovered_id_allow_overlap = False
         self.active_id_allow_overlap = False
         #: The window stack. One list in display order, exactly as ImGui's
@@ -702,6 +707,11 @@ class Context:
         self.io.backend_flags = painter_capabilities(self.p)
         self.hovered_id_previous_frame = self.hovered_id
         self.active_id_previous_frame = self.active_id
+        self._typed_into, self._edited, self._toggled = set(), set(), None
+        edited, entered = self.storage.get("__edited__"), self.storage.pop("__entered__", None)
+        if edited:      # what was edited is known until the item lets go
+            still = self.storage.get("__typed_into__", ())
+            edited.intersection_update([i for i in edited if i != entered and (i == self.active_id or i in still)])
         self.hovered_id = None
         self.hovered_id_allow_overlap = False
         self._active_id_alive = False
@@ -769,6 +779,8 @@ class Context:
             # Mouse text focus must not survive a move to another control.
             self.state(("focus",)).pop("id", None)
         self.nav_request = 0
+        if self._typed_into or "__typed_into__" in self.storage:
+            self.storage["__typed_into__"] = self._typed_into
         # ImGui's ``ActiveIdIsAlive``: an active item that was not submitted
         # this frame is gone (a list entry that navigated away on its own
         # click). With no button held there is no drag it could be part of,
@@ -1129,7 +1141,26 @@ class Context:
         return key is not None and self.hovered_id == key
 
     def is_item_active(self) -> bool:
-        return self._last_id is not None and self.active_id == self._last_id
+        """Whether the last item is held by the mouse or typed into."""
+        item_id = self._last_id
+        return item_id is not None and (self.active_id == item_id or item_id in self._typed_into)
+
+    def was_item_active(self) -> bool:
+        """Whether the last item was active in the frame before."""
+        item_id = self._last_id
+        return item_id is not None and (self.active_id_previous_frame == item_id
+                                        or item_id in self.storage.get("__typed_into__", ()))
+
+    def note_typing(self, item_id: Any, entered: bool = False) -> None:
+        """The field *item_id* has the keyboard in this frame; *entered*: Enter ends the edit made so far."""
+        self._typed_into.add(item_id)
+        if entered:
+            self.storage["__entered__"] = item_id
+
+    def mark_item_edited(self, item_id: Any) -> None:
+        """``MarkItemEdited``: the user has changed the value of the item *item_id* in this frame."""
+        self._edited.add(item_id)
+        self.storage.setdefault("__edited__", set()).add(item_id)
 
     def is_item_clicked(self, button: int = 0) -> bool:
         return self.is_item_hovered() and bool(self.io.mouse_clicked[button])
@@ -1451,6 +1482,10 @@ class Context:
         window.active = True
         window.no_mouse_inputs = no_mouse_inputs
         self._place_next(window, pending, created)
+        if pending.pop("focus", False) and self.windows[-1] is not window:
+            self.windows.remove(window)
+            self.windows.append(window)
+        opacity = min(max(float(pending.pop("bg_alpha", 1.0)), 0.0), 1.0)
         constraints = pending.pop("constraints", None)
         if constraints is not None:
             window.size_min, window.size_max = constraints
@@ -1487,7 +1522,7 @@ class Context:
             # through its contents. NoBackground is the way out.
             bg_role = Col.MENU_BAR_BG if (flags & _WF.MENU_BAR) else Col.WINDOW_BG
             bg = self.style.color(bg_role)
-            self.p.fill_rect(*window.box, (*tuple(bg)[:3], 255))
+            self.p.fill_rect(*window.box, (*tuple(bg)[:3], round(255 * opacity)))
             if self.style.window_border_size > 0.0:
                 self.p.stroke_rect(*window.box, self.style.color(Col.BORDER),
                                    width=self.style.window_border_size)
@@ -1813,6 +1848,7 @@ class Context:
     # -- popups and tooltips ------------------------------------------------------- #
     def open_popup(self, name: str) -> None:
         self._popups[name] = True
+        self.state(("popup",))["open_pos"] = tuple(self.io.mouse_pos)
 
     def open_context_popup(self, name: str, position: tuple[float, float]) -> None:
         """Open a menu overlay anchored to a context-click position."""
@@ -1829,6 +1865,7 @@ class Context:
         state.update(open=True, selected=None, position=tuple(position), just_opened=True,
                      dispatched=False)
         self._popups[name] = True
+        self.state(("popup",))["open_pos"] = tuple(position)
 
     def is_popup_open(self, name: str) -> bool:
         return bool(self._popups.get(name))

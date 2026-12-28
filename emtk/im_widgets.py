@@ -30,9 +30,9 @@ from __future__ import annotations
 import math as _math
 from typing import Any, Optional, Sequence
 
-from .flags import Axis, MouseCursor, SliderFlags
+from .flags import MouseCursor, SliderFlags
 from .im_core import (BackendFlags, ButtonFlags, Col, ConfigFlags,
-                      ItemFlags, get_current_context, hold_open)
+                      ItemFlags, _intersect_rects, get_current_context, hold_open)
 from . import style as _style
 from .painter import Colour, colour_bytes, ALIGN_LEFT, ALIGN_VCENTER
 from .i18n import mark, tr
@@ -109,6 +109,7 @@ def set_next_window_auto_resize(auto: bool = True) -> None:
 
 
 def end() -> None:
+    """``ImGui::End``: close the window that :func:`begin` opened. Call it whatever ``begin`` returned."""
     get_current_context().end()
 
 
@@ -140,18 +141,24 @@ def begin_child(
 
 
 def end_child(clip: bool = True):
+    """``ImGui::EndChild``: close the region that :func:`begin_child` opened and go on below it."""
     return get_current_context().end_child(clip=clip)
 
 
 def same_line(offset: float = 0.0, spacing: float = -1.0) -> None:
+    """``ImGui::SameLine``: put the next item beside the last one, *offset* pixels from the left edge of the
+    window (0: right after it) or *spacing* pixels away (-1: the style's spacing).
+    """
     get_current_context().layout.same_line(offset, None if spacing < 0 else spacing)
 
 
 def new_line() -> None:
+    """``ImGui::NewLine``: end the line that :func:`same_line` continued, or leave an empty one."""
     get_current_context().layout.new_line()
 
 
 def spacing() -> None:
+    """``ImGui::Spacing``: a little empty space between two lines."""
     get_current_context().layout.spacing()
 
 
@@ -169,10 +176,12 @@ def dummy(w, h: Optional[float] = None):
 
 
 def indent(width: float = 0.0) -> None:
+    """``ImGui::Indent``: begin the lines that follow *width* pixels further in (0: the style's step)."""
     get_current_context().layout.indent(width or None)
 
 
 def unindent(width: float = 0.0) -> None:
+    """``ImGui::Unindent``: take one :func:`indent` of the same width back."""
     get_current_context().layout.unindent(width or None)
 
 
@@ -220,10 +229,12 @@ def columns(count: int = 1, id: str | None = None, border: bool = True) -> None:
 
 
 def next_column() -> None:
+    """``ImGui::NextColumn``: go on in the next column of :func:`columns`."""
     get_current_context().layout.next_column()
 
 
 def separator() -> None:
+    """``ImGui::Separator``: a line across the room there is."""
     ctx = get_current_context()
     if ctx._context_popup_stack:
         # Inside a menu (a menu-bar menu, a context popup) the rule is a row of
@@ -477,18 +488,26 @@ def splitter(str_id: str, axis, thickness: float, long_axis_size: float,
 
 
 def push_id(key: Any) -> None:
+    """``ImGui::PushID``: tell items of the same label apart, for instance by the row of a list. *key* is
+    anything that can be a key of a ``dict``. Pair it with :func:`pop_id`.
+    """
     get_current_context().push_id(key)
 
 
 def pop_id() -> None:
+    """``ImGui::PopID``: end the last :func:`push_id`."""
     get_current_context().pop_id()
 
 
 def get_id(label: str):
+    """``ImGui::GetID``: the identity that an item called *label* has at this place."""
     return get_current_context().get_id(label)
 
 
 def set_next_item_allow_overlap() -> None:
+    """``ImGui::SetNextItemAllowOverlap``: let items that are drawn later on top of the next one take the
+    pointer.
+    """
     get_current_context().set_next_item_allow_overlap()
 
 
@@ -498,14 +517,17 @@ def is_item_hovered(allow_when_disabled: bool = False) -> bool:
 
 
 def is_item_active() -> bool:
+    """``ImGui::IsItemActive``: whether the last item is held by the mouse or typed into."""
     return get_current_context().is_item_active()
 
 
 def is_item_clicked(button: int = 0) -> bool:
+    """``ImGui::IsItemClicked``: whether the mouse *button* went down on the last item in this frame."""
     return get_current_context().is_item_clicked(button)
 
 
 def get_item_rect():
+    """The box of the last item, ``(x, y, width, height)``, or ``None`` before the first one."""
     return get_current_context().get_item_rect()
 
 
@@ -527,10 +549,16 @@ def calc_text_size(text_: str, text_end=None, hide_double_hash: bool = False,
 
 
 def set_tooltip(text_: str) -> None:
+    """``ImGui::SetTooltip``: show *text_* beside the pointer in this frame. For the last item, see
+    :func:`set_item_tooltip`.
+    """
     get_current_context().set_tooltip(tr(text_))
 
 
 def get_cursor_screen_pos():
+    """``ImGui::GetCursorScreenPos``: where the next item begins, ``(x, y)`` in the coordinates of the
+    frame.
+    """
     return get_current_context().layout.cursor
 
 
@@ -629,6 +657,7 @@ def text_colored(col, s: str) -> None:
 
 
 def text_disabled(s: str) -> None:
+    """``ImGui::TextDisabled``: one line of text in the colour of what cannot be used now."""
     text_colored(_col(Col.TEXT_DISABLED), s)
 
 
@@ -744,6 +773,7 @@ def text_wrapped(s: str) -> None:
 
 
 def bullet() -> None:
+    """``ImGui::Bullet``: a bullet point; the next item stands behind it."""
     ctx = get_current_context()
     box = ctx.layout.row(width=ctx.draw.calc_text_size("M")[0])
     cx = box[0] + box[2] * 0.5
@@ -753,6 +783,7 @@ def bullet() -> None:
 
 
 def bullet_text(s: str) -> None:
+    """``ImGui::BulletText``: one line of text behind a bullet point."""
     bullet()
     text(s)
 
@@ -1217,6 +1248,8 @@ def checkbox(label: str, value: bool) -> tuple[bool, bool]:
     _nav_ring(ctx, box, ctx.get_id(label), outside=2.0)
     if value:
         _check_mark(ctx, mark, _ink_on(ctx, fill, preferred=_col(Col.CHECK_MARK)))
+    if pressed:
+        ctx.mark_item_edited(ctx.get_id(label))
     _draw_label_lines(ctx, box, height, lines, line_h)
     return (pressed, (not value) if pressed else value)
 
@@ -1250,6 +1283,8 @@ def radio_button(label: str, active, value=None):
         ctx.draw.add_circle_filled(centre, height * 0.22,
                                    _ink_on(ctx, fill, preferred=_col(Col.CHECK_MARK)))
     _nav_ring(ctx, box, ctx.get_id(label), outside=2.0)
+    if pressed:
+        ctx.mark_item_edited(ctx.get_id(label))
     _draw_label_lines(ctx, box, height, lines, line_h)
     return pressed
 
@@ -1390,10 +1425,13 @@ def _slider(label, value, v_min, v_max, fmt, integral: bool, flags: int = 0):
 
     changed = False
     hovered = held = False
+    given = value
     edit_changed, new_value, editing = _slider_text_edit(
         ctx, track, item_id, value, lo, hi, fmt, integral, always_clamp, no_input)
+    if editing or edit_changed:
+        ctx.item_add(track, item_id)
     if editing:
-        pass
+        ctx.note_typing(item_id)
     elif edit_changed:
         # A committed type-in may leave the bounds on purpose (that is what
         # life without ALWAYS_CLAMP means); the grab is drawn pinned at the
@@ -1424,6 +1462,8 @@ def _slider(label, value, v_min, v_max, fmt, integral: bool, flags: int = 0):
             ctx.request_frame()
 
     value = int(value) if integral else float(value)
+    if changed and value != given:
+        ctx.mark_item_edited(item_id)
     if not (edit_changed or held):
         # Idle: the slider answers with the value in range, as it always did
         # and the reference's demo relies on. A commit frame keeps the typed
@@ -1602,6 +1642,7 @@ def _drag(label, value, speed, v_min, v_max, fmt, integral: bool, step: float = 
                          width=_labelled_item_width(ctx, wanted, label_w))
     field = (box[0], box[1], max(box[2] - label_w, 1.0), box[3])
     item_id = ctx.get_id(label)
+    given = value
     # NO_NAV_ACTIVATE: Return is the text edit's commit key while the field
     # holds the keyboard (typing mode), not a synthetic button press --
     # input_text opts out of the nav activation for the same reason.
@@ -1643,6 +1684,10 @@ def _drag(label, value, speed, v_min, v_max, fmt, integral: bool, step: float = 
     if typ.get("on") and not disabled:
         changed, value = _drag_typing(ctx, typ, item_id, field, shown, value,
                                       v_min, v_max, integral, hovered)
+        if typ.get("on"):
+            ctx.note_typing(item_id)
+        if changed:
+            ctx.mark_item_edited(item_id)
         return (changed, int(round(value)) if integral else float(value))
 
     if not disabled and _pressed and in_spin:
@@ -1705,6 +1750,8 @@ def _drag(label, value, speed, v_min, v_max, fmt, integral: bool, step: float = 
         value = min(v_max, value)
     if integral:
         value = int(round(value))
+    if value != given and (held or stepped or keyboard_changed):
+        ctx.mark_item_edited(item_id)
     # `ImGuiItemFlags_LiveEditOnInput*`: with it a drag reports every step;
     # without it, only the one that finishes it -- which is what an expensive
     # recompute wants. "Finishes it" is deactivation, not release: on the
@@ -1807,11 +1854,16 @@ def spin_step_by(value, steps, *, step=None, min_step=None, dec=True,
 
 def drag_float(label: str, v: float, speed: float = 1.0, v_min=None, v_max=None,
                fmt: str = "%.3f", step: float = 0.0, step_fast: float = 0.0) -> tuple[bool, float]:
+    """``ImGui::DragFloat``: a number that is dragged sideways, stepped with the arrows or typed after a
+    double click. Returns ``(changed, value)``. *speed* is the change per pixel; *v_min* and *v_max* bound
+    the value (``None``: no bound); *step* and *step_fast* (with Ctrl) are the steps of the arrows.
+    """
     return _drag(label, float(v), speed, v_min, v_max, fmt, integral=False, step=step, step_fast=step_fast)
 
 
 def drag_int(label: str, v: int, speed: float = 1.0, v_min=None, v_max=None,
              fmt: str = "%d", step: int = 1, step_fast: int = 100) -> tuple[bool, int]:
+    """``ImGui::DragInt``: :func:`drag_float` for whole numbers. Returns ``(changed, value)``."""
     changed, value = _drag(label, int(v), speed, v_min, v_max, fmt, integral=True,
                            step=float(step), step_fast=float(step_fast))
     return (changed, int(round(value)))
@@ -2027,6 +2079,8 @@ def combo(label: str, current: int, items: Sequence[str],
     ctx.draw.pop_clip_rect()
     _arrow(ctx, ax + half, frame[1] + height * 0.5, half, Dir.DOWN, _col(Col.TEXT))
     _field_caption(ctx, frame, visible)
+    if changed:
+        ctx.mark_item_edited(item_id)
     _overlays.combo_list(item_id, [str(item) for item in items], current,
                          below=frame if pressed and items else None)
     return (changed, current)
@@ -2062,6 +2116,7 @@ def collapsing_header(label: str, open_: "Optional[bool | int]" = None) -> bool:
     if pressed:
         is_open = not is_open
         store["open"] = is_open
+        ctx._toggled = item_id
     fill = _col(Col.BUTTON_ACTIVE if held else Col.BUTTON_HOVERED if hovered else Col.BUTTON)
     ctx.draw.add_rect_filled((box[0], box[1]), (box[0] + box[2], box[1] + box[3]), fill,
                              ctx.style.frame_rounding)
@@ -2082,6 +2137,7 @@ def tree_node(label: str) -> bool:
 
 
 def tree_pop() -> None:
+    """``ImGui::TreePop``: end the lines below an open :func:`tree_node`."""
     unindent()
 
 
@@ -2116,18 +2172,24 @@ def set_next_item_width(width: float) -> None:
 
 
 def push_style_color(which, colour) -> None:
+    """``ImGui::PushStyleColor``: draw with *colour* for the role *which* (:class:`Col`) until
+    :func:`pop_style_color`.
+    """
     get_current_context().push_style_color(which, colour)
 
 
 def pop_style_color(count: int = 1) -> None:
+    """``ImGui::PopStyleColor``: end the last *count* calls of :func:`push_style_color`."""
     get_current_context().pop_style_color(count)
 
 
 def push_item_flag(flag: int, enabled: bool) -> None:
+    """``ImGui::PushItemFlag``: switch one of :class:`ItemFlags` on or off until :func:`pop_item_flag`."""
     get_current_context().push_item_flag(flag, enabled)
 
 
 def pop_item_flag() -> None:
+    """``ImGui::PopItemFlag``: end the last :func:`push_item_flag`."""
     get_current_context().pop_item_flag()
 
 
@@ -2329,6 +2391,10 @@ def input_text(label: str, value: str, hint: str = "", flags: int = 0,
         entered = False
     changed = field.text != value
     value = field.text
+    if focused:
+        ctx.note_typing(item_id, entered)
+    if changed:
+        ctx.mark_item_edited(item_id)
     if enter_returns:
         changed = focused and entered
     st["seen"] = value
@@ -2680,6 +2746,10 @@ def input_text_wrapped(label: str, value: str, *, width: float = 0.0, hint: str 
     changed = field.text != value
     value = field.text
     st["seen"] = value
+    if focused:
+        ctx.note_typing(item_id, submitted)
+    if changed:
+        ctx.mark_item_edited(item_id)
 
     _paint_field(ctx, box, item_id, hovered and not focused, editing=focused)
     ctx.draw.push_clip_rect((box[0], box[1]), (box[0] + box[2], box[1] + box[3]))
@@ -2785,13 +2855,15 @@ def color_edit3(label: str, col) -> tuple[bool, tuple]:
 
 
 def color_edit4(label: str, col) -> tuple[bool, tuple]:
+    """``ImGui::ColorEdit4``: :func:`color_edit3` that keeps the opacity of *col*. Returns ``(changed,
+    rgba)``, channels 0 to 255.
+    """
     changed, rgb = color_edit3(label, col[:3])
     alpha = col[3] if len(col) > 3 else 255
     return (changed, (*rgb, alpha))
 
 
 # `emtk.keys` spellings, imported here so the module keeps its own dependency.
-from .keys import KEY_BACKSPACE as _BACKSPACE, KEY_DELETE as _DELETE  # noqa: E402
 
 __all__ += [
     "Dir", "align_text_to_frame_padding", "set_next_item_width",
@@ -2813,6 +2885,7 @@ def _ctx():
 
 # -- where things are ------------------------------------------------------- #
 def get_content_region_avail() -> tuple:
+    """``ImGui::GetContentRegionAvail``: the room left for the next item, ``(width, height)``."""
     return _ctx().layout.avail()
 
 
@@ -2873,53 +2946,66 @@ def get_line_avail() -> float:
 
 
 def get_cursor_pos() -> tuple:
+    """``ImGui::GetCursorPos``: where the next item begins. The same as :func:`get_cursor_screen_pos`: emtk
+    measures every position from the corner of the frame, not of the window.
+    """
     return _ctx().layout.cursor
 
 
 def get_cursor_pos_x() -> float:
+    """``ImGui::GetCursorPosX``: the first value of :func:`get_cursor_pos`."""
     return _ctx().layout.cursor[0]
 
 
 def get_cursor_pos_y() -> float:
+    """``ImGui::GetCursorPosY``: the second value of :func:`get_cursor_pos`."""
     return _ctx().layout.cursor[1]
 
 
 def set_cursor_pos(pos) -> None:
+    """``ImGui::SetCursorPos``: begin the next item at *pos*, see :func:`get_cursor_pos`."""
     set_cursor_screen_pos(pos)
 
 
 def get_item_rect_min() -> tuple:
+    """``ImGui::GetItemRectMin``: the upper left corner of the last item."""
     box = _ctx().get_item_rect() or (0.0, 0.0, 0.0, 0.0)
     return (box[0], box[1])
 
 
 def get_item_rect_max() -> tuple:
+    """``ImGui::GetItemRectMax``: the lower right corner of the last item."""
     box = _ctx().get_item_rect() or (0.0, 0.0, 0.0, 0.0)
     return (box[0] + box[2], box[1] + box[3])
 
 
 def get_item_rect_size() -> tuple:
+    """``ImGui::GetItemRectSize``: the width and height of the last item."""
     box = _ctx().get_item_rect() or (0.0, 0.0, 0.0, 0.0)
     return (box[2], box[3])
 
 
 def get_window_pos() -> tuple:
+    """``ImGui::GetWindowPos``: the upper left corner of the window."""
     window = _ctx().current_window
     box = window.box if window else _ctx().box
     return (box[0], box[1])
 
 
 def get_window_size() -> tuple:
+    """``ImGui::GetWindowSize``: the width and height of the window."""
     window = _ctx().current_window
     box = window.box if window else _ctx().box
     return (box[2], box[3])
 
 
 def get_window_width() -> float:
+    """``ImGui::GetWindowWidth``: the width of the window."""
     return get_window_size()[0]
 
 
 def get_window_height() -> float:
+    """``ImGui::GetWindowHeight``: the height of the window."""
     return get_window_size()[1]
 
 
@@ -2950,31 +3036,40 @@ def get_color_u32(which, alpha_mul: float = 1.0):
 
 
 def get_mouse_pos() -> tuple:
+    """``ImGui::GetMousePos``: where the pointer is, in the coordinates of the frame."""
     return _ctx().io.mouse_pos
 
 
 def get_mouse_drag_delta(button: int = 0) -> tuple:
+    """``ImGui::GetMouseDragDelta``: how far the pointer has moved since the *button* went down."""
     return _ctx().io.mouse_drag_delta(button)
 
 
 # -- what the pointer is doing ---------------------------------------------- #
 def is_mouse_down(button: int = 0) -> bool:
+    """``ImGui::IsMouseDown``: whether the *button* (0 left, 1 right, 2 middle) is held."""
     return bool(_ctx().io.mouse_down[button])
 
 
 def is_mouse_clicked(button: int = 0) -> bool:
+    """``ImGui::IsMouseClicked``: whether the *button* went down in this frame."""
     return bool(_ctx().io.mouse_clicked[button])
 
 
 def is_mouse_released(button: int = 0) -> bool:
+    """``ImGui::IsMouseReleased``: whether the *button* was let go in this frame."""
     return bool(_ctx().io.mouse_released[button])
 
 
 def is_mouse_double_clicked(button: int = 0) -> bool:
+    """``ImGui::IsMouseDoubleClicked``: whether the *button* went down for the second time in short order."""
     return bool(_ctx().io.mouse_double_clicked[button])
 
 
 def is_mouse_dragging(button: int = 0, lock_threshold: float = 6.0) -> bool:
+    """``ImGui::IsMouseDragging``: whether the *button* is held and the pointer has moved by at least
+    *lock_threshold* pixels since.
+    """
     io = _ctx().io
     if not io.mouse_down[button]:
         return False
@@ -2983,11 +3078,15 @@ def is_mouse_dragging(button: int = 0, lock_threshold: float = 6.0) -> bool:
 
 
 def is_mouse_hovering_rect(r_min, r_max) -> bool:
+    """``ImGui::IsMouseHoveringRect``: whether the pointer is in the box from *r_min* to *r_max*, whatever
+    lies on top of it.
+    """
     x, y = _ctx().io.mouse_pos
     return r_min[0] <= x < r_max[0] and r_min[1] <= y < r_max[1]
 
 
 def is_any_mouse_down() -> bool:
+    """``ImGui::IsAnyMouseDown``: whether any mouse button is held."""
     return any(_ctx().io.mouse_down)
 
 
@@ -2998,9 +3097,7 @@ def is_item_activated() -> bool:
         if (g.ActiveId == g.LastItemData.ID && g.ActiveIdPreviousFrame != ...)
     """
     ctx = _ctx()
-    return (ctx.active_id is not None
-            and ctx.active_id == ctx._last_id
-            and ctx.active_id_previous_frame != ctx._last_id)
+    return ctx.is_item_active() and not ctx.was_item_active()
 
 
 def is_item_deactivated() -> bool:
@@ -3011,46 +3108,55 @@ def is_item_deactivated() -> bool:
     has ever touched.
     """
     ctx = _ctx()
-    return (ctx._last_id is not None
-            and ctx.active_id_previous_frame == ctx._last_id
-            and ctx.active_id != ctx._last_id)
+    return ctx.was_item_active() and not ctx.is_item_active()
 
 
 def is_item_visible() -> bool:
+    """``ImGui::IsItemVisible``: whether any part of the last item is inside the window and its region."""
     box = _ctx().get_item_rect()
     return box is not None and _ctx()._overlaps_clip(box)
 
 
 def is_item_focused() -> bool:
+    """``ImGui::IsItemFocused``: the same as :func:`is_item_active`. For the item that the Tab key has
+    reached, see :func:`is_item_nav_focused`.
+    """
     return is_item_active()
 
 
 def is_any_item_hovered() -> bool:
+    """``ImGui::IsAnyItemHovered``: whether the pointer is on any item."""
     return _ctx().hovered_id is not None
 
 
 def is_any_item_active() -> bool:
-    return _ctx().active_id is not None
+    """``IsAnyItemActive``: whether any item is held by the mouse or typed into."""
+    ctx = _ctx()
+    return ctx.active_id is not None or bool(ctx._typed_into or ctx.storage.get("__typed_into__"))
 
 
 def is_window_hovered() -> bool:
+    """``ImGui::IsWindowHovered``: whether the pointer is on this window and no other lies over it there."""
     ctx = _ctx()
     return ctx.hovered_window is not None and ctx.hovered_window is ctx.current_window
 
 
 def is_window_focused() -> bool:
+    """``ImGui::IsWindowFocused``: whether this window is the one in front."""
     ctx = _ctx()
     return bool(ctx.windows) and ctx.current_window is ctx.windows[-1]
 
 
 # -- stacks ------------------------------------------------------------------ #
 def push_item_width(width: float) -> None:
+    """``ImGui::PushItemWidth``: the width of every field until :func:`pop_item_width`."""
     ctx = _ctx()
     ctx.state(("item_width",)).setdefault("stack", []).append(width)
     ctx.set_next_item_width(width)
 
 
 def pop_item_width() -> None:
+    """``ImGui::PopItemWidth``: end the last :func:`push_item_width`."""
     stack = _ctx().state(("item_width",)).get("stack") or []
     if stack:
         stack.pop()
@@ -3065,6 +3171,7 @@ def push_style_var(which: str, value) -> None:
 
 
 def pop_style_var(count: int = 1) -> None:
+    """``ImGui::PopStyleVar``: end the last *count* calls of :func:`push_style_var`."""
     ctx = _ctx()
     stack = ctx.state(("style_var",)).get("stack") or []
     for _ in range(max(int(count), 0)):
@@ -3101,10 +3208,14 @@ hold_open(_held, _let_go)
 
 
 def push_clip_rect(r_min, r_max, intersect: bool = True) -> None:
+    """``ImGui::PushClipRect``: draw only inside the box from *r_min* to *r_max* until
+    :func:`pop_clip_rect`; with *intersect* only where the region before allowed it too.
+    """
     _ctx().draw.push_clip_rect(r_min, r_max, intersect)
 
 
 def pop_clip_rect() -> None:
+    """``ImGui::PopClipRect``: end the last :func:`push_clip_rect`."""
     _ctx().draw.pop_clip_rect()
 
 
@@ -3116,11 +3227,13 @@ def begin_disabled(disabled: bool = True) -> None:
 
 
 def end_disabled() -> None:
+    """``ImGui::EndDisabled``: end the last :func:`begin_disabled`."""
     _ctx().pop_item_flag()
 
 
 # -- text ------------------------------------------------------------------- #
 def text_unformatted(s: str) -> None:
+    """``ImGui::TextUnformatted``: the same as :func:`text`, which never reads ``%`` as a format."""
     text(s)
 
 
@@ -3174,6 +3287,7 @@ def set_next_item_open(is_open: bool, cond: int = 0) -> None:
 
 
 def tree_node_ex(label: str, flags: int = 0) -> bool:
+    """``ImGui::TreeNodeEx``: :func:`tree_node`; *flags* are accepted and have no effect."""
     forced = _ctx().state(("next_open",)).pop("open", None)
     is_open = collapsing_header(label, forced)
     if is_open:
@@ -3182,23 +3296,34 @@ def tree_node_ex(label: str, flags: int = 0) -> bool:
 
 
 def tree_push(label: str = "") -> None:
+    """``ImGui::TreePush``: indent as below an open tree node, without drawing one. End it with
+    :func:`tree_pop`.
+    """
     indent()
 
 
 # -- tooltips and popups ---------------------------------------------------- #
 def begin_tooltip() -> bool:
+    """``ImGui::BeginTooltip``: collect what follows in a box beside the pointer. End it with
+    :func:`end_tooltip`.
+    """
     return True
 
 
 def end_tooltip() -> None:
+    """``ImGui::EndTooltip``: end :func:`begin_tooltip` and show the box."""
     pass
 
 
 def begin_item_tooltip() -> bool:
+    """``ImGui::BeginItemTooltip``: whether to submit the tooltip of the last item, that is whether the
+    pointer is on it.
+    """
     return is_item_hovered()
 
 
 def open_popup(name: str) -> None:
+    """``ImGui::OpenPopup``: open the popup *name*. :func:`begin_popup` draws it from now on."""
     _ctx().open_popup(name)
 
 
@@ -3208,10 +3333,12 @@ def begin_popup(name: str) -> bool:
 
 
 def end_popup() -> None:
+    """``ImGui::EndPopup``: end the block of a ``begin_popup...`` that returned ``True``."""
     _ctx().end_popup()
 
 
 def close_current_popup() -> None:
+    """``ImGui::CloseCurrentPopup``: close every open popup."""
     ctx = _ctx()
     for name, is_open in list(ctx._popups.items()):
         if is_open:
@@ -3219,6 +3346,7 @@ def close_current_popup() -> None:
 
 
 def is_popup_open(name: str) -> bool:
+    """``ImGui::IsPopupOpen``: whether the popup *name* is open."""
     return _ctx().is_popup_open(name)
 
 
@@ -3260,6 +3388,7 @@ def begin_menu_bar() -> bool:
 
 
 def end_menu_bar() -> None:
+    """``ImGui::EndMenuBar``: end :func:`begin_menu_bar`."""
     ctx = _ctx()
     rect = getattr(ctx, "_menu_bar_rect", None)
     if rect is not None:
@@ -3278,10 +3407,12 @@ def end_menu_bar() -> None:
 
 
 def begin_main_menu_bar() -> bool:
+    """``ImGui::BeginMainMenuBar``: :func:`begin_menu_bar`, at the place where it is called."""
     return begin_menu_bar()
 
 
 def end_main_menu_bar() -> None:
+    """``ImGui::EndMainMenuBar``: end :func:`begin_main_menu_bar`."""
     end_menu_bar()
 
 
@@ -3404,6 +3535,7 @@ def begin_menu(label: str, enabled: bool = True, icon: str | None = None) -> boo
 
 
 def end_menu() -> None:
+    """``ImGui::EndMenu``: end the entries of a :func:`begin_menu` that returned ``True``."""
     ctx = _ctx()
     if getattr(ctx, "_submenu_stack", None):
         info = ctx._submenu_stack.pop()
@@ -3481,6 +3613,9 @@ def menu_item(label: str, shortcut: str = "", selected: bool = False,
 
 # -- tab bars --------------------------------------------------------------- #
 def begin_tab_bar(str_id: str) -> bool:
+    """``ImGui::BeginTabBar``: a row of tabs. Submit each with :func:`begin_tab_item`, then
+    :func:`end_tab_bar`.
+    """
     ctx = _ctx()
     from .layout import Layout
 
@@ -3531,6 +3666,7 @@ def begin_tab_bar(str_id: str) -> bool:
 
 
 def end_tab_bar() -> None:
+    """``ImGui::EndTabBar``: end :func:`begin_tab_bar`."""
     ctx = _ctx()
     stack = getattr(ctx, "_tabbar_stack", None)
     if stack:
@@ -3607,6 +3743,7 @@ def begin_tab_item(label: str, flags: int = 0, *, on_close=None) -> bool:
 
 
 def end_tab_item() -> None:
+    """``ImGui::EndTabItem``: end the contents of a :func:`begin_tab_item` that returned ``True``."""
     ctx = _ctx()
     layouts = getattr(ctx, "_tabbar_layouts", None)
     if layouts:
@@ -3615,6 +3752,10 @@ def end_tab_item() -> None:
 
 # -- combos and list boxes --------------------------------------------------- #
 def begin_combo(label: str, preview: str) -> bool:
+    """``ImGui::BeginCombo``: a field that shows *preview* and opens on a click. While it returns ``True``
+    submit the choices, for instance as :func:`selectable`, and call :func:`end_combo`. For a list of texts
+    :func:`combo` is shorter and draws the list above the window.
+    """
     ctx = _ctx()
     item_id = ctx.get_id(label)
     store = ctx.get_storage(item_id)
@@ -3638,11 +3779,15 @@ def begin_combo(label: str, preview: str) -> bool:
 
 
 def end_combo() -> None:
+    """``ImGui::EndCombo``: end a :func:`begin_combo` that returned ``True``."""
     unindent()
     _ctx().pop_id()
 
 
 def begin_list_box(label: str, size=None) -> bool:
+    """``ImGui::BeginListBox``: group the entries of a list. Submit them, then :func:`end_list_box`. *size*
+    has no effect.
+    """
     ctx = _ctx()
     ctx.push_id(label)
     indent()
@@ -3650,11 +3795,15 @@ def begin_list_box(label: str, size=None) -> bool:
 
 
 def end_list_box() -> None:
+    """``ImGui::EndListBox``: end :func:`begin_list_box`."""
     unindent()
     _ctx().pop_id()
 
 
 def list_box(label: str, current: int, items) -> tuple[bool, int]:
+    """``ImGui::ListBox``: all *items* below each other, number *current* selected. Returns ``(changed,
+    current)``.
+    """
     changed = False
     begin_list_box(label)
     for index, item in enumerate(items):
@@ -3716,6 +3865,13 @@ class TableColumnFlags:
     IS_VISIBLE = 1 << 25
     IS_SORTED = 1 << 26
     IS_HOVERED = 1 << 27
+
+
+class TableRowFlags:
+    """``ImGuiTableRowFlags``: what :func:`table_next_row` opens."""
+
+    NONE = 0
+    HEADERS = 1
 
 
 class TableBgTarget:
@@ -3787,6 +3943,15 @@ class _Table:
         self.current = -1
         self.cell_padding = (3.0, 1.5)
         self.freeze = (0, 0)
+        #: The box that the rows scroll in (``SCROLL_Y`` with a height), or ``None``. ``box`` begins
+        #: above it by as much as the table is scrolled.
+        self.view: tuple | None = None
+        #: Where the rows that scroll begin, below the frozen ones; and the clip to go back to.
+        self.body_top: float | None = None
+        self.clip_before: Any = None
+        self.row_heights: list = []
+        self.shade_next = False
+        self.in_header = False
         self.bg: dict = {}
         self.sort: SortSpecs | None = None
         self.header_boxes: list = []
@@ -3874,13 +4039,34 @@ def _table_shared(name: str) -> dict:
 
 
 def begin_table(str_id: str, column_count: int, flags: int = 0, size=None) -> bool:
-    """``BeginTable``."""
+    """``ImGui::BeginTable``: rows and columns of any widgets. Always returns ``True``.
+
+    Parameters
+    ----------
+    str_id : str
+        Tells tables apart; nothing is drawn for it.
+    column_count : int
+        How many columns there are. Name them with :func:`table_setup_column`.
+    flags : int
+        :class:`TableFlags`. With ``SCROLL_Y`` the rows scroll inside the height given by *size*;
+        :func:`table_setup_scroll_freeze` keeps the header in sight.
+    size : tuple of float, optional
+        Width and height. 0 is the room there is for the width, and as much as the rows need for the
+        height; a negative height leaves that much room below the table.
+    """
     ctx = get_current_context()
     ctx.push_id(str_id)
     x, y = ctx.layout.cursor
     width = (size[0] if size and size[0] else ctx.layout.avail()[0])
     height = (size[1] if size and len(size) > 1 and size[1] else 0.0)
+    if height < 0.0:
+        height = max(ctx.layout.avail()[1] + height, 1.0)
+    view = None
+    if flags & TableFlags.SCROLL_Y and height > 0.0:
+        region = ctx.begin_child((x, y, width, height), child_id="rows")
+        view, y, width = (x, y, region.w, height), region.y, region.w
     table = _Table(str_id, column_count, flags, (x, y, width, height))
+    table.view = view
     lay = ctx.layout
     # The box *and* its origin and extents: after a cursor move (any item
     # placed by ``set_cursor_screen_pos``, a previous table) ``lay.y`` is the
@@ -3912,13 +4098,18 @@ def end_table() -> None:
         ctx.pop_id()
         return
     table = stack.pop()
-    if table.started:
-        # The last cell's height counts like any other's: measuring only its width left a
-        # table whose tallest last-row cell was the final column ending above that cell.
-        _close_cell(table)
-        table.row_top += table.row_height + table.cell_padding[1] * 2.0
+    # The last cell's height counts like any other's: measuring only its width left a
+    # table whose tallest last-row cell was the final column ending above that cell.
+    _finish_row(table)
     # This frame's widest content per column sizes the fixed columns next frame.
-    _table_shared(table.name)["fit"] = dict(table.fit_next)
+    shared = _table_shared(table.name)
+    shared["fit"] = dict(table.fit_next)
+    if shared.get("row_heights") != table.row_heights and table.flags & TableFlags.ROW_BG:
+        shared["row_heights"] = table.row_heights
+        ctx.request_frame()         # the shade of a row is drawn before its height is known
+    if table.clip_before is not None:
+        ctx.p.pop_clip()
+        ctx.clip_rect = table.clip_before
     if table.flags & (TableFlags.BORDERS_OUTER_V | TableFlags.BORDERS_INNER_V
                       | TableFlags.BORDERS_OUTER_H | TableFlags.BORDERS_INNER_H):
         _table_borders(table)
@@ -3928,13 +4119,23 @@ def end_table() -> None:
         lay.reset(x, y, w, h)
         lay._origin_x, lay._origin_y = origin_x, origin_y
         lay._max_x, lay._max_y = max(lay._max_x, max_x), max(lay._max_y, max_y)
-    set_cursor_screen_pos((table.box[0], max(table.row_top, table.box[1])))
+    if table.view is not None:
+        ctx.layout._max_y = max(ctx.layout._max_y, table.row_top)
+        ctx.end_child()
+    else:
+        set_cursor_screen_pos((table.box[0], max(table.row_top, table.box[1])))
     ctx.pop_id()
 
 
 def _table_borders(table: _Table) -> None:
     ctx = get_current_context()
     top, bottom = table.box[1], max(table.row_top, table.box[1])
+    rules = table.row_tops[1:]
+    if table.view is not None:
+        top, bottom = table.view[1], min(bottom, table.view[1] + table.view[3] - 1.0)
+        rules = [y for i, y in enumerate(table.row_tops) if i and (i < table.freeze[1] or y > (table.body_top or top))]
+        if table.body_top is not None:
+            rules.append(table.body_top)
     colour = _col(Col.BORDER)
     columns = table.visible_columns()
     height = max(bottom - top, 1.0)
@@ -3956,7 +4157,7 @@ def _table_borders(table: _Table) -> None:
         if table.flags & TableFlags.BORDERS_OUTER_H:
             ys.append(top)
         if table.flags & TableFlags.BORDERS_INNER_H:
-            ys.extend(table.row_tops[1:])
+            ys.extend(rules)
         if table.flags & TableFlags.BORDERS_OUTER_H:
             ys.append(bottom)
         for y in ys:
@@ -4045,6 +4246,10 @@ def end_grid() -> None:
 
 
 def table_setup_scroll_freeze(cols: int, rows: int) -> None:
+    """``ImGui::TableSetupScrollFreeze``: keep the first *rows* rows, such as the header, in sight while the
+    table scrolls (``TableFlags.SCROLL_Y``). Call it before the first row. *cols* has no effect, a table
+    does not scroll sideways.
+    """
     table = _table()
     if table is not None:
         table.freeze = (int(cols), int(rows))
@@ -4096,14 +4301,55 @@ def table_next_row(row_flags: int = 0, min_height: float = 0.0) -> None:
     table = _table()
     if table is None:
         return
-    if table.started:
-        _close_cell(table)
-        table.row_top += table.row_height + table.cell_padding[1] * 2.0
+    _finish_row(table)
     table.row_height = max(float(min_height), 0.0)
-    table.row = table.row + 1
-    table.row_tops.append(table.row_top)
-    table.started = False
+    _open_row(table, bool(row_flags & TableRowFlags.HEADERS))
     table.current = -1
+
+
+def _finish_row(table: _Table) -> None:
+    """Go on below the row that is open; nothing when there is none."""
+    if not table.started:
+        return
+    _close_cell(table)
+    height = table.row_height + table.cell_padding[1] * 2.0
+    table.row_heights.append(round(height, 2))
+    table.row_top += height
+    table.started = False
+    if table.view is not None and table.row + 1 == table.freeze[1]:
+        table.body_top = table.row_top
+
+
+def _open_row(table: _Table, header: bool = False) -> None:
+    """Count the next row, and put it where it is drawn: a frozen one at the top of the view, the
+    first that scrolls below the frozen ones, clipped there."""
+    ctx = get_current_context()
+    table.row += 1
+    if table.view is not None and table.freeze[1] > 0:
+        if table.row == 0:
+            table.row_top = table.view[1]
+        elif table.row == table.freeze[1]:
+            if table.body_top is None:      # a frozen row without a cell
+                table.body_top = table.row_top
+            table.row_top += table.box[1] - table.view[1]
+            x, y, w, h = table.view
+            body = (x, table.body_top, w, max(y + h - table.body_top, 0.0))
+            table.clip_before = ctx.clip_rect
+            ctx.p.push_clip(*body)
+            ctx.clip_rect = _intersect_rects(ctx.clip_rect, body)
+    table.row_tops.append(table.row_top)
+    table.in_header, height = header, 0.0
+    if header:
+        height = _frame_height(ctx) + table.cell_padding[1] * 2.0
+    elif table.flags & TableFlags.ROW_BG:
+        heights = _table_shared(table.name).get("row_heights") or ()
+        if table.shade_next and table.row < len(heights):
+            height = heights[table.row]
+        table.shade_next = not table.shade_next
+    if height:
+        ctx.draw.add_rect_filled((table.box[0], table.row_top),
+                                 (table.box[0] + table.box[2], table.row_top + height),
+                                 _style.HEADER_BG if header else _style.TABLE_ROW_BG_ALT, 0.0)
 
 
 def table_next_column() -> bool:
@@ -4114,8 +4360,7 @@ def table_next_column() -> bool:
     if not table.started:
         table.started = True
         if table.row < 0:
-            table.row = 0
-            table.row_tops.append(table.row_top)
+            _open_row(table)
         _place(table, 0)
         return _column_visible(table, 0)
     _close_cell(table)
@@ -4144,7 +4389,7 @@ def table_set_column_index(index: int) -> bool:
     else:
         table.started = True
         if table.row < 0:
-            table.row = 0
+            _open_row(table)
     _place(table, int(index))
     return _column_visible(table, int(index))
 
@@ -4155,7 +4400,7 @@ def table_headers_row() -> None:
     if table is None:
         return
     table.header_boxes = []
-    table_next_row()
+    table_next_row(TableRowFlags.HEADERS)
     for index, column in enumerate(table.visible_columns()):
         table_set_column_index(index)
         table_header(column.name)
@@ -4184,7 +4429,8 @@ def table_header(label: str) -> None:
         spec = table.sort.specs[0]
         if spec.column_index == column.index:
             mark = " ^" if spec.ascending else " v"
-    ctx.draw.add_text((box[0], box[1]), _col(Col.TEXT), label + mark)
+    ctx.draw.add_text((box[0], box[1] + max((height - ctx.p.line_height()) * 0.5, 0.0)),
+                      _style.TABLE_HEADER_TEXT if table.in_header else _col(Col.TEXT), label + mark)
 
     if pressed and column is not None and (table.flags & TableFlags.SORTABLE) \
             and not (column.flags & TableColumnFlags.NO_SORT):
@@ -4339,11 +4585,15 @@ def table_get_hovered_column() -> int:
 
 
 def table_get_row_index() -> int:
+    """``ImGui::TableGetRowIndex``: the number of the current row, 0 outside a table."""
     table = _table()
     return 0 if table is None else max(table.row, 0)
 
 
 def table_get_column_name(index: int = -1) -> str:
+    """``ImGui::TableGetColumnName``: the name of the column *index* (-1: the current one), empty when there
+    is none.
+    """
     table = _table()
     if table is None:
         return ""
@@ -4423,78 +4673,97 @@ def _componentwise(widget, label, values, *args, **kwargs):
 
 
 def drag_float2(label, v, speed=1.0, v_min=None, v_max=None, fmt="%.3f"):
+    """``ImGui::DragFloat2``: two :func:`drag_float` side by side. Returns ``(changed, values)``."""
     return _componentwise(drag_float, label, v[:2], speed, v_min, v_max, fmt)
 
 
 def drag_float3(label, v, speed=1.0, v_min=None, v_max=None, fmt="%.3f"):
+    """``ImGui::DragFloat3``: three :func:`drag_float` side by side. Returns ``(changed, values)``."""
     return _componentwise(drag_float, label, v[:3], speed, v_min, v_max, fmt)
 
 
 def drag_float4(label, v, speed=1.0, v_min=None, v_max=None, fmt="%.3f"):
+    """``ImGui::DragFloat4``: four :func:`drag_float` side by side. Returns ``(changed, values)``."""
     return _componentwise(drag_float, label, v[:4], speed, v_min, v_max, fmt)
 
 
 def drag_int2(label, v, speed=1.0, v_min=None, v_max=None, fmt="%d"):
+    """``ImGui::DragInt2``: two :func:`drag_int` side by side. Returns ``(changed, values)``."""
     return _componentwise(drag_int, label, v[:2], speed, v_min, v_max, fmt)
 
 
 def drag_int3(label, v, speed=1.0, v_min=None, v_max=None, fmt="%d"):
+    """``ImGui::DragInt3``: three :func:`drag_int` side by side. Returns ``(changed, values)``."""
     return _componentwise(drag_int, label, v[:3], speed, v_min, v_max, fmt)
 
 
 def drag_int4(label, v, speed=1.0, v_min=None, v_max=None, fmt="%d"):
+    """``ImGui::DragInt4``: four :func:`drag_int` side by side. Returns ``(changed, values)``."""
     return _componentwise(drag_int, label, v[:4], speed, v_min, v_max, fmt)
 
 
 def slider_float2(label, v, v_min, v_max, fmt="%.3f"):
+    """``ImGui::SliderFloat2``: two :func:`slider_float` side by side. Returns ``(changed, values)``."""
     return _componentwise(slider_float, label, v[:2], v_min, v_max, fmt)
 
 
 def slider_float3(label, v, v_min, v_max, fmt="%.3f"):
+    """``ImGui::SliderFloat3``: three :func:`slider_float` side by side. Returns ``(changed, values)``."""
     return _componentwise(slider_float, label, v[:3], v_min, v_max, fmt)
 
 
 def slider_float4(label, v, v_min, v_max, fmt="%.3f"):
+    """``ImGui::SliderFloat4``: four :func:`slider_float` side by side. Returns ``(changed, values)``."""
     return _componentwise(slider_float, label, v[:4], v_min, v_max, fmt)
 
 
 def slider_int2(label, v, v_min, v_max, fmt="%d"):
+    """``ImGui::SliderInt2``: two :func:`slider_int` side by side. Returns ``(changed, values)``."""
     return _componentwise(slider_int, label, v[:2], v_min, v_max, fmt)
 
 
 def slider_int3(label, v, v_min, v_max, fmt="%d"):
+    """``ImGui::SliderInt3``: three :func:`slider_int` side by side. Returns ``(changed, values)``."""
     return _componentwise(slider_int, label, v[:3], v_min, v_max, fmt)
 
 
 def slider_int4(label, v, v_min, v_max, fmt="%d"):
+    """``ImGui::SliderInt4``: four :func:`slider_int` side by side. Returns ``(changed, values)``."""
     return _componentwise(slider_int, label, v[:4], v_min, v_max, fmt)
 
 
 def input_float2(label, v, fmt="%.3f"):
+    """``ImGui::InputFloat2``: two :func:`input_float` side by side. Returns ``(changed, values)``."""
     return _componentwise(input_float, label, v[:2], 0.0, fmt)
 
 
 def input_float3(label, v, fmt="%.3f"):
+    """``ImGui::InputFloat3``: three :func:`input_float` side by side. Returns ``(changed, values)``."""
     return _componentwise(input_float, label, v[:3], 0.0, fmt)
 
 
 def input_float4(label, v, fmt="%.3f"):
+    """``ImGui::InputFloat4``: four :func:`input_float` side by side. Returns ``(changed, values)``."""
     return _componentwise(input_float, label, v[:4], 0.0, fmt)
 
 
 def input_int2(label, v):
+    """``ImGui::InputInt2``: two :func:`input_int` side by side. Returns ``(changed, values)``."""
     return _componentwise(input_int, label, v[:2], 0)
 
 
 def input_int3(label, v):
+    """``ImGui::InputInt3``: three :func:`input_int` side by side. Returns ``(changed, values)``."""
     return _componentwise(input_int, label, v[:3], 0)
 
 
 def input_int4(label, v):
+    """``ImGui::InputInt4``: four :func:`input_int` side by side. Returns ``(changed, values)``."""
     return _componentwise(input_int, label, v[:4], 0)
 
 
 def input_double(label, v, step=0.0, step_fast=0.0, fmt="%.6f"):
+    """``ImGui::InputDouble``: :func:`input_float` that shows six decimals. Returns ``(changed, value)``."""
     return input_float(label, v, step, step_fast, fmt)
 
 
@@ -4516,6 +4785,9 @@ def drag_float_range2(label, v_min, v_max, speed=1.0, low=None, high=None,
 
 def drag_int_range2(label, v_min, v_max, speed=1.0, low=None, high=None,
                     fmt="%d"):
+    """``ImGui::DragIntRange2``: the lower and upper end of a range, dragged apart. Returns ``(changed,
+    v_min, v_max)``.
+    """
     changed, a, b = drag_float_range2(label, float(v_min), float(v_max), speed,
                                       low, high, fmt)
     return (changed, int(round(a)), int(round(b)))
@@ -4592,14 +4864,17 @@ def input_scalar(label, *args, **kw):
 
 
 def drag_scalar_n(label, values, speed=1.0, v_min=None, v_max=None, fmt=None):
+    """``ImGui::DragScalarN``: one drag field for each of *values*. Returns ``(changed, values)``."""
     return _componentwise(drag_scalar, label, values, speed, v_min, v_max, fmt)
 
 
 def slider_scalar_n(label, values, v_min, v_max, fmt=None):
+    """``ImGui::SliderScalarN``: one slider for each of *values*. Returns ``(changed, values)``."""
     return _componentwise(slider_scalar, label, values, v_min, v_max, fmt)
 
 
 def input_scalar_n(label, values, step=None):
+    """``ImGui::InputScalarN``: one number field for each of *values*. Returns ``(changed, values)``."""
     return _componentwise(input_scalar, label, values, step)
 
 
@@ -4626,12 +4901,18 @@ def v_slider_float(label, size, v, v_min, v_max, fmt="%.3f"):
 
 
 def v_slider_int(label, size, v, v_min, v_max, fmt="%d"):
+    """``ImGui::VSliderInt``: an upright :func:`slider_int` of the given *size*. Returns ``(changed,
+    value)``.
+    """
     changed, value = v_slider_float(label, size, float(v), float(v_min),
                                     float(v_max), fmt)
     return (changed, int(round(value)))
 
 
 def v_slider_scalar(label, size, v, v_min, v_max, fmt=None):
+    """``ImGui::VSliderScalar``: an upright slider for whole or other numbers, by the type of *v*. Returns
+    ``(changed, value)``.
+    """
     if isinstance(v, int):
         return v_slider_int(label, size, v, int(v_min), int(v_max), fmt or "%d")
     return v_slider_float(label, size, v, v_min, v_max, fmt or "%.3f")
@@ -4666,11 +4947,13 @@ def color_convert_hsv_to_rgb(h: float, s: float, v: float) -> tuple:
 
 
 def color_convert_u32_to_float4(colour) -> tuple:
+    """A colour with channels 0 to 255 as four numbers 0 to 1. A colour without opacity is opaque."""
     rgba = tuple(colour) if len(colour) == 4 else (*colour, 255)
     return tuple(c / 255.0 for c in rgba)
 
 
 def color_convert_float4_to_u32(rgba) -> tuple:
+    """Four numbers 0 to 1 as a colour with channels 0 to 255, rounded and kept in range."""
     values = list(rgba) + [1.0] * (4 - len(rgba))
     return tuple(int(max(0.0, min(1.0, c)) * 255.0 + 0.5) for c in values[:4])
 
@@ -4701,6 +4984,9 @@ def color_picker3(label: str, col) -> tuple[bool, tuple]:
 
 
 def color_picker4(label: str, col) -> tuple[bool, tuple]:
+    """``ImGui::ColorPicker4``: :func:`color_picker3` that keeps the opacity of *col*. Returns ``(changed,
+    rgba)``.
+    """
     changed, rgb = color_picker3(label, col[:3])
     return (changed, (*rgb, col[3] if len(col) > 3 else 255))
 
@@ -4714,11 +5000,13 @@ def _window():
 
 
 def get_scroll_x() -> float:
+    """``ImGui::GetScrollX``: what :func:`set_scroll_x` was given for this window."""
     window = _window()
     return window.scroll[0] if window else 0.0
 
 
 def get_scroll_y() -> float:
+    """``ImGui::GetScrollY``: how far the region of :func:`begin_child` is scrolled down, in pixels."""
     ctx = get_current_context()
     if ctx._child:
         entry = ctx._child[-1]
@@ -4729,12 +5017,18 @@ def get_scroll_y() -> float:
 
 
 def set_scroll_x(value: float) -> None:
+    """``ImGui::SetScrollX``: remember *value* for :func:`get_scroll_x`. emtk does not move the contents
+    sideways.
+    """
     window = _window()
     if window:
         window.scroll = (float(value), window.scroll[1])
 
 
 def set_scroll_y(value: float) -> None:
+    """``ImGui::SetScrollY``: scroll the region of :func:`begin_child` to *value* pixels from its top. The
+    contents of a window itself do not scroll.
+    """
     ctx = get_current_context()
     if ctx._child:
         entry = ctx._child[-1]
@@ -4754,11 +5048,13 @@ def set_child_scroll_y(child_id: str, value: float) -> None:
 
 
 def get_scroll_max_x() -> float:
+    """``ImGui::GetScrollMaxX``: by how much the contents are wider than the window."""
     window = _window()
     return max(window.content_size[0] - window.box[2], 0.0) if window else 0.0
 
 
 def get_scroll_max_y() -> float:
+    """``ImGui::GetScrollMaxY``: by how much the contents are higher than the region or window."""
     ctx = get_current_context()
     if ctx._child:
         entry = ctx._child[-1]
@@ -4772,33 +5068,46 @@ def get_scroll_max_y() -> float:
 
 
 def set_scroll_here_x(centre: float = 0.5) -> None:
+    """``ImGui::SetScrollHereX``: scroll to the fraction *centre* of the whole width."""
     set_scroll_x(get_scroll_max_x() * centre)
 
 
 def set_scroll_here_y(centre: float = 0.5) -> None:
+    """``ImGui::SetScrollHereY``: scroll to the fraction *centre* of the whole height; 1.0 at the end of a
+    log keeps its last line in sight.
+    """
     set_scroll_y(get_scroll_max_y() * centre)
 
 
 
 def set_scroll_from_pos_x(local_x: float, centre: float = 0.5) -> None:
+    """``ImGui::SetScrollFromPosX``: scroll until *local_x* stands at the fraction *centre* of the window's
+    width.
+    """
     set_scroll_x(max(local_x - get_window_size()[0] * centre, 0.0))
 
 
 def set_scroll_from_pos_y(local_y: float, centre: float = 0.5) -> None:
+    """``ImGui::SetScrollFromPosY``: scroll until *local_y* stands at the fraction *centre* of the window's
+    height.
+    """
     set_scroll_y(max(local_y - get_window_size()[1] * centre, 0.0))
 
 
 def set_cursor_pos_x(x: float) -> None:
+    """``ImGui::SetCursorPosX``: begin the next item at *x*, see :func:`get_cursor_pos`."""
     layout = get_current_context().layout
     set_cursor_screen_pos((x, layout.cursor[1]))
 
 
 def set_cursor_pos_y(y: float) -> None:
+    """``ImGui::SetCursorPosY``: begin the next item at *y*, see :func:`get_cursor_pos`."""
     layout = get_current_context().layout
     set_cursor_screen_pos((layout.cursor[0], y))
 
 
 def get_cursor_start_pos() -> tuple:
+    """``ImGui::GetCursorStartPos``: the upper left corner of the frame."""
     box = get_current_context().box
     return (box[0], box[1])
 
@@ -4811,11 +5120,13 @@ def calc_item_width() -> float:
 
 
 def is_window_appearing() -> bool:
+    """``ImGui::IsWindowAppearing``: whether this window was absent in the frame before."""
     window = _window()
     return bool(window and not window.was_active)
 
 
 def is_window_collapsed() -> bool:
+    """``ImGui::IsWindowCollapsed``: always ``False``, windows of emtk do not collapse."""
     return False
 
 
@@ -4886,35 +5197,46 @@ def set_window_placement(placement: str) -> None:
 
 
 def set_next_window_collapsed(collapsed: bool, *_args) -> None:
+    """``ImGui::SetNextWindowCollapsed``: accepted for ported programs, has no effect. Windows of emtk do
+    not collapse.
+    """
     get_current_context().state(("next_window",))["collapsed"] = bool(collapsed)
 
 
 def set_next_window_focus() -> None:
+    """``ImGui::SetNextWindowFocus``: bring the next window to the front."""
     get_current_context().state(("next_window",))["focus"] = True
 
 
 def set_next_window_bg_alpha(alpha: float) -> None:
+    """``ImGui::SetNextWindowBgAlpha``: the opacity of the background of the next window, 0 to 1."""
     get_current_context().state(("next_window",))["bg_alpha"] = float(alpha)
 
 
 def set_window_pos(pos, *_args) -> None:
+    """``ImGui::SetWindowPos``: move this window to *pos*, from the next frame on."""
     window = _window()
     if window:
         window.box = (float(pos[0]), float(pos[1]), window.box[2], window.box[3])
 
 
 def set_window_size(size, *_args) -> None:
+    """``ImGui::SetWindowSize``: give this window the *size*, from the next frame on."""
     window = _window()
     if window:
         window.box = (window.box[0], window.box[1], float(size[0]), float(size[1]))
 
 
 def set_window_focus(name: str = "") -> None:
+    """``ImGui::SetWindowFocus``: bring the window *name* to the front (empty: this one)."""
     ctx = get_current_context()
     ctx.set_window_focus(name or (ctx.current_window.name if ctx.current_window else ""))
 
 
 def set_window_collapsed(collapsed: bool, *_args) -> None:
+    """``ImGui::SetWindowCollapsed``: accepted for ported programs, has no effect. Windows of emtk do not
+    collapse.
+    """
     return None
 
 
@@ -4922,18 +5244,24 @@ def set_window_collapsed(collapsed: bool, *_args) -> None:
 # Keys and the mouse
 # --------------------------------------------------------------------------- #
 def is_key_down(key: int) -> bool:
+    """``ImGui::IsKeyDown``: whether the *key* (:class:`Key`) is held."""
     return get_current_context().io.key == key
 
 
 def is_key_pressed(key: int, repeat: bool = True) -> bool:
+    """``ImGui::IsKeyPressed``: whether the *key* (:class:`Key`) was pressed in this frame. The repeats of a
+    held key count, whatever *repeat* says.
+    """
     return get_current_context().io.key == key
 
 
 def is_key_released(key: int) -> bool:
+    """``ImGui::IsKeyReleased``: whether the *key* was let go in this frame."""
     return False
 
 
 def get_key_name(key: int) -> str:
+    """``ImGui::GetKeyName``: the *key* as a word, for a menu or a message."""
     from . import keys as _keys
 
     for name, value in vars(_keys).items():
@@ -4944,20 +5272,26 @@ def get_key_name(key: int) -> str:
 
 def get_key_pressed_amount(key: int, repeat_delay: float = 0.0,
                            rate: float = 0.0) -> int:
+    """``ImGui::GetKeyPressedAmount``: 1 when the *key* was pressed in this frame, else 0. The repeats come
+    from the system, *repeat_delay* and *rate* have no effect.
+    """
     return 1 if is_key_pressed(key) else 0
 
 
 def is_mouse_pos_valid(pos=None) -> bool:
+    """``ImGui::IsMousePosValid``: whether the pointer (or *pos*) is known, that is in or near the window."""
     x, y = pos if pos is not None else get_current_context().io.mouse_pos
     return x > -256000.0 and y > -256000.0 and (x, y) != (-1.0, -1.0)
 
 
 def reset_mouse_drag_delta(button: int = 0) -> None:
+    """``ImGui::ResetMouseDragDelta``: measure :func:`get_mouse_drag_delta` from here on."""
     io = get_current_context().io
     io.mouse_clicked_pos[button] = io.mouse_pos
 
 
 def get_mouse_clicked_count(button: int = 0) -> int:
+    """``ImGui::GetMouseClickedCount``: 2 in the frame of a double click, 1 in that of a click, else 0."""
     io = get_current_context().io
     if io.mouse_double_clicked[button]:
         return 2
@@ -4978,30 +5312,48 @@ def set_mouse_cursor(shape: int) -> None:
 # Items, popups, misc
 # --------------------------------------------------------------------------- #
 def get_item_id():
+    """``ImGui::GetItemID``: the identity of the last item."""
     return get_current_context()._last_id
 
 
 def get_item_flags() -> int:
+    """``ImGui::GetItemFlags``: the :class:`ItemFlags` that are on."""
     return get_current_context().item_flags
 
 
 def is_item_edited() -> bool:
-    return is_item_active()
+    """``IsItemEdited``: whether the user has changed the value of the last item in this frame."""
+    ctx = get_current_context()
+    return ctx._last_id in ctx._edited
 
 
 def is_item_deactivated_after_edit() -> bool:
-    return is_item_deactivated()
+    """``IsItemDeactivatedAfterEdit``: the frame in which an edit is finished, the time to use the value.
+
+    The user has let go of the last item, left the field or pressed Enter in it, and has changed its
+    value since. A field that was only clicked into, or whose edit Escape has cancelled, does not count.
+    """
+    ctx = get_current_context()
+    if ctx._last_id not in ctx.storage.get("__edited__", ()):
+        return False
+    return is_item_deactivated() or ctx.storage.get("__entered__") == ctx._last_id
 
 
 def is_item_toggled_open() -> bool:
-    return False
+    """``IsItemToggledOpen``: whether the last header or tree node was opened or closed in this frame."""
+    ctx = get_current_context()
+    return ctx._toggled is not None and ctx._toggled == ctx._last_id
 
 
 def is_any_item_focused() -> bool:
+    """``ImGui::IsAnyItemFocused``: the same as :func:`is_any_item_active`."""
     return is_any_item_active()
 
 
 def set_item_default_focus() -> None:
+    """``ImGui::SetItemDefaultFocus``: accepted for ported programs, has no effect. To put the keyboard into
+    a field see :func:`set_keyboard_focus_here`.
+    """
     return None
 
 
@@ -5014,6 +5366,9 @@ def set_keyboard_focus_here(offset: int = 0) -> None:
 
 
 def is_rect_visible(size_or_min, r_max=None) -> bool:
+    """``ImGui::IsRectVisible``: whether a box would be seen: one of the given size at the cursor, or, with
+    two arguments, the one between two corners.
+    """
     ctx = get_current_context()
     if r_max is None:
         x, y = ctx.layout.cursor
@@ -5025,6 +5380,9 @@ def is_rect_visible(size_or_min, r_max=None) -> bool:
 
 
 def begin_popup_modal(name: str, *_args) -> bool:
+    """``ImGui::BeginPopupModal``: :func:`begin_popup`. The contents are drawn in place and do not block the
+    rest; for a window over a dimmed program see :class:`emtk.dialog_window.DialogWindow`.
+    """
     return begin_popup(name)
 
 
@@ -5043,6 +5401,9 @@ def begin_popup_context_item(name: str = "", button: int = 1) -> bool:
 
 
 def begin_popup_context_window(name: str = "", button: int = 1) -> bool:
+    """``ImGui::BeginPopupContextWindow``: a menu at a click with *button* anywhere in the window. See
+    :func:`begin_popup_context_item`.
+    """
     ctx = get_current_context()
     key = name or "##window_context"
     if is_window_hovered() and ctx.io.mouse_clicked[button]:
@@ -5051,24 +5412,32 @@ def begin_popup_context_window(name: str = "", button: int = 1) -> bool:
 
 
 def begin_popup_context_void(name: str = "", button: int = 1) -> bool:
+    """``ImGui::BeginPopupContextVoid``: a menu at a click with *button* outside every window. See
+    :func:`begin_popup_context_item`.
+    """
     ctx = get_current_context()
     key = name or "##void_context"
-    if ctx.current_window is None and ctx.io.mouse_clicked[1]:
+    if ctx.current_window is None and ctx.io.mouse_clicked[button]:
         ctx.open_context_popup(key, ctx.io.mouse_pos)
     return ctx.begin_popup(key)
 
 
 def open_popup_on_item_click(name: str = "", button: int = 1) -> None:
+    """``ImGui::OpenPopupOnItemClick``: open the popup *name* at a click with *button* on the last item."""
     ctx = get_current_context()
     if is_item_hovered() and ctx.io.mouse_clicked[button]:
         ctx.open_context_popup(name or str(ctx._last_id), ctx.io.mouse_pos)
 
 
 def push_text_wrap_pos(x: float = 0.0) -> None:
+    """``ImGui::PushTextWrapPos``: break the lines of text at *x* pixels from the left edge (0: at the right
+    edge) until :func:`pop_text_wrap_pos`.
+    """
     get_current_context().state(("wrap",)).setdefault("stack", []).append(x)
 
 
 def pop_text_wrap_pos() -> None:
+    """``ImGui::PopTextWrapPos``: end the last :func:`push_text_wrap_pos`."""
     stack = get_current_context().state(("wrap",)).get("stack") or []
     if stack:
         stack.pop()
@@ -5144,6 +5513,9 @@ def plot_lines(label: str, values, overlay: str = "", size=None) -> None:
 
 
 def plot_histogram(label: str, values, overlay: str = "", size=None) -> None:
+    """``ImGui::PlotHistogram``: a small bar chart of *values* without axes, *overlay* written on it. For a
+    chart with axes see :mod:`emtk.implot`.
+    """
     ctx = get_current_context()
     width, height = _calc_item_size(size, ctx.layout.avail()[0],
                                     _frame_height(ctx) * 3.0)
@@ -5175,6 +5547,7 @@ def get_version() -> str:
 
 
 def get_style_color_name(which: int) -> str:
+    """``ImGui::GetStyleColorName``: the name of a role of :class:`Col`."""
     for name, value_ in vars(Col).items():
         if not name.startswith("_") and value_ == which:
             return name.title().replace("_", "")
@@ -5182,16 +5555,21 @@ def get_style_color_name(which: int) -> str:
 
 
 def get_style_color_vec4(which: int) -> tuple:
+    """``ImGui::GetStyleColorVec4``: the colour of a role of :class:`Col`, as four numbers 0 to 1."""
     return color_convert_u32_to_float4(_col(which))
 
 
 def style_colors_dark(style=None) -> None:
+    """``ImGui::StyleColorsDark``: give *style* (default: the current one) the dark colours. For the whole
+    program see :func:`emtk.theme.apply_theme`.
+    """
     from .im_core import _default_colors
 
     (style or get_current_context().style).colors.update(_default_colors())
 
 
 def style_colors_classic(style=None) -> None:
+    """``ImGui::StyleColorsClassic``: the same as :func:`style_colors_dark`, emtk has no classic colours."""
     style_colors_dark(style)
 
 
@@ -5204,36 +5582,46 @@ def style_colors_light(style=None) -> None:
 
 
 def get_state_storage() -> dict:
+    """``ImGui::GetStateStorage``: the ``dict`` in which the items keep their state between frames."""
     return get_current_context().storage
 
 
 def set_state_storage(storage: dict) -> None:
+    """``ImGui::SetStateStorage``: keep the state of the items that follow in *storage*."""
     get_current_context().storage = storage
 
 
 def get_tree_node_to_label_spacing() -> float:
+    """``ImGui::GetTreeNodeToLabelSpacing``: how far the label of a tree node stands behind its arrow."""
     ctx = get_current_context()
     return ctx.p.line_height() + ctx.style.frame_padding[0] * 2.0
 
 
 def tree_node_get_open(label: str) -> bool:
+    """``ImGui::TreeNodeGetOpen``: whether the tree node or header *label* is open."""
     ctx = get_current_context()
     return bool(ctx.get_storage(ctx.get_id(label)).get("open", False))
 
 
 def tab_item_button(label: str) -> bool:
+    """``ImGui::TabItemButton``: a small button for a row of tabs, ``True`` when it is clicked."""
     return small_button(label)
 
 
 def set_tab_item_closed(label: str) -> None:
+    """``ImGui::SetTabItemClosed``: accepted for ported programs, has no effect. A tab that is no longer
+    submitted is gone.
+    """
     return None
 
 
 def get_column_index() -> int:
+    """``ImGui::GetColumnIndex``: the number of the current column of :func:`columns`."""
     return get_current_context().layout.column_index
 
 
 def get_columns_count() -> int:
+    """``ImGui::GetColumnsCount``: how many columns :func:`columns` has made."""
     return get_current_context().layout.column_count
 
 
@@ -5259,6 +5647,7 @@ def get_column_offset(index: int = -1) -> float:
 
 
 def destroy_context(ctx=None) -> None:
+    """``ImGui::DestroyContext``: forget the current context."""
     from .im_core import set_current_context
 
     set_current_context(None)
@@ -5301,7 +5690,7 @@ __all__ += [
     "set_tab_item_closed", "get_column_index", "get_columns_count",
     "get_column_width", "get_column_offset", "table_get_row_index",
     "table_get_column_name", "table_header", "destroy_context",
-    "TableFlags", "TableColumnFlags", "TableBgTarget", "SortSpec", "SortSpecs",
+    "TableFlags", "TableColumnFlags", "TableBgTarget", "TableRowFlags", "SortSpec", "SortSpecs",
     "table_set_column_order",
 ]
 
@@ -5618,9 +6007,11 @@ class Viewport:
         self.work_size = self.size
 
     def get_center(self) -> tuple:
+        """The middle of the frame, ``(x, y)``."""
         return (self.pos[0] + self.size[0] * 0.5, self.pos[1] + self.size[1] * 0.5)
 
     def get_work_center(self) -> tuple:
+        """The middle of the part of the frame that windows may use, ``(x, y)``."""
         return self.get_center()
 
 
@@ -5645,6 +6036,7 @@ class PlatformIO:
 
 
 def get_platform_io() -> PlatformIO:
+    """``ImGui::GetPlatformIO``: what the host provides, such as the clipboard."""
     return PlatformIO(get_current_context())
 
 
@@ -5659,11 +6051,15 @@ def mem_free(block) -> None:
 
 
 def set_allocator_functions(alloc_fn, free_fn, user_data=None) -> None:
+    """``ImGui::SetAllocatorFunctions``: accepted for ported programs, has no effect. Python manages the
+    memory.
+    """
     get_current_context().state(("alloc",))["fns"] = (alloc_fn, free_fn,
                                                             user_data)
 
 
 def get_allocator_functions():
+    """``ImGui::GetAllocatorFunctions``: what :func:`set_allocator_functions` was given."""
     return get_current_context().state(("alloc",)).get(
         "fns", (mem_alloc, mem_free, None))
 
@@ -5683,6 +6079,7 @@ def get_clipboard_text() -> str:
 
 
 def set_clipboard_text(text_: str) -> None:
+    """``ImGui::SetClipboardText``: copy *text_* to the clipboard."""
     ctx = get_current_context()
     hook = ctx.state(("clipboard",)).get("set")
     if callable(hook):
@@ -5707,6 +6104,7 @@ def set_drag_drop_payload(kind: str, data, cond: int = 0) -> bool:
 
 
 def end_drag_drop_source() -> None:
+    """``ImGui::EndDragDropSource``: end a :func:`begin_drag_drop_source` that returned ``True``."""
     return None
 
 
@@ -5745,11 +6143,13 @@ def accept_drag_drop_payload(kind: str, flags: int = 0):
 
 
 def get_drag_drop_payload():
+    """``ImGui::GetDragDropPayload``: what is being dragged, or ``None``."""
     payload = get_current_context().state(("dnd",)).get("payload")
     return payload[1] if payload else None
 
 
 def end_drag_drop_target() -> None:
+    """``ImGui::EndDragDropTarget``: end a :func:`begin_drag_drop_target` that returned ``True``."""
     return None
 
 
@@ -5775,15 +6175,18 @@ def begin_multi_select(flags: int = 0, selection_size: int = -1,
 
 
 def end_multi_select() -> MultiSelectIO:
+    """``ImGui::EndMultiSelect``: end :func:`begin_multi_select` and return what the user asked for."""
     ctx = get_current_context()
     return ctx.state(("multiselect",)).get("io") or MultiSelectIO()
 
 
 def set_next_item_selection_user_data(user_data) -> None:
+    """``ImGui::SetNextItemSelectionUserData``: which entry the next item stands for, usually its index."""
     get_current_context().state(("multiselect",))["next"] = user_data
 
 
 def is_item_toggled_selection() -> bool:
+    """``ImGui::IsItemToggledSelection``: whether the last item was clicked with Ctrl held."""
     ctx = get_current_context()
     return bool(is_item_clicked() and ctx.io.key_ctrl)
 
@@ -5844,12 +6247,18 @@ def load_ini_settings_from_memory(data: str) -> None:
 
 
 def save_ini_settings_to_disk(path: str) -> None:
+    """``ImGui::SaveIniSettingsToDisk``: write places and sizes of the windows to the file *path*. Raises
+    ``OSError`` when it cannot be written.
+    """
     import pathlib
 
     pathlib.Path(path).write_text(save_ini_settings_to_memory(), encoding="utf-8")
 
 
 def load_ini_settings_from_disk(path: str) -> None:
+    """``ImGui::LoadIniSettingsFromDisk``: read what :func:`save_ini_settings_to_disk` wrote. A missing file
+    changes nothing.
+    """
     import pathlib
 
     file = pathlib.Path(path)
@@ -5869,10 +6278,14 @@ def log_to_tty(auto_open_depth: int = -1) -> None:
 
 
 def log_to_file(auto_open_depth: int = -1, path: str = "imgui_log.txt") -> None:
+    """``ImGui::LogToFile``: collect the text that is drawn and write it to *path* at :func:`log_finish`."""
     _log().update(active=True, sink="file", path=path, buffer=[])
 
 
 def log_to_clipboard(auto_open_depth: int = -1) -> None:
+    """``ImGui::LogToClipboard``: collect the text that is drawn and copy it to the clipboard at
+    :func:`log_finish`.
+    """
     _log().update(active=True, sink="clipboard", buffer=[])
 
 
@@ -5921,15 +6334,18 @@ def debug_log(s: str) -> None:
 
 
 def debug_text_encoding(s: str) -> None:
+    """``ImGui::DebugTextEncoding``: one line for each sign of *s*, with its number."""
     for index, char in enumerate(str(s)):
         text("%d: U+%04X %s" % (index, ord(char), char))
 
 
 def debug_start_item_picker() -> None:
+    """``ImGui::DebugStartItemPicker``: accepted for ported programs, has no effect."""
     get_current_context().state(("debuglog",))["picking"] = True
 
 
 def debug_flash_style_color(which: int) -> None:
+    """``ImGui::DebugFlashStyleColor``: accepted for ported programs, has no effect."""
     get_current_context().state(("debuglog",))["flash"] = which
 
 
@@ -6028,6 +6444,10 @@ def text_editor(label: str, editor: Any, size: tuple[float, float] | None = None
             events = [(io.key, io.text, mods)]
         for key, text, mods in events:
             editor.key(int(key), text, mods)
+        ctx.note_typing(item_id)
+        if getattr(editor, "revision", None) != revision or (
+                getattr(editor, "modified", False) and not was_modified):
+            ctx.mark_item_edited(item_id)
     _forward_preedit(editor, io, focused and not editor.config.read_only,
                      ctx.get_storage(item_id))
 
@@ -6240,60 +6660,86 @@ def shortcut(chord: int, flags: int = 0) -> bool:
 
 
 def set_next_item_shortcut(chord: int, flags: int = 0) -> None:
+    """``ImGui::SetNextItemShortcut``: accepted for ported programs, has no effect. Ask :func:`shortcut`
+    beside the item.
+    """
     get_current_context().state(("shortcut",))["next"] = chord
 
 
 def set_item_key_owner(key: int, flags: int = 0) -> None:
+    """``ImGui::SetItemKeyOwner``: accepted for ported programs, has no effect."""
     get_current_context().state(("shortcut",))["owner"] = key
 
 
 def set_next_item_storage_id(storage_id) -> None:
+    """``ImGui::SetNextItemStorageID``: accepted for ported programs, has no effect."""
     get_current_context().state(("storage_id",))["next"] = storage_id
 
 
 def set_nav_cursor_visible(visible: bool) -> None:
+    """``ImGui::SetNavCursorVisible``: whether the item that the Tab key has reached wears a frame."""
     get_current_context().state(("nav",))["visible"] = bool(visible)
 
 
 def set_next_frame_want_capture_mouse(want: bool) -> None:
+    """``ImGui::SetNextFrameWantCaptureMouse``: accepted for ported programs, has no effect."""
     get_current_context().state(("capture",))["mouse"] = bool(want)
 
 
 def set_next_frame_want_capture_keyboard(want: bool) -> None:
+    """``ImGui::SetNextFrameWantCaptureKeyboard``: say to the host that emtk uses the keyboard, although no
+    field has it.
+    """
     get_current_context().state(("capture",))["keyboard"] = bool(want)
 
 
 def get_mouse_pos_on_opening_current_popup() -> tuple:
+    """``ImGui::GetMousePosOnOpeningCurrentPopup``: where the pointer was when the last popup was opened."""
     ctx = get_current_context()
     return ctx.state(("popup",)).get("open_pos", ctx.io.mouse_pos)
 
 
 def get_item_clicked_count_with_single_click_delay() -> int:
+    """``ImGui::GetItemClickedCountWithSingleClickDelay``: :func:`get_mouse_clicked_count` of the left
+    button, without the delay.
+    """
     return get_mouse_clicked_count(0)
 
 
 def is_mouse_released_with_delay(button: int = 0, delay: float = 0.0) -> bool:
+    """``ImGui::IsMouseReleasedWithDelay``: :func:`is_mouse_released`; *delay* has no effect."""
     return is_mouse_released(button)
 
 
 def set_next_window_content_size(size) -> None:
+    """``ImGui::SetNextWindowContentSize``: accepted for ported programs, has no effect."""
     get_current_context().state(("next_window",))["content"] = tuple(size)
 
 
 def set_next_window_scroll(scroll) -> None:
+    """``ImGui::SetNextWindowScroll``: accepted for ported programs, has no effect. See
+    :func:`set_scroll_y`.
+    """
     get_current_context().state(("next_window",))["scroll"] = tuple(scroll)
 
 
 def set_next_window_size_constraints(size_min, size_max, *_args) -> None:
+    """``ImGui::SetNextWindowSizeConstraints``: the smallest and largest size that the next window may take."""
     get_current_context().state(("next_window",))["constraints"] = (
         tuple(size_min), tuple(size_max))
 
 
 def set_column_width(index: int, width: float) -> None:
+    """``ImGui::SetColumnWidth``: accepted for ported programs, has no effect. A table has columns of any
+    width, see :func:`table_setup_column`.
+    """
     get_current_context().state(("columns",))[int(index)] = float(width)
 
 
 def set_column_offset(index: int, offset: float) -> None:
+    """``ImGui::SetColumnOffset``: accepted for ported programs, has no effect, see
+    :func:`set_column_width`.
+    """
     get_current_context().state(("columns",))[("offset", int(index))] = float(offset)
 
 
@@ -6568,6 +7014,8 @@ class ListClipper:
         self._step = 0
         self._forced: list[tuple[int, int]] = []
         self._start_y = 0.0
+        self._table: _Table | None = None
+        self._first_row = 0
 
     def begin(self, items_count: int, items_height: float = -1.0) -> None:
         """``Begin``. A negative height means "measure the first row"."""
@@ -6580,12 +7028,23 @@ class ListClipper:
         self.display_start = self.display_end = 0
         self._step = 0
         self._start_y = ctx.layout.cursor[1]
+        self._table = table = _table()
+        if table is not None:       # rows of a table: as high as they turned out in the last frame
+            _finish_row(table)
+            if table.view is not None and 0 < table.freeze[1] == table.row + 1:
+                self._start_y = table.row_top + table.box[1] - table.view[1]
+            else:
+                self._start_y = table.row_top
+            if items_height <= 0.0:
+                self.items_height = _table_shared(table.name).get(
+                    "pitch", self.items_height + table.cell_padding[1] * 2.0)
 
     def include_items_by_index(self, item_begin: int, item_end: int) -> None:
         """``IncludeItemsByIndex``: never clip this run (a selected row)."""
         self._forced.append((int(item_begin), int(item_end)))
 
     def include_item_by_index(self, item_index: int) -> None:
+        """``IncludeItemByIndex``: never leave out the row *item_index*, for instance the selected one."""
         self.include_items_by_index(item_index, item_index + 1)
 
     def step(self) -> bool:
@@ -6594,8 +7053,10 @@ class ListClipper:
         if self._step == 0:
             self._step = 1
             window = ctx.current_window
-            scroll = window.scroll[1] if window else 0.0
             height = (window.box[3] if window else ctx.box[3])
+            scroll = window.scroll[1] if window else 0.0
+            if ctx._child and len(ctx._child[-1]) > 2:      # inside a region the rows are moved already
+                height, scroll = ctx.clip_rect[3], ctx.clip_rect[1] - self._start_y
             first = max(int(scroll / max(self.items_height, 1e-6)) - 1, 0)
             visible = int(height / max(self.items_height, 1e-6)) + 2
             self.display_start = min(first, self.items_count)
@@ -6606,8 +7067,10 @@ class ListClipper:
             # Skip the cursor past the rows above the view, so what is
             # submitted lands where it would have.
             if self.display_start:
-                set_cursor_pos_y(self._start_y
-                                 + self.display_start * self.items_height)
+                self._go_to(self.display_start)
+            if self._table is not None:
+                self._first_row = self._table.row
+                self._table.shade_next = bool(self.display_start % 2)
             return self.display_start < self.display_end
         if self._step == 1:
             self._step = 2
@@ -6617,9 +7080,26 @@ class ListClipper:
 
     def end(self) -> None:
         """``End``: leave the cursor below *all* the rows, seen or not."""
+        table = self._table
+        if table is not None and self._step == 2 and table.row > self._first_row:
+            _finish_row(table)
+            heights = table.row_heights[self._first_row + 1:]
+            if heights:
+                _table_shared(table.name)["pitch"] = sum(heights) / len(heights)
         if self.items_count > 0:
-            set_cursor_pos_y(self._start_y + self.items_count * self.items_height)
+            self._go_to(self.items_count)
         self.display_start = self.display_end = self.items_count
+
+    def _go_to(self, index: int) -> None:
+        """The next row submitted is number *index*."""
+        y = self._start_y + index * self.items_height
+        table = self._table
+        if table is None:
+            set_cursor_pos_y(y)
+        elif table.view is not None and 0 < table.freeze[1] == table.row + 1:
+            table.row_top = y - table.box[1] + table.view[1]       # moved on by opening the first row
+        else:
+            table.row_top = y
 
 
 __all__ += ["ListClipper"]
@@ -6662,12 +7142,14 @@ def get_nav_id():
 
 
 def set_nav_id(item_id) -> None:
+    """Give the keyboard to the item *item_id* (``None``: to none)."""
     ctx = get_current_context()
     ctx.nav_id = item_id
     ctx.storage["__nav_id__"] = item_id
 
 
 def is_item_nav_focused() -> bool:
+    """Whether the Tab key or a click has given the keyboard to the last item."""
     ctx = get_current_context()
     return ctx.is_nav_focused(ctx._last_id)
 
@@ -6714,6 +7196,7 @@ def set_next_window_dock_id(dock_id: int) -> None:
 
 
 def get_window_dock_id() -> int:
+    """``ImGui::GetWindowDockID``: the dock that this window is a tab of, 0 for none."""
     window = get_current_context().current_window
     return window.dock_id if window else 0
 
