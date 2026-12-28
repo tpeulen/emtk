@@ -372,7 +372,7 @@ class TableColumn:
 
         base, suffix = self.title, ""
         if self.units and base.endswith(f" ({self.units})"):
-            base, suffix = base[:-len(self.units) - 3], f" ({self.units})"
+            base, suffix = base[:-len(self.units) - 3], f" ({tr(self.units)})"
         return tr(base) + suffix
 
     @classmethod

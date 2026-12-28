@@ -1200,11 +1200,11 @@ class MenuBar:
                 if isinstance(entry, MenuItem):
                     entry.hovered = hovered
                     if hovered and entry.tooltip:
-                        ctx.set_tooltip(entry.tooltip, owner=("menu-item", id(entry)))
+                        ctx.set_tooltip(tr(entry.tooltip), owner=("menu-item", id(entry)))
                 elif isinstance(entry, Menu):
                     entry.hovered = hovered
                     if hovered and entry.tooltip:
-                        ctx.set_tooltip(entry.tooltip, owner=("menu-item", id(entry)))
+                        ctx.set_tooltip(tr(entry.tooltip), owner=("menu-item", id(entry)))
                     if entry.open:
                         update(entry)
 

@@ -345,6 +345,16 @@ def unread_keys(spec: Any, extra: dict | None = None) -> list[str]:
     return found
 
 
+def _suffix(section: dict) -> str:
+    """A number's ``suffix`` in the active language, set off from it as the spec has it."""
+    text = str(section.get("suffix") or "")
+    shown = tr(text)
+    if shown == text:
+        return text
+    lead, trail = len(text) - len(text.lstrip()), len(text) - len(text.rstrip())
+    return text[:lead] + shown.strip() + text[len(text) - trail:]
+
+
 def format_value(value: Any, section: dict) -> str:
     """How a ``value`` section shows its number.
 
@@ -382,7 +392,7 @@ def format_value(value: Any, section: dict) -> str:
                 return tr(str(special))
         except (TypeError, ValueError):
             pass
-    suffix = str(section.get("suffix") or "") if kind in ("int", "float") else ""
+    suffix = _suffix(section) if kind in ("int", "float") else ""
     return _format_number(value, section, kind) + suffix
 
 
@@ -447,9 +457,10 @@ def parse_value(text: str, section: dict, bounds: tuple | None = None) -> Any:
             and section.get("minimum") is not None:
         lo = section["minimum"] if bounds is None or bounds[0] is None else bounds[0]
         return int(round(float(lo))) if kind == "int" else float(lo)
-    suffix = str(section.get("suffix") or "").strip()
-    if suffix and text.endswith(suffix):
-        text = text[:-len(suffix)].strip()
+    for suffix in (_suffix(section).strip(), str(section.get("suffix") or "").strip()):
+        if suffix and text.endswith(suffix):
+            text = text[:-len(suffix)].strip()
+            break
     try:
         number = float(text)
     except ValueError:
@@ -915,7 +926,7 @@ def _draw_text_block(section: dict, model: Any, state: FormState, width: float,
 
 def _slider_format(section: dict, kind: str) -> str:
     """The printf format a slider writes its value with: the field's spelling."""
-    suffix = str(section.get("suffix") or "").replace("%", "%%")
+    suffix = _suffix(section).replace("%", "%%")
     if kind == "int":
         return "%d" + suffix
     decimals = section.get("decimals")
@@ -1508,13 +1519,14 @@ def _draw_control_body(section: dict, model: Any, state: FormState, width: float
         _draw_splitter(section, model, state, width)
     elif kind == "info":
         source = section.get("source")
-        text = section.get("text", "")
+        text = None
         if source:
             # A method, or a plain attribute / property holding the text.
-            value = getattr(model, source, None)
-            value = value() if callable(value) else value
-            text = text if value is None else value
-        text = str(text)
+            text = getattr(model, source, None)
+            text = text() if callable(text) else text
+        # The spec's own text is translated here, before it is cut to a line or its markup is
+        # taken out; what the model returns is the model's to translate.
+        text = _w._tr_block(section.get("text", "")) if text is None else str(text)
         if section.get("is_markdown") and not section.get("is_html"):
             # Drawn as a document -- headings, lists, grid tables, emphasis --
             # at the type scale's roles, not flattened to one wrapped string.
