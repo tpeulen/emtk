@@ -72,6 +72,7 @@ from .implot_internal import rgba as _rgba
 from .implot_items import *  # noqa: F401,F403  (the items)
 from .style import elide as _elide
 from .painter import line as _line
+from .script_text import draw_line
 from .i18n import mark, tr
 
 #: The spelling this module used before the port. ``_cur.plot`` is the plot
@@ -1192,7 +1193,6 @@ def _add_text_vertical(pos, col, text: str) -> None:
     if not text:
         return
     p = _dl().p
-    tw, th = I.calc_text_size(text)
     op = getattr(p, "text_rotated", None)
     kind = _ROTATION_SIGNATURE.get(type(p))
     if kind is None:
@@ -1205,11 +1205,9 @@ def _add_text_vertical(pos, col, text: str) -> None:
                 pass
         _ROTATION_SIGNATURE[type(p)] = kind
     if kind == "protocol":
-        cx, cy = pos[0] + th * 0.5, pos[1] - tw * 0.5
-        from .painter import ALIGN_LEFT, ALIGN_VCENTER
-        op(cx - tw * 0.5, cy - th * 0.5, tw, th, ALIGN_LEFT | ALIGN_VCENTER, text, col, -90.0)
+        draw_line(p, pos[0], pos[1], text, col, turned=True)
         return
-    _dl().add_text((pos[0], pos[1] - th), col, text)
+    _dl().add_text((pos[0], pos[1] - I.text_line_height()), col, text)
 
 
 def _render_grid_lines_x(ticker, rect, col_maj, col_min, size_maj, size_min) -> None:

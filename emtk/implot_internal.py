@@ -36,6 +36,7 @@ import time as _time
 from typing import Any, Callable, Optional
 
 from . import im_core as _core
+from .script_text import line_width
 
 # --------------------------------------------------------------------------- #
 # [SECTION] Enums (implot.h)
@@ -586,7 +587,7 @@ def calc_text_size(text: str, hide_after_hashes: bool = False) -> tuple:
         text = split_label(text)
     p = _painter()
     lines = str(text).split("\n")
-    return (max((p.text_width(line) if line else 0.0 for line in lines), default=0.0),
+    return (max((line_width(p, line) if line else 0.0 for line in lines), default=0.0),
             p.line_height() * len(lines))
 
 

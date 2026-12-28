@@ -1496,6 +1496,7 @@
      "item_add": "def(self, box, item_id=None)",
      "item_hoverable": "def(self, box, item_id=None)",
      "item_size": "def(self, w, h)",
+     "last_item": "def(self)",
      "mark_item_edited": "def(self, item_id)",
      "nav_add": "def(self, item_id)",
      "nav_move": "def(self, direction)",
@@ -1514,6 +1515,7 @@
      "request_frame_at": "def(self, when)",
      "set_active_id": "def(self, item_id)",
      "set_keyboard_focus_here": "def(self, offset=0)",
+     "set_last_item": "def(self, item)",
      "set_next_item_allow_overlap": "def(self)",
      "set_next_item_width": "def(self, width)",
      "set_tooltip": "def(self, text, owner=None)",
@@ -2797,7 +2799,7 @@
    },
    "calc_math_size": "def(formula, font_size=14.0, dpi=144, scale=0.5)",
    "convert_script_markup": "def(s)",
-   "latex_to_unicode": "def(latex)",
+   "latex_to_unicode": "def(latex, markup=False)",
    "normalize_latex": "def(latex)",
    "render_math_to_texture": "def(formula, colour=(255, 255, 255, 255), font_size=14.0, dpi=144, cache=None)"
   },
@@ -3456,8 +3458,10 @@
   },
   "emtk.script_text": {
    "SCRIPT_SCALE": "value",
+   "draw_line": "def(p, x, y, text, colour, bold=False, *, turned=False)",
    "draw_script_text": "def(p, x, y, w, h, align, text, colour)",
    "has_scripts": "def(text)",
+   "line_width": "def(p, text)",
    "plain_script_text": "def(text)",
    "script_runs": "def(text)",
    "script_width": "def(p, text)"
@@ -6571,6 +6575,6 @@
    }
   }
  },
- "sha256": "7ea01f0f2e31960f93add920906368bee126bf4811c74351834ca4905e14ba5e",
+ "sha256": "c9d46d06ca6a5aeb37f67384f99ffde9ced67ded3522bc179244ca47a90f639c",
  "version": "0.1.61"
 }

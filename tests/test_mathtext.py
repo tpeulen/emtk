@@ -135,5 +135,5 @@ def test_a_formula_drawn_as_text_wraps_to_the_column(monkeypatch):
             im.math(formula)
     lines = [t for t in painter.texts if t[5].strip()]
     assert len(lines) > 1, "the fallback text was not wrapped"
-    for x, _y, _w, _h, _align, string, *_ in lines:
-        assert x + painter.text_width(string) <= 160.0 + 1.0, string
+    for x, _y, w, _h, _align, string, *_ in lines:
+        assert x + w <= 160.0 + 1.0, string

@@ -35,6 +35,7 @@ from .im_core import (BackendFlags, ButtonFlags, Col, ConfigFlags,
                       ItemFlags, _intersect_rects, get_current_context, hold_open)
 from . import style as _style
 from .painter import Colour, colour_bytes, ALIGN_LEFT, ALIGN_VCENTER
+from .script_text import join_units, line_width, split_units, split_words
 from .i18n import mark, tr
 
 
@@ -544,7 +545,7 @@ def calc_text_size(text_: str, text_end=None, hide_double_hash: bool = False,
     ctx = get_current_context()
     lines = (_wrapped_lines(ctx, text_, float(wrap_width)) if wrap_width > 0
              else str(text_).split("\n"))
-    return (max((ctx.p.text_width(line) for line in lines), default=0.0),
+    return (max((line_width(ctx.p, line) for line in lines), default=0.0),
             ctx.p.line_height() * len(lines))
 
 
@@ -641,7 +642,7 @@ def text_colored(col, s: str) -> None:
     wrap_width = _active_wrap_width(ctx, ctx.layout.cursor[0])
     if wrap_width is not None:
         lines = [wrapped for line in lines for wrapped in _wrapped_lines(ctx, line, wrap_width)]
-    width = max((ctx.p.text_width(line) for line in lines), default=0.0)
+    width = max((line_width(ctx.p, line) for line in lines), default=0.0)
     height = ctx.p.line_height() * len(lines)
     pad = 0.0
     if getattr(ctx, "_align_text_to_frame", False):
@@ -707,11 +708,12 @@ def _wrap(ctx, s, width):
     candidate whose estimate lies within the accumulated rounding of the limit is measured
     whole. Measuring every candidate whole made wrapping quadratic in the paragraph.
     """
-    measure = ctx.p.text_width
+    p = ctx.p
+    measure = p.text_width if "{" not in str(s) else (lambda line: line_width(p, line))
     space = measure(" ")
     lines = []
     for paragraph in str(s).split("\n"):
-        words = paragraph.split()
+        words = split_words(paragraph)
         if not words:
             lines.append("")
             continue
@@ -731,11 +733,11 @@ def _wrap(ctx, s, width):
                     lines.append(line)
                     line, line_w, count = "", 0.0, 0
             if word_w > width:
-                for character in word:
-                    if line and measure(line + character) > width:
+                for unit in split_units(word, lambda part: measure(part) <= width):
+                    if line and measure(join_units(line, unit)) > width:
                         lines.append(line)
                         line = ""
-                    line += character
+                    line = join_units(line, unit)
                 line_w, count = measure(line), 1
             elif line:
                 line, line_w, count = f"{line} {word}", line_w + space + word_w, count + 1
@@ -764,7 +766,7 @@ def text_wrapped(s: str) -> None:
     ctx = get_current_context()
     source = _tr_block(s)
     lines = _wrapped_lines(ctx, source, max(1.0, ctx.layout.avail()[0]))
-    width = max((ctx.p.text_width(line) for line in lines), default=0.0)
+    width = max((line_width(ctx.p, line) for line in lines), default=0.0)
     box = ctx.layout.row(height=len(lines) * ctx.p.line_height(), width=width)
     ctx.item_add(box)
     for index, line in enumerate(lines):
@@ -863,13 +865,13 @@ def math(
         return (width, height)
 
     # Fallback to Unicode formatted text
-    u_text = latex_to_unicode(formula)
+    u_text = latex_to_unicode(formula, markup=True)
     w, h = ctx.draw.calc_text_size(u_text)
     if w > limit_w:
         # Wider than the column: wrap it like prose rather than run past the edge.
         lines = _wrapped_lines(ctx, u_text, max(1.0, min(limit_w, avail_w or limit_w)))
         line_h = ctx.p.line_height()
-        width = max((ctx.p.text_width(line) for line in lines), default=0.0)
+        width = max((line_width(ctx.p, line) for line in lines), default=0.0)
         box = ctx.layout.row(height=len(lines) * line_h, width=width)
         ctx.item_add(box)
         for index, line in enumerate(lines):
@@ -1213,7 +1215,7 @@ def _labelled_row(ctx, height, shown):
             lines = _wrapped_lines(ctx, shown, room)
         else:
             lines = [_elided(ctx, shown, max(room, 0.0))]
-    width = height + (inner + max(ctx.p.text_width(line) for line in lines) if lines else 0.0)
+    width = height + (inner + max(line_width(ctx.p, line) for line in lines) if lines else 0.0)
     line_h = ctx.p.line_height()
     row_h = max(height, len(lines) * line_h + 2.0 * ctx.style.frame_padding[1])
     return ctx.layout.row(height=row_h, width=min(width, max(avail, height))), lines, line_h
@@ -2853,11 +2855,7 @@ def color_edit3(label: str, col) -> tuple[bool, tuple]:
         box = ctx.layout.row(height=_frame_height(ctx), width=label_width)
         ctx.item_add(box)
         label_height = ctx.draw.calc_text_size(visible)[1]
-        from .mathtext import convert_script_markup
-
-        ctx.p.text(box[0], box[1] + max(0.0, (box[3] - label_height) / 2),
-                   box[2], label_height, ALIGN_LEFT | ALIGN_VCENTER,
-                   convert_script_markup(visible), _col(Col.TEXT))
+        ctx.draw.add_text((box[0], box[1] + max(0.0, (box[3] - label_height) / 2)), _col(Col.TEXT), visible)
     ctx.pop_id()
     return (changed, tuple(values))
 

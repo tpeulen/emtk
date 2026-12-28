@@ -32,6 +32,20 @@ and separated.
     assert "plain" in painter.strings
     assert "coloured" in painter.strings
 
+Sub- and superscripts are written with braces: ``"I_{DD}"``, ``"R_{0} [Å]"``, ``"x^{2}"``. This holds for
+labels, text, axis names and legends. A script is Unicode's own glyph where there is one, and otherwise the
+same letters, smaller and lower. ``my_file.txt`` has no braces and stays as it is; ``\\_{`` stands for the
+characters themselves. Formulas in Markdown (``$I_{DD}$``) are set the same way; inline code is shown as
+written.
+
+::
+
+    painter = RecordingPainter()
+    with im.frame(painter, (0, 0, 300, 200)):
+        im.text("R_{0} and I_{DD}")
+
+    assert painter.strings == ["R₀ and I", "DD"]
+
 Basic
 ------
 
@@ -615,6 +629,16 @@ obsolete ``set_next_line_style(colour, weight, dash=...)``).
 ::
 
     from emtk import implot
+
+After ``end_plot()`` the plot is the last item, so a tooltip set there belongs to the whole plot::
+
+    painter = RecordingPainter()
+    with im.frame(painter, (0, 0, 300, 200)):
+        implot.begin_plot("decay", (300, 180))
+        implot.plot_line("donor", [0, 1, 2], [3, 2, 1])
+        implot.end_plot()
+        im.set_item_tooltip("Photons per channel of the donor")
+        assert im.get_item_rect() == (0, 0, 300, 180)
 
 Plot3D
 ------

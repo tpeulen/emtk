@@ -175,36 +175,25 @@ _GREEK_AND_SYMBOLS: dict[str, str] = {
     r"\vdots": "⋮",
 }
 
-_SUBSCRIPTS: dict[str, str] = {
-    "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄",
-    "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉",
-    "+": "₊", "-": "₋", "=": "₌", "(": "₍", ")": "₎",
-    "a": "ₐ", "b": "ᵦ", "c": "꜀", "d": "ᑯ", "e": "ₑ",
-    "f": "բ", "g": "ᵧ", "h": "ₕ", "i": "ᵢ", "j": "ⱼ",
-    "k": "ₖ", "l": "ₗ", "m": "ₘ", "n": "ₙ", "o": "ₒ",
-    "p": "ₚ", "r": "ᵣ", "s": "ₛ", "t": "ₜ", "u": "ᵤ",
-    "v": "ᵥ", "x": "ₓ", "y": "ᵧ", "z": "𝓏",
-    "A": "ₐ", "B": "ᵦ", "D": "ᵨ", "E": "ₑ", "H": "ₕ",
-    "I": "ᵢ", "J": "ⱼ", "K": "ₖ", "L": "ₗ", "M": "ₘ",
-    "N": "ₙ", "O": "ₒ", "P": "ₚ", "R": "ᵣ", "S": "ₛ",
-    "T": "ₜ", "U": "ᵤ", "V": "ᵥ", "X": "ₓ",
-    "α": "ᵦ", "β": "ᵦ", "γ": "ᵧ", "ρ": "ᵨ", "φ": "ᵩ", "χ": "ᵪ",
-}
+# Only true forms of a character. Unicode has no subscript D, b or c and no capitals; look-alikes stood in
+# for them (a small rho for D, a beta for b, the small letter for a capital), and I_{DD} could not be read.
+# A script without a form here is drawn as what it is, smaller and lower: :mod:`emtk.script_text`.
+_SUBSCRIPTS: dict[str, str] = dict(zip(
+    "0123456789+-=()aehijklmnoprstuvxβγρφχ",
+    "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓᵦᵧᵨᵩᵪ", strict=True))
 
-_SUPERSCRIPTS: dict[str, str] = {
-    "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
-    "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
-    "+": "⁺", "-": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
-    "a": "ᵃ", "b": "ᵇ", "c": "ᶜ", "d": "ᵈ", "e": "ᵉ",
-    "f": "ᶠ", "g": "ᵍ", "h": "ʰ", "i": "ⁱ", "j": "ʲ",
-    "k": "ᵏ", "l": "ˡ", "m": "ᵐ", "n": "ⁿ", "o": "ᵒ",
-    "p": "ᵖ", "q": "ᑫ", "r": "ʳ", "s": "ˢ", "t": "ᵗ",
-    "u": "ᵘ", "v": "ᵛ", "w": "ʷ", "x": "ˣ", "y": "ʸ", "z": "ᶻ",
-    "A": "ᴬ", "B": "ᴮ", "C": "ᶜ", "D": "ᴰ", "E": "ᴱ",
-    "F": "ᶠ", "G": "ᴳ", "H": "ᴴ", "I": "ᴵ", "J": "ᴶ",
-    "K": "ᴷ", "L": "ᴸ", "M": "ᴹ", "N": "ᴺ", "O": "ᴼ",
-    "P": "ᴾ", "R": "ᴿ", "T": "ᵀ", "U": "ᵁ", "V": "ⱽ", "W": "ᵂ",
-}
+_SUPERSCRIPTS: dict[str, str] = dict(zip(
+    "0123456789+-=()abcdefghijklmnoprstuvwxyzABDEGHIJKLMNOPRTUVW′∘∗*",
+    "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂ′°**", strict=True))
+
+
+def unicode_script(content: str, kind: str) -> str | None:
+    """*content* as the glyphs Unicode has for a subscript (*kind* ``"_"``) or superscript (``"^"``);
+    ``None`` where it lacks one.
+    """
+    table = _SUBSCRIPTS if kind == "_" else _SUPERSCRIPTS
+    return "".join(table[c] for c in content) if all(c in table for c in content) else None
+
 
 _MATH_FUNCTIONS = (
     "sin", "cos", "tan", "sec", "csc", "cot",
@@ -251,7 +240,7 @@ def normalize_latex(latex: str) -> str:
     text = re.sub(r"\s+", " ", text)
 
     # Fractions and binomials
-    text = re.sub(r"\\(?:dfrac|tfrac|cfrac)\b", r"\\frac", text)
+    text = re.sub(r"\\(?:dfrac|tfrac|cfrac)(?![A-Za-z])", r"\\frac", text)
     text = re.sub(r"\\binom\s*\{([^}]+)\}\s*\{([^}]+)\}", r"{\1 \\choose \2}", text)
 
     # Common LaTeX macros and fonts
@@ -290,11 +279,10 @@ _SCRIPT_MARKUP = re.compile(r"(\\?)([_^])\{([^{}]*)\}")
 def convert_script_markup(s: str) -> str:
     """Convert inline ``_{...}`` / ``^{...}`` markup to Unicode sub/superscripts.
 
-    Plain labels ("R_{0} [Å]", "x^{2}") render as "R₀ [Å]", "x²" through the
-    same Unicode maps the LaTeX fallback uses, so *every* text path that goes
-    through the painters — widget labels, :func:`emtk.im.text`,
-    :func:`emtk.im.label_text` — gets real sub/superscripts without needing the
-    mathtext renderer.
+    "R_{0} [Å]" becomes "R₀ [Å]" and "x^{2}" becomes "x²", for text that is kept
+    as a string. Text that is drawn — widget labels, :func:`emtk.im.text`,
+    :func:`emtk.im.label_text` — goes through :mod:`emtk.script_text`, which also
+    draws the scripts Unicode has no characters for.
 
     Braces are required so ordinary text that merely contains ``_`` or ``^``
     (file names, units) is never mangled; ``\\_{...}`` / ``\\^{...}`` escape the
@@ -308,16 +296,53 @@ def convert_script_markup(s: str) -> str:
         escape, kind, content = m.group(1), m.group(2), m.group(3)
         if escape:
             return f"{kind}{{{content}}}"
-        table = _SUBSCRIPTS if kind == "_" else _SUPERSCRIPTS
-        mapped = "".join(table.get(ch, "") for ch in content)
-        return mapped if len(mapped) == len(content) else m.group(0)
+        mapped = unicode_script(content, kind)
+        return m.group(0) if mapped is None else mapped
 
     return _SCRIPT_MARKUP.sub(_sub, s)
 
 
-def latex_to_unicode(latex: str) -> str:
-    """Best-effort conversion of a LaTeX formula into clean Unicode text."""
+def _replace_scripts(text: str, make) -> str:
+    """Every ``_x`` / ``^{…}`` of a formula replaced by ``make(kind, content)``."""
+    out, at = [], 0
+    while at < len(text):
+        kind = text[at]
+        if kind == "\\" and at + 1 < len(text):
+            out.append(text[at:at + 2])     # an escaped character, \\_ for one, is no script
+            at += 2
+            continue
+        group = None
+        if kind in "_^":
+            single = text[at + 1:at + 2]
+            if single == "{":
+                group = _extract_braced(text, at + 1)
+            elif single.strip() and single not in "\\}_^":
+                group = single, at + 2
+        if group is None:
+            out.append(kind)
+            at += 1
+        else:
+            out.append(make(kind, group[0]))
+            at = group[1]
+    return "".join(out)
+
+
+# Stand for braces that stay while those of LaTeX's own grouping are taken away.
+_OPEN, _CLOSE = "\x0e", "\x0f"
+
+
+def latex_to_unicode(latex: str, markup: bool = False) -> str:
+    """Best-effort conversion of a LaTeX formula into clean Unicode text.
+
+    Unicode has few subscripts: ``R_0`` becomes ``R₀``, but there is no subscript ``D``. Such a
+    script reads ``I_(DD)``, or stays as ``I_{DD}`` with *markup*, which every text of emtk draws
+    smaller and lower (:mod:`emtk.script_text`).
+    """
     text = normalize_latex(latex)
+
+    # "\frac12" is one half, "\frac1{x}" one over x
+    text = re.sub(r"\\frac\s*(\d)\s*(\d)", r"\\frac{\1}{\2}", text)
+    text = re.sub(r"\\frac\s*(\d)\s*(?=\{)", r"\\frac{\1}", text)
 
     # Nested fraction replacement via balanced braces
     frac_pat = re.compile(r"\\(?:frac|tfrac|dfrac|cfrac)")
@@ -334,13 +359,11 @@ def latex_to_unicode(latex: str) -> str:
         if den_res is None:
             break
         den, end_pos = den_res
-        # Convert sub-expressions recursively
-        sub_num = latex_to_unicode(num)
-        sub_den = latex_to_unicode(den)
-        text = text[:m.start()] + f"({sub_num})/({sub_den})" + text[end_pos:]
+        text = text[:m.start()] + f"({num.strip()})/({den.strip()})" + text[end_pos:]
 
     # Square root
-    text = re.sub(r"\\sqrt\{([^}]+)\}", r"√(\1)", text)
+    while (m := re.search(r"\\sqrt(?=\{)", text)) and (radicand := _extract_braced(text, m.end())):
+        text = f"{text[:m.start()]}√({radicand[0]}){text[radicand[1]:]}"
 
     # Standard math functions (\sin, \cos, \ln, etc.)
     # ``(?![A-Za-z])``, not ``\b``: in ``\log_{10}`` the next character is ``_``, a word
@@ -374,38 +397,47 @@ def latex_to_unicode(latex: str) -> str:
     # Font wrappers keep their content: ``_{\mathrm{inner: fit ...}}`` must reach the
     # script rule below as ``_{inner: fit ...}``, not with ``\mathrm{`` inside it.
     for _ in range(4):
+        # ``_\mathrm{bg}`` is the script of all of "bg", not of its first letter
+        text = re.sub(r"([_^])\s*\\(?:mathrm|mathbf|mathit|mathcal)\s*\{([^{}]*)\}", r"\1{\2}", text)
         text, count = re.subn(
             r"\\(?:mathrm|mathbf|mathit|mathcal|underbrace|overbrace|underline|overline)"
             r"\s*\{([^{}]*)\}", r"\1", text)
         if not count:
             break
 
+    text = re.sub(r"\\[,;: ]", " ", text)
+    text = re.sub(r"\\([%#&$])", r"\1", text)
+    text = text.replace(r"\{", _OPEN).replace(r"\}", _CLOSE)
+
     # A script group with a character Unicode has no sub/superscript for (most letters,
-    # spaces, punctuation) stays a readable ``_(...)``: half-converting it scattered
-    # subscript letters through an annotation ("VBEM\u2098\u2090\u209c\u2095...").
-    def _script(content: str, table: dict, mark: str) -> str:
-        if all(c in table for c in content):
-            return "".join(table[c] for c in content)
-        return f"{mark}({content})" if len(content) > 1 else f"{mark}{content}"
+    # spaces, punctuation) stays together: half-converting it scattered subscript letters
+    # through an annotation ("VBEM\u2098\u2090\u209c\u2095...").
+    def _inner(kind: str, content: str) -> str:
+        """A script within a script: small already, so its mark is enough."""
+        content = _tidy(content)
+        return unicode_script(content, kind) or kind + content
 
-    # Subscripts: _{12} or _0
-    def _sub(m: re.Match[str]) -> str:
-        return _script(m.group(1) or m.group(2), _SUBSCRIPTS, "_")
+    def _tidy(content: str) -> str:
+        content = re.sub(r"\\[A-Za-z]+", "", _replace_scripts(content, _inner))
+        content = content.replace(r"\|", "|").replace("{", "").replace("}", "")
+        return re.sub(r"\s*,\s*", ",", re.sub(r"\s+", " ", content)).strip()
 
-    text = re.sub(r"_\{([^}]+)\}|_([0-9a-zA-Z+-])", _sub, text)
+    def _script(kind: str, content: str) -> str:
+        content = _tidy(content)
+        mapped = unicode_script(content, kind)
+        if mapped is not None:
+            return mapped
+        if markup:
+            return f"{kind}{_OPEN}{content}{_CLOSE}"
+        return f"{kind}({content})" if len(content) > 1 else f"{kind}{content}"
 
-    # Superscripts: ^{2} or ^2
-    def _sup(m: re.Match[str]) -> str:
-        return _script(m.group(1) or m.group(2), _SUPERSCRIPTS, "^")
-
-    text = re.sub(r"\^\{([^}]+)\}|\^([0-9a-zA-Z+-])", _sup, text)
+    text = _replace_scripts(text, _script)
 
     # Strip formatting tags and delimiters
     text = re.sub(r"\\(?:left|right|mathrm|mathbf|mathit|mathcal)\b", "", text)
     text = re.sub(r"\\[A-Za-z]+", "", text)
-    text = text.replace("{", "").replace("}", "")
-    return re.sub(r"\s+", " ", text).strip()
-
+    text = text.replace("{", "").replace("}", "").replace(r"\_", "_").replace(r"\|", "|")
+    return re.sub(r"\s+", " ", text).strip().replace(_OPEN, "{").replace(_CLOSE, "}")
 
 
 #: Default pixel budget of a texture cache: 4 million texels, 16 MB of RGBA.

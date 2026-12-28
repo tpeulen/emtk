@@ -18,7 +18,6 @@ from __future__ import annotations
 import math
 from typing import Sequence
 
-from .mathtext import convert_script_markup
 from .painter import (
     ALIGN_LEFT,
     ALIGN_VCENTER,
@@ -31,6 +30,7 @@ from .painter import (
     polyline,
     stroke_circle,
 )
+from .script_text import draw_line, line_width
 
 __all__ = ["DrawList", "DRAW_FLAGS_CLOSED", "DRAW_FLAGS_ROUND_CORNERS_ALL", "DRAW_FLAGS_ROUND_CORNERS_NONE"]
 
@@ -210,15 +210,17 @@ class DrawList:
         polyline(self.p, _bezier_quadratic(p1, p2, p3, num_segments or self.curve_segments), thickness, col)
 
     def add_text(self, pos: Point, col: Colour, text: str, bold: bool = False) -> None:
-        """One line of text, its upper left corner at *pos*. ``H_{2}O`` and ``10^{3}`` are set as sub- and superscript."""
-        text = convert_script_markup(text)
-        w = self.p.text_width(text)
-        h = self.p.line_height()
-        self.p.text(pos[0], pos[1], w, h, ALIGN_LEFT | ALIGN_VCENTER, text, colour_bytes(col), bold)
+        """One line of text, its upper left corner at *pos*. ``H_{2}O``, ``I_{DD}`` and ``10^{3}`` are set as sub- and superscript."""
+        if "{" in text:
+            draw_line(self.p, pos[0], pos[1], text, colour_bytes(col), bold)
+            return
+        p = self.p
+        p.text(pos[0], pos[1], p.text_width(text), p.line_height(), ALIGN_LEFT | ALIGN_VCENTER, text,
+               colour_bytes(col), bold)
 
     def calc_text_size(self, text: str) -> Point:
         """The width and height that :meth:`add_text` needs for *text*."""
-        return (self.p.text_width(convert_script_markup(text)), self.p.line_height())
+        return (line_width(self.p, text) if "{" in text else self.p.text_width(text), self.p.line_height())
 
     # -- path API ----------------------------------------------------------- #
     def path_clear(self) -> None:

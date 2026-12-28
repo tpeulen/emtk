@@ -16,6 +16,7 @@ from .. import im
 from .. import style as _style
 from ..i18n import tr
 from ..im_core import Col, get_current_context
+from ..script_text import join_units, line_width, split_units
 from ..type_scale import math_args, pop_text_style, push_text_style, text_font
 
 __all__ = ["InlineRun", "MarkdownBlock", "draw_inline", "parse_inline", "parse_markdown", "render_markdown"]
@@ -447,13 +448,16 @@ def _format_inline_text(text: str) -> tuple[str, list[tuple[str, str]]]:
 
     s = re.sub(r"\[([^\]]+)\]\(((?:[^()]|\([^()]*\))+)\)", link_sub, text)
 
-    # Inline math: $expr$
-    try:
+    # Inline math: $expr$, kept aside from the marks below, which its underscores are not
+    formulas: list[str] = []
+
+    def math_sub(m: re.Match) -> str:
         from ..mathtext import latex_to_unicode
 
-        s = re.sub(r"(?<!\$)\$(?!\$)(.+?)(?<!\$)\$(?!\$)", lambda m: latex_to_unicode(m.group(1).strip()), s)
-    except Exception:
-        pass
+        formulas.append(latex_to_unicode(m.group(1).strip(), markup=True))
+        return f"\x00{len(formulas) - 1}\x00"
+
+    s = re.sub(r"(?<!\$)\$(?!\$)(.+?)(?<!\$)\$(?!\$)", math_sub, s)
 
     # Inline code: `code`
     s = re.sub(r"`([^`]+)`", r" \1 ", s)
@@ -466,8 +470,10 @@ def _format_inline_text(text: str) -> tuple[str, list[tuple[str, str]]]:
     s = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"\1", s)
     s = re.sub(r"(?<!_)_([^_]+)_(?!_)", r"\1", s)
 
-    return s, links
+    return re.sub("\x00(\\d+)\x00", lambda m: formulas[int(m.group(1))], s), links
 
+
+_SCRIPT_MARK = re.compile(r"[_^](?=\{)")
 
 _INLINE = re.compile(
     # 1,2 link; the target may hold one level of parentheses (a DOI such as 10.1016/S0006-3495(79)85271-6)
@@ -512,7 +518,7 @@ def parse_inline(text: str, _bold=False, _italic=False, _target="") -> list[Inli
             try:
                 from ..mathtext import latex_to_unicode
 
-                body = latex_to_unicode(m.group(8).strip())
+                body = latex_to_unicode(m.group(8).strip(), markup=True)
             except Exception:
                 body = m.group(8)
             runs.append(InlineRun(body, _bold, _italic, False, _target))
@@ -526,7 +532,9 @@ def _atoms(runs: list[InlineRun]) -> list[list[InlineRun]]:
     atoms: list[list[InlineRun]] = []
     current: list[InlineRun] = []
     for run in runs:
-        for tok in re.findall(r"[ \t\n]+|[^ \t\n]+", run.text):
+        # a script group is one piece of its word even with a space in it: T_{open state}
+        word = r"[^ \t\n]+" if run.code else r"(?:[_^]\{[^{}]*\}|[^ \t\n])+"
+        for tok in re.findall(r"[ \t\n]+|" + word, run.text):
             piece = dataclasses.replace(run, text=" " if tok[0] in " \t\n" else tok)
             if tok[0] in " \t\n":
                 if current:
@@ -611,7 +619,7 @@ def _layout_inline(ctx, text, prefix, avail, code_face, font_for, face):
             try:
                 h = ctx.p.line_height()
                 for k, t in items.items():
-                    cache[k] = (ctx.p.text_width(t), h)
+                    cache[k] = (ctx.p.text_width(t) if k[2] else line_width(ctx.p, t), h)
             finally:
                 pop_font()
 
@@ -631,7 +639,9 @@ def _layout_inline(ctx, text, prefix, avail, code_face, font_for, face):
         used = 0.0
         for r in atom:
             buf = ""
-            for ch in r.text:
+            units = list(r.text) if r.code else split_units(
+                r.text, lambda part, run=r: measure(dataclasses.replace(run, text=part))[0] <= avail)
+            for ch in units:
                 cw = measure(dataclasses.replace(r, text=ch))[0] + (2 * pad if r.code and code_face else 0.0)
                 if used + cw > avail and (buf or out[-1] or used > 0.0):
                     if buf:
@@ -639,7 +649,7 @@ def _layout_inline(ctx, text, prefix, avail, code_face, font_for, face):
                         buf = ""
                     out.append([])
                     used = 0.0
-                buf += ch
+                buf = buf + ch if r.code else join_units(buf, ch)
                 used += cw
             if buf:
                 out[-1].append(dataclasses.replace(r, text=buf))
@@ -784,7 +794,9 @@ def draw_inline(
                 col = _style.lerp_colour(tuple(base), (*tuple(_col(Col.WINDOW_BG))[:3], 255), 0.2)
             else:
                 col = base
-            ctx.draw.add_text((x0 + (pad if run.code else 0.0), y), col, run.text, bold=fb)
+            # code is shown as written; everywhere else I_{DD} is a subscript
+            shown = _SCRIPT_MARK.sub(r"\\\g<0>", run.text) if run.code else run.text
+            ctx.draw.add_text((x0 + (pad if run.code else 0.0), y), col, shown, bold=fb)
             pop_font()
             if run.target:
                 ctx.draw.add_line((x0, y + line_h - 1.0), (x0 + rw, y + line_h - 1.0), col, 1.0)

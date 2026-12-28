@@ -597,7 +597,14 @@ def elide(measure, text: str, room: float, start: bool | None = None) -> str:
         return "\u2026" + text[cut:]
     while 0 < lo < len(whole) and (_joins(whole[lo]) or ord(whole[lo - 1]) == 0x200D):
         lo -= 1
+    script = _SCRIPT_BEGUN.search(text, 0, lo)
+    if script and "}" in whole[lo:]:        # a script is not parted from its closing brace
+        lo = script.start()
     return text[:lo].rstrip() + "\u2026"
+
+
+#: A sub- or superscript (``I_{DA}``) that has begun and not ended.
+_SCRIPT_BEGUN = re.compile(r"[_^](?:\{[^{}]*)?$")
 
 
 def _joins(letter: str) -> bool:
