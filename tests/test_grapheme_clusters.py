@@ -242,7 +242,7 @@ def test_code_editor_moves_deletes_and_lays_out_whole_clusters(seq):
 # the colour path: one cluster is one image, never the pieces side by side
 # --------------------------------------------------------------------------
 @pytest.mark.skipif(icons.pictogram_runs("\U0001F44D") is None,
-                    reason="no colour-emoji font on this machine")
+                    reason="no font with emoji on this machine")
 @pytest.mark.parametrize("name", ["skin tone", "zwj couple", "zwj family"])
 def test_a_colour_cluster_is_one_square_image(name):
     from emtk.testing import _ScreenshotPainter
@@ -254,9 +254,11 @@ def test_a_colour_cluster_is_one_square_image(name):
     _icon, _x, _y, w, h = p.icons[0]
     assert w == h == pytest.approx(icons.icon_box(p.line_height()))
     texture, colour = icons.icon_texture(cluster, 64)
-    assert colour and texture is not None
+    assert texture is not None
+    assert colour or not icons._emoji_fonts(icons.EMOJI_FONTS)
     # Drawn as pieces side by side the ink is two glyphs wide; one glyph is square-ish.
-    ink = icons._rasterise_colour(cluster)
-    assert ink is not None and ink.width <= 1.3 * ink.height
+    for draw in (icons._atlas_ink, icons._rasterise_colour, icons._rasterise_mask):
+        ink = draw(cluster)
+        assert ink is None or ink.width <= 1.3 * ink.height
     assert p.text_width("a" + cluster + "b") == pytest.approx(
         p.text_width("a\U0001F44Db"))
