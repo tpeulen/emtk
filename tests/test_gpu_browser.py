@@ -287,6 +287,20 @@ class _GPUSupportedLimits:
     maxComputeWorkgroupSizeX = 256
 
 
+class _GPUSupportedFeatures:
+    """A JavaScript set: Python can walk it, and it has ``has`` where Python has ``in``."""
+
+    def __init__(self, *names):
+        self._names = names
+        self.size = len(names)
+
+    def __iter__(self):
+        return iter(self._names)
+
+    def has(self, name):
+        return name in self._names
+
+
 def _js_device(log):
     """A ``GPUDevice`` with the members the interface renderer touches."""
 
@@ -320,6 +334,7 @@ def _js_device(log):
                             "createBindGroup", "createPipelineLayout",
                             "createRenderPipeline", "createSampler")}
     return _JsLike("device", log, queue=queue, limits=_GPUSupportedLimits(),
+                   features=_GPUSupportedFeatures("core-features-and-limits"),
                    createBuffer=_method("device.createBuffer", log, buffer),
                    createTexture=_method("device.createTexture", log, texture),
                    createCommandEncoder=_method("device.createCommandEncoder", log, encoder),
@@ -363,6 +378,34 @@ def test_device_limits_are_a_dict_in_wgpu_py_spelling(js_device):
     assert isinstance(limits, dict)
     assert limits["max-texture-dimension-2d"] == 8192
     assert limits["max-compute-workgroup-size-x"] == 256
+
+
+def test_features_are_a_set_of_names(js_device):
+    """``name in features`` is how the engine and its users ask, on the adapter and on the device."""
+    device, _log = js_device
+    adapter = browser._Adapter(
+        types.SimpleNamespace(features=_GPUSupportedFeatures("timestamp-query", "shader-f16")))
+    assert adapter.features == {"timestamp-query", "shader-f16"}
+    assert device.features == {"core-features-and-limits"}
+    assert "timestamp-query" not in device.features
+
+
+def test_the_shared_device_of_a_page_is_the_one_the_page_requested(js_device, monkeypatch):
+    """The adapter offers time stamps, the page asked for a device without them.
+
+    ``default_device`` failed on the question whether the adapter has them, so in a page every
+    computation outside the interface went without a graphics device.
+    """
+    from emtk import wgpu_host
+
+    device, _log = js_device
+    adapter = browser._Adapter(
+        types.SimpleNamespace(features=_GPUSupportedFeatures(*wgpu_host.OPTIONAL_FEATURES)))
+    adapter._device = device
+    monkeypatch.setattr(browser, "_ADAPTER", adapter)
+    monkeypatch.setattr(wgpu_host, "_DEVICE", None)
+    assert wgpu_host.default_device() is device
+    assert wgpu_host.default_device() is device
 
 
 class _Panel:

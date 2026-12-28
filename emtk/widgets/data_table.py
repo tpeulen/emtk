@@ -62,7 +62,8 @@ table needs them and neither dialect had them:
     itself (a row let go there went nowhere);
 ``fit_rows``
     the table is as tall as its header and rows, no scrolling (``height``
-    then caps it);
+    then caps it). With a ``tooltip_key`` there is room for the selected row's
+    note below them, selected or not, so the form does not move;
 ``display: "button"`` and ``call`` on a column
     the cell is a small button labelled with the cell text; a click on it
     selects the row and calls ``call(record)`` on the model. An empty cell
@@ -699,6 +700,8 @@ class DataTable:
         self.muted = muted
         #: Show the selected row's ``tooltip_key`` text under the rows.
         self.selection_note = True
+        #: Whether the table is given its :meth:`natural_height` (``fit_rows``).
+        self._fits_rows = False
         #: What the table says while it has no rows, in its middle.
         self.placeholder = ""
         #: Draw the row/column count under the rows.
@@ -1310,12 +1313,22 @@ class DataTable:
                 parts.append(f"{column.shown_title()}: {text}")
         return "\n".join(parts)
 
+    def _note_height(self, line: float) -> float:
+        """Room for the note of a selected row, two lines; none in a table where no row has one."""
+        if not (self.tooltip_key and self.selection_note):
+            return 0.0
+        if not any(self.value(index, self.tooltip_key) for index in range(self.row_count())):
+            return 0.0
+        return 2.0 * line + 6.0
+
     def natural_height(self, line: float) -> float:
-        """Height that shows the header and every row without scrolling, for a *line* height."""
+        """Height that shows the header, every row without scrolling and the note of a selected row,
+        for a *line* height. It is the same whether a row is selected or not."""
         rows = max(len(self.order()), 1)
         filter_h = line * 1.5 + 4.0 if self.show_filter else 0.0
         status_h = line * 1.2 if self.show_status else 0.0
-        return filter_h + line * 1.25 + rows * line * self.row_scale + status_h + 4.0
+        return (filter_h + line * 1.25 + rows * line * self.row_scale + self._note_height(line)
+                + status_h + 4.0)
 
     def fit_columns(self) -> None:
         """Size every column to its header and the rows in view, on the next draw."""
@@ -1442,6 +1455,8 @@ class DataTable:
             note = str(self.value(index, self.tooltip_key) or "")
         note_lines = 2 if note else 0
         note_h = note_lines * line + (6.0 if note_lines else 0.0)
+        if self._fits_rows and not note and h >= self.natural_height(line) - 0.5:
+            note_h = self._note_height(line)      # the frame of the rows stays when one is selected
         status_h = line * 1.2 if self.show_status else 0.0
         note_h += status_h
         order = self.order()
@@ -2315,6 +2330,7 @@ class TableBinding:
         self.control.auto_fit = bool(merged.get("fit_columns", False))
         self.control.single_select = str(merged.get("selection", "") or "") == "single"
         self.control.selection_note = bool(merged.get("selection_note", True))
+        self.control._fits_rows = self.fit_rows
         self.control.placeholder = str(merged.get("placeholder", "") or "")
         #: ``drag_call(record, x, y, dropped)`` on the model: rows can be dragged out.
         self.drag_call = str(merged.get("drag_call", "") or "")

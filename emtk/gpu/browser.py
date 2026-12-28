@@ -455,6 +455,15 @@ def _limits_dict(js_limits) -> dict:
     return out
 
 
+def _feature_names(js_features) -> frozenset:
+    """Read a ``GPUSupportedFeatures`` into a set of names, as ``wgpu-py`` has them.
+
+    It is a JavaScript set. Wrapped as any other object it could be neither searched nor walked, so
+    ``"timestamp-query" in adapter.features`` raised a ``TypeError``.
+    """
+    return frozenset(str(name) for name in js_features)
+
+
 def _is_device(js_object) -> bool:
     """Whether a JavaScript object looks like a ``GPUDevice``."""
     return hasattr(js_object, "createBuffer") and hasattr(js_object, "queue")
@@ -467,6 +476,11 @@ class _Device(_Js):
     def queue(self):
         """The device's queue, wrapped so ``read_buffer`` exists on it."""
         return _Queue(self.js.queue, self.js)
+
+    @property
+    def features(self) -> frozenset:
+        """The names of the features the device was requested with."""
+        return _feature_names(self.js.features)
 
     @property
     def limits(self) -> dict:
@@ -585,6 +599,12 @@ class _Adapter(_Js):
     def __init__(self, js_object) -> None:
         super().__init__(js_object)
         self._device = None
+
+    @property
+    def features(self) -> frozenset:
+        """The names of the features the adapter offers. What the device has is ``device.features``:
+        the page asks for it before any program can say what it wants."""
+        return _feature_names(self.js.features)
 
     def request_device_sync(self, **kwargs):
         """Return the device the loader already resolved.
