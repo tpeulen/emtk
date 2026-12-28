@@ -2219,9 +2219,11 @@
      "get_legend_item": "def(self, i)",
      "get_legend_label": "def(self, i)",
      "get_or_add_item": "def(self, item_id)",
-     "reset": "def(self)"
+     "reset": "def(self)",
+     "trim": "def(self, frame)"
     }
    },
+   "KEPT_IDLE": "value",
    "LEGEND_FLAGS_HORIZONTAL": "value",
    "LEGEND_FLAGS_NONE": "value",
    "LEGEND_FLAGS_NO_BUTTONS": "value",
@@ -2383,6 +2385,16 @@
      "to_double": "def(self)"
     }
    },
+   "Pool": {
+    "bases": [
+     "dict"
+    ],
+    "decorators": [],
+    "members": {
+     "limit": "attribute",
+     "trim": "def(self, frame)"
+    }
+   },
    "SCALE_LINEAR": "value",
    "SCALE_LOG10": "value",
    "SCALE_SYMLOG": "value",
@@ -2526,6 +2538,7 @@
    "get_year": "def(t)",
    "gp": "value",
    "has_flag": "def(flags, flag)",
+   "idle_first": "def(entries, frame)",
    "intersection": "def(a1, a2, b1, b2)",
    "is_leap_year": "def(year)",
    "key_mods": "def(io)",
@@ -6504,6 +6517,6 @@
    }
   }
  },
- "sha256": "29bd296324675475b1eb04b7b45ce7b86a3b3b57c371fc5000f1c2e3c68e9a2a",
+ "sha256": "7458d46f9c012325eff9e2e906637ee5519c232397dbe6f83c171a6fe81cebf2",
  "version": "0.1.60"
 }

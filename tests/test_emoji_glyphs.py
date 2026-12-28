@@ -32,8 +32,13 @@ def test_an_emoji_is_a_shape_not_a_filled_cell(char):
     assert cell is not None
     x, y, w, h = cell
     alpha = cache.image[y:y + h, x:x + w, 3]
-    lit = float(np.count_nonzero(alpha > 32)) / alpha.size
-    assert 0.05 < lit < 0.85, f"{char!r} covers {lit:.0%} of its cell"
+    columns = np.nonzero(alpha.max(axis=0) > 32)[0]
+    assert cache.pad <= columns[0] and columns[-1] < cache.pad + cache.advance, "it lies on its neighbours"
+    square = alpha[:, cache.pad:cache.pad + cache.advance]
+    lit = float(np.count_nonzero(square > 32)) / cache.advance ** 2
+    solid = float(np.count_nonzero(square > 220)) / cache.advance ** 2
+    assert lit > 0.2, f"{char!r} covers {lit:.0%} of its square"
+    assert solid < 0.8, f"{char!r} is a block: {solid:.0%} of its square is solid"
     assert alpha[0].max() == 0 and alpha[-1].max() == 0, "glyph reaches the cell edge"
 
 

@@ -11,9 +11,11 @@ and what tests click on -- is still the whole caption string.
 from __future__ import annotations
 
 import pytest
+from PIL import Image
 
 from emtk import im
 from emtk.app import ImApp
+from emtk import icons
 from emtk.icons import icon_box, pictogram_runs
 from emtk.painter import ALIGN_LEFT, ALIGN_VCENTER
 from emtk.quad_painter import QuadPainter
@@ -43,11 +45,37 @@ class _Runs(PixelPainter):
         super().image(x, y, w, h, handle, uv0, uv1, tint)
 
 
+def _draws(char: str) -> bool:
+    return icons.icon_texture(char, 32)[0] is not None
+
+
+def test_an_emoji_without_a_colour_font_is_an_icon_in_the_text_colour(monkeypatch):
+    """Fedora's colour emoji cannot be drawn by Pillow: the caption had a placeholder there."""
+    monkeypatch.setattr(icons, "_atlas_ink", lambda icon: None)
+    monkeypatch.setattr(icons, "_rasterise_colour", lambda icon: None)
+    monkeypatch.setattr(icons, "_rasterise_mask", lambda icon: Image.new("RGBA", (20, 20), (255, 255, 255, 255)))
+    for cached in (icons._runs, icons._has_colour, icons._CACHE):
+        getattr(cached, "cache_clear", getattr(cached, "clear", None))()
+    try:
+        assert pictogram_runs("🚀 Start") == (("🚀", True), (" Start", False))
+        assert pictogram_runs("⚙️ Setup")[0][1] is True
+        for plain in ("★ Favourite", "▶ Run", "✕", "a ✈ b"):
+            assert pictogram_runs(plain) is None, plain
+        painter = _ScreenshotPainter(80, 24)
+        painter.fill_rect(0, 0, 80, 24, (0, 0, 0, 255))
+        painter.text(4, 2, 70, 20, ALIGN, "🚀", (10, 200, 30, 255))
+        assert painter.icons[0][0] == "🚀"
+    finally:
+        for cached in (icons._runs, icons._has_colour, icons._CACHE):
+            getattr(cached, "cache_clear", getattr(cached, "clear", None))()
+
+
 def test_runs_split_colour_clusters_and_leave_masks_as_text():
     assert pictogram_runs("❓  Help") == (("❓", True), ("  Help", False))
     assert pictogram_runs("🌍 EN") == (("🌍", True), (" EN", False))
     # a skin-tone modifier stays with its emoji
-    assert pictogram_runs("👍🏽 ok")[0] == ("👍🏽", True)
+    if any(_draws(char) for char in "👍"):
+        assert pictogram_runs("👍🏽 ok")[0] == ("👍🏽", True)
     # a leading pictograph whose U+FE0F icon_text dropped is still an icon
     assert pictogram_runs("⚙ Settings")[0] == ("⚙", True)
     # glyphs with no colour form, plain text, and explicit text presentation

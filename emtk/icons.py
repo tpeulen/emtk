@@ -170,6 +170,22 @@ def _is_outline_only(canvas, draw) -> bool:
     return green.getbbox() is None and ImageChops.difference(red, blue).getbbox() is None
 
 
+@lru_cache(maxsize=1)
+def _emoji_fonts(wanted) -> tuple[tuple[str, tuple[int, ...]], ...]:
+    """Those of *wanted* (:data:`EMOJI_FONTS`) that this machine has, wherever it keeps them."""
+    import pathlib  # noqa: PLC0415
+
+    from .dynamic_font import font_file  # noqa: PLC0415
+
+    found: dict[str, tuple[int, ...]] = {}
+    for path, sizes in wanted:
+        if not pathlib.Path(path).exists():
+            path = font_file(pathlib.PurePath(path).name)
+        if path:
+            found.setdefault(path, sizes)
+    return tuple(found.items())
+
+
 def _rasterise_colour(icon: str):
     """The pictogram drawn by the first colour-emoji font that has it, cropped to its ink.
 
@@ -178,7 +194,7 @@ def _rasterise_colour(icon: str):
     from PIL import Image, ImageDraw  # noqa: PLC0415
 
     code = ord(icon[0])
-    for path, sizes in EMOJI_FONTS:
+    for path, sizes in _emoji_fonts(EMOJI_FONTS):
         if not _covers(path, code):
             continue
         font = _font(path, sizes)
@@ -315,7 +331,7 @@ def _rasterise_mask(icon: str):
     from PIL import Image, ImageDraw  # noqa: PLC0415
 
     from . import grapheme  # noqa: PLC0415
-    from .dynamic_font import _candidate_paths  # noqa: PLC0415
+    from .dynamic_font import _candidate_paths, is_colour_font  # noqa: PLC0415
 
     text = icon.translate(_MODIFIERS)
     if len(text) > 1:
@@ -324,7 +340,7 @@ def _rasterise_mask(icon: str):
         return None
     code = ord(text[0])
     for path in _candidate_paths():
-        if "emoji" in path.lower() or not _covers(path, code):
+        if is_colour_font(path) or not _covers(path, code):
             continue
         font = _font(path, (128,))
         if font is None:
@@ -533,6 +549,19 @@ def _has_colour(cluster: str) -> bool:
         return False
 
 
+def _is_icon(cluster: str) -> bool:
+    """Whether *cluster* is drawn as a picture: in colour, or, where no font of the machine has it in
+    colour, an emoji in the text colour. A caption is then as wide on every machine."""
+    if _has_colour(cluster):
+        return True
+    if not (_emoji_default(ord(cluster[0])) or _EMOJI_SELECTOR in cluster[1:]):
+        return False
+    try:
+        return icon_texture(cluster, 32)[0] is not None
+    except Exception:  # noqa: BLE001 - no font at all
+        return False
+
+
 @lru_cache(maxsize=8192)
 def _runs(string: str):
     runs: list[tuple[str, bool]] = []
@@ -548,7 +577,7 @@ def _runs(string: str):
             continue
         end = _cluster_end(string, i)
         cluster = string[i:end]
-        if _is_candidate(string, i, end) and _has_colour(cluster):
+        if _is_candidate(string, i, end) and _is_icon(cluster):
             if text_start < i:
                 runs.append((string[text_start:i], False))
             runs.append((cluster, True))
@@ -583,10 +612,10 @@ def plain_text():
 
 
 def pictogram_runs(string: str):
-    """*string* split into ``(text, is_icon)`` runs, or ``None`` when it has no colour pictogram.
+    """*string* split into ``(text, is_icon)`` runs, or ``None`` when it has no pictogram.
 
-    A colour run is one emoji cluster (selectors, skin tones, ZWJ sequences and
-    flags included) that the colour font draws; everything else is text.
+    An icon run is one emoji cluster (selectors, skin tones, ZWJ sequences and
+    flags included) that a font of the machine draws; everything else is text.
     ``None`` as well inside :func:`plain_text`.
     """
     if not string or string.isascii() or _plain_text:

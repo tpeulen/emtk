@@ -63,6 +63,9 @@ FONT_CANDIDATES: tuple[str, ...] = (
     "/System/Library/Fonts/STHeiti Light.ttc",
     "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
     "/usr/share/fonts/noto-color-emoji/NotoColorEmoji.ttf",
+    # Fedora ships the colour emoji only as COLRv1, which Pillow does not draw: the same pictures in
+    # one colour, instead of the hairlines of Symbola.
+    "/usr/share/fonts/google-noto-emoji-fonts/NotoEmoji-Regular.ttf",
     "/usr/share/fonts/truetype/ancient-scripts/Symbola.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -91,7 +94,24 @@ FONT_FILE_NAMES: tuple[str, ...] = (
     "Symbola.ttf",
     "DejaVuSans.ttf",
     "NotoColorEmoji.ttf",
+    # Windows: signs and stars, then Latin to Arabic, Chinese (with kana), Japanese, Korean.
+    "seguisym.ttf",
+    "segoeui.ttf",
+    "msyh.ttc",
+    "YuGothM.ttc",
+    "msgothic.ttc",
+    "malgun.ttf",
+    "simsun.ttc",
 )
+
+
+def _windows_font_roots(environ=os.environ) -> tuple[str, ...]:
+    """The fonts of Windows, and those one user installed without administrator rights."""
+    roots = [os.path.join(environ.get("WINDIR") or "C:/Windows", "Fonts")]
+    if environ.get("LOCALAPPDATA"):
+        roots.append(os.path.join(environ["LOCALAPPDATA"], "Microsoft", "Windows", "Fonts"))
+    return tuple(roots)
+
 
 #: Where font files are searched by name (recursively), in order.
 _FONT_ROOTS: tuple[str, ...] = (
@@ -102,7 +122,7 @@ _FONT_ROOTS: tuple[str, ...] = (
     "/System/Library/Fonts",
     "/Library/Fonts",
     "~/Library/Fonts",
-    os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts"),
+    *_windows_font_roots(),
 )
 
 _FONT_SUFFIXES = (".ttf", ".ttc", ".otf", ".otc")
@@ -110,7 +130,8 @@ _FONT_SUFFIXES = (".ttf", ".ttc", ".otf", ".otc")
 
 @functools.lru_cache(maxsize=1)
 def _font_index() -> dict[str, str]:
-    """``{file name: path}`` of every font file under :data:`_FONT_ROOTS` (first root wins).
+    """``{file name in lower case: path}`` of every font file under :data:`_FONT_ROOTS` (first
+    root wins). Windows spells one file ``msyh.ttc`` or ``MSYH.TTC``, depending on its version.
 
     One walk per process: the font directories do not change while it runs, and the
     walk is only paid when a glyph outside the baked atlas is first drawn.
@@ -123,8 +144,20 @@ def _font_index() -> dict[str, str]:
         for directory, _dirs, files in os.walk(base):
             for name in files:
                 if name.lower().endswith(_FONT_SUFFIXES):
-                    index.setdefault(name, os.path.join(directory, name))
+                    index.setdefault(name.lower(), os.path.join(directory, name))
     return index
+
+
+def font_file(name: str) -> str:
+    """The path of the font file *name* on this machine, or ``""``."""
+    return _font_index().get(name.lower(), "")
+
+
+def is_colour_font(path: str) -> bool:
+    """Whether the font at *path* draws emoji as pictures (bitmaps, which are no outlines to set
+    text with). Noto Emoji has the pictures of Noto Color Emoji as outlines, like letters."""
+    name = pathlib.PurePath(path).name.lower()
+    return "emoji" in name and not name.startswith("notoemoji")
 
 
 @functools.lru_cache(maxsize=1)
@@ -134,11 +167,11 @@ def _candidate_paths() -> tuple[str, ...]:
     found: list[str] = []
     for path in FONT_CANDIDATES:
         if not pathlib.Path(path).exists():
-            path = _font_index().get(pathlib.PurePath(path).name, "")
+            path = font_file(pathlib.PurePath(path).name)
         if path and path not in found:
             found.append(path)
     for name in FONT_FILE_NAMES:
-        path = _font_index().get(name, "")
+        path = font_file(name)
         if path and path not in found:
             found.append(path)
     return tuple(found)
@@ -264,8 +297,13 @@ class GlyphCache:
         empty boxes while Greek and Cyrillic worked -- Menlo has Greek, has no
         kanji, and was drawing the box.
         """
+        from .icons import _emoji_default  # noqa: PLC0415
+
         code = ord(char)
-        for path in _candidate_paths():
+        paths = _candidate_paths()
+        if not _emoji_default(code):        # ✈ in a sentence is a sign, not a picture
+            paths = sorted(paths, key=lambda path: "emoji" in pathlib.PurePath(path).name.lower() or "seguiemj" in path.lower())
+        for path in paths:
             covered = self._coverage(path)
             if covered is None or code not in covered:
                 continue
@@ -328,7 +366,7 @@ class GlyphCache:
             from PIL import Image, ImageDraw  # noqa: PLC0415
 
             name = str(getattr(font, "path", "")).lower()
-            if "emoji" in name:
+            if "emoji" in pathlib.PurePath(name).name:
                 return self._rasterise_strike(char, font)
             if "seguiemj" in name:
                 # Segoe UI Emoji is scalable: its pictures have colour layers, its plain
@@ -393,7 +431,10 @@ class GlyphCache:
             # strikes are walked outwards until one inks. Giving up on the
             # nearest is how a pictograph drew the placeholder on a machine
             # whose colour font has it.
+            from .icons import _is_outline_only  # noqa: PLC0415
+
             canvas = bbox = None
+            outline = False
             strikes = sorted((20, 32, 40, 48, 64, 96, 160),
                              key=lambda size: abs(size - font.size))
             for strike in strikes:
@@ -412,29 +453,29 @@ class GlyphCache:
                     return canvas
 
                 canvas = draw((255, 255, 255, 255))
-                if not outlines:
-                    from .icons import _is_outline_only  # noqa: PLC0415
-
-                    if _is_outline_only(canvas, draw):
-                        return None
                 bbox = canvas.getbbox()
+                outline = bbox is not None and _is_outline_only(canvas, draw)
+                if outline and not outlines:
+                    return None
                 if bbox is not None:
                     break
             if canvas is None or bbox is None:
                 return None
             canvas = canvas.crop(bbox)
+            # Inside its own advance: a cell is three advances wide, and a picture across all of
+            # it lay on the letters before and after.
             target = max(int(self.cell_h * 0.78), 6)
-            factor = min(target / canvas.height, (self.cell_w - 2) / canvas.width)
+            factor = min(target / canvas.height, self.advance / canvas.width)
             small = canvas.resize(
                 (max(int(canvas.width * factor), 1), max(int(canvas.height * factor), 1)),
                 Image.LANCZOS,
             )
             rgba = np.asarray(small, dtype=np.float32) / 255.0
             luminance = rgba[..., :3] @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
-            mask = rgba[..., 3] * np.clip(1.25 - luminance, 0.25, 1.0)
+            mask = rgba[..., 3] * (1.0 if outline else np.clip(1.25 - luminance, 0.25, 1.0))
             alpha = np.zeros((self.cell_h, self.cell_w), dtype=np.uint8)
             top = max((self.cell_h - mask.shape[0]) // 2, 0)
-            left = max((self.cell_w - mask.shape[1]) // 2, 0)
+            left = max(self.pad + (self.advance - mask.shape[1]) // 2, 0)
             h = min(mask.shape[0], self.cell_h - top)
             w = min(mask.shape[1], self.cell_w - left)
             alpha[top:top + h, left:left + w] = (mask[:h, :w] * 255).astype(np.uint8)

@@ -16,7 +16,7 @@ pytest.importorskip("PIL")
 from emtk import icons  # noqa: E402
 from emtk.testing import RecordingPainter  # noqa: E402
 
-HAS_EMOJI_FONT = any(pathlib.Path(path).exists() for path, _sizes in icons.EMOJI_FONTS)
+HAS_EMOJI_FONT = bool(icons._emoji_fonts(icons.EMOJI_FONTS))
 needs_emoji = pytest.mark.skipif(not HAS_EMOJI_FONT, reason="no colour-emoji font on this machine")
 
 #: The icons of the reported ribbon (Tools tab), wand and globe among them.
