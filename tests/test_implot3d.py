@@ -306,7 +306,7 @@ def _draw_item(fn, **host_kw):
 def test_scatter_draws_a_fan_per_point():
     painter, _h = _draw_item(lambda: p3.plot_scatter("s", [0.0, 0.5], [0.0, 0.5], [0.0, 0.5],
                                                      spec=p3.Spec(line_weight=0)))
-    item = p3.IM_COL32(*p3.u32_to_rgba(p3.COLORMAPS[0][2][0]))
+    item = p3.IM_COL32(*p3.u32_to_rgba(p3.COLORMAPS[p3.COLORMAP_CLEAR][2][0]))
     fans = [c for c in painter.calls if c[0] == "fill_triangle"
             and tuple(c[-1]) == p3.u32_to_rgba(item)]
     assert len(fans) == 2 * 8                           # circle: 10 corners, 8 triangles

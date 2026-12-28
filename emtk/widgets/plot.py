@@ -26,10 +26,11 @@ from ..painter import ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER
 from ..painter import line as _painter_line
 from ..painter import polyline as _painter_polyline
 from .. import style as _style
+from ..implot_internal import SERIES_COLOURS
 from .axis import Axis
 from .markers import draw_marker
 
-__all__ = ["DEEP_PALETTE", "Plot", "begin_plot"]
+__all__ = ["DEEP_PALETTE", "SERIES_PALETTE", "Plot", "begin_plot"]
 
 #: ImPlot's default categorical palette ("Deep", `implot.cpp:509`) -- ten
 #: colours, distinguishable and not primary-saturated, so plotted series read
@@ -39,6 +40,10 @@ DEEP_PALETTE: tuple[tuple[int, int, int], ...] = (
     (129, 114, 179), (147, 120, 96), (218, 139, 195), (140, 140, 140),
     (204, 185, 116), (100, 181, 205),
 )
+
+#: The colours series get when they name none: :data:`emtk.implot_internal.SERIES_COLOURS`, the
+#: hues of :data:`DEEP_PALETTE` moved apart for colour-blind readers.
+SERIES_PALETTE: tuple[tuple[int, int, int], ...] = SERIES_COLOURS
 
 # The plot's chrome is read from the palette as it draws (``PLOT_*`` in :mod:`emtk.style`),
 # so a theme switch reaches a plot that already exists.
@@ -156,7 +161,7 @@ class Plot:
         self._next_colour = 0
 
     def _auto_colour(self) -> tuple[int, int, int]:
-        colour = DEEP_PALETTE[self._next_colour % len(DEEP_PALETTE)]
+        colour = SERIES_PALETTE[self._next_colour % len(SERIES_PALETTE)]
         self._next_colour += 1
         return colour
 

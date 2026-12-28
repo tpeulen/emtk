@@ -434,6 +434,7 @@ _NAME_TO_MODULE: dict[str, str] = {
     "SELECTABLE_NONE": "widgets.selection",
     "SELECTABLE_SPAN_ALL_COLUMNS": "widgets.selection",
     "SEPARATOR_SCALE": "widgets.menus",
+    "SERIES_PALETTE": "widgets.plot",
     "SHIFT_MODIFIER": "events",
     "SHRINK_MIN_WIDTH": "widgets.tabs",
     "SIZING_FIXED_FIT": "widgets.tables",
