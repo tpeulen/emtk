@@ -51,17 +51,18 @@ def folder(tmp_path):
 class _Driver:
     """Draws a dialog frame by frame and clicks on the text it drew."""
 
-    def __init__(self, dialog):
+    def __init__(self, dialog, width=600.0):
         self.dialog = dialog
+        self.width = width
         self.io, self.storage = emtk.IO(), {}
         self.painter = None
         self.result = None
 
     def frame(self):
         self.painter = RecordingPainter()
-        with emtk.frame(self.painter, (0.0, 0.0, 600.0, 520.0), io=self.io,
+        with emtk.frame(self.painter, (0.0, 0.0, self.width, 520.0), io=self.io,
                         storage=self.storage):
-            emtk.begin("dialog", (0.0, 0.0, 600.0, 520.0))
+            emtk.begin("dialog", (0.0, 0.0, self.width, 520.0))
             self.result = self.dialog.draw()
             emtk.end()
         return self.result
@@ -113,6 +114,16 @@ def test_save_existing_file_requires_explicit_replacement(folder):
     assert driver.click("Replace existing file") == [str(folder / "a.dat")]
     assert dialog.overwrite_confirmed
     assert parse_filters("") == [("All files", ["*"])]
+
+
+@pytest.mark.parametrize("width", [760.0, 380.0])
+def test_the_question_about_an_existing_file_can_be_cancelled(folder, width):
+    dialog = FileDialog("Save", mode="save", directory=str(folder), filename="a.dat")
+    driver = _Driver(dialog, width)
+    assert driver.click("Save") is None and dialog._pending_overwrite
+    assert driver.click("Cancel") is False
+    assert dialog._pending_overwrite is None and not dialog.overwrite_confirmed
+    assert (folder / "a.dat").read_text() == "x"
 
 
 def test_the_listing_is_filtered_case_insensitively_and_hides_dotfiles(folder):

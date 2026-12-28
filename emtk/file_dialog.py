@@ -1287,12 +1287,16 @@ class FileDialog:
         """The last line while an existing file is about to be replaced."""
         assert self._pending_overwrite is not None
         gap = _core.get_style().item_spacing[0]
-        captions = [tr("Replace existing file", domain="emtk"), tr("Choose another name", domain="emtk")]
-        widths = [_w.calc_text_size(caption)[0] + 24.0 for caption in captions]
+        captions = [tr("Replace existing file", domain="emtk"), tr("Choose another name", domain="emtk"),
+                    tr("Cancel", domain="emtk")]
+        widths = [_w.calc_text_size(caption)[0] + 24.0 for caption in captions[:2]] + [90.0]
+        room = _w.get_content_region_avail()[0] - 3.0 * gap
+        if sum(widths) > room:                   # a narrow window: all three stay reachable
+            widths = [width * room / sum(widths) for width in widths]
+            captions = [_w._elided(ctx, text, width - 8.0) for text, width in zip(captions, widths)]
         text = tr("“{name}” exists already.", domain="emtk").format(
             name=os.path.basename(self._pending_overwrite[0]))
-        self._note(ctx, text, ERROR_COLOUR,
-                   _w.get_content_region_avail()[0] - sum(widths) - 2.0 * gap)
+        self._note(ctx, text, ERROR_COLOUR, max(room - sum(widths), 0.0))
         _w.same_line()
         if _w.button(captions[0], (widths[0], 0.0), role="danger"):
             paths, self._pending_overwrite = self._pending_overwrite, None
@@ -1305,4 +1309,9 @@ class FileDialog:
             self._pending_overwrite = None
             self._focus_field("name")
         _w.set_item_tooltip(tr("Return to the file chooser without replacing the file.", domain="emtk"))
+        _w.same_line()
+        if _w.button(captions[2], (widths[2], 0.0)):
+            self._pending_overwrite = None
+            return False
+        _w.set_item_tooltip(tr("Close the file chooser without selecting a path.", domain="emtk"))
         return None
