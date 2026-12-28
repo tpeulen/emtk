@@ -4150,6 +4150,15 @@
    "IMAGE_ATLAS_SIZE": "from .gpu_atlas import IMAGE_ATLAS_SIZE",
    "ImageAtlas": "from .gpu_atlas import ImageAtlas",
    "MAX_LOSSES": "value",
+   "NoGraphicsDevice": {
+    "bases": [
+     "RuntimeError"
+    ],
+    "decorators": [],
+    "members": {
+     "__init__": "def(self, reason='')"
+    }
+   },
    "OPTIONAL_FEATURES": "value",
    "TEXTURE_FORMAT": "value",
    "UI_SHADER": "from .wgsl import UI_SHADER",
@@ -6556,6 +6565,6 @@
    }
   }
  },
- "sha256": "38ff265b6a260f40719d0f8dc83340dddc328a7da6f1c6c714f7c0860b07f75b",
- "version": "0.1.60"
+ "sha256": "e7e271e0beee0fec1318c434e3dcaaaa4af181e1e045b1c97946f335d5152474",
+ "version": "0.1.61"
 }

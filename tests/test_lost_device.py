@@ -95,6 +95,25 @@ def test_the_shared_device_has_time_stamps_where_the_adapter_has_them():
         assert (name in device.features) == (name in device.adapter.features)
 
 
+@pytest.mark.parametrize("found", ["error", None])
+def test_a_machine_without_a_graphics_device_says_what_helps(monkeypatch, found):
+    """The bare message was "Request adapter failed (3): Validation Error ... noop support not compiled in"."""
+    class Gpu:
+        @staticmethod
+        def request_adapter_sync(**_kw):
+            if found:
+                raise RuntimeError("Request adapter failed (3): Validation Error\n\nCaused by:\n  No suitable adapter")
+
+    monkeypatch.setattr(wgpu_host, "_DEVICE", None)
+    monkeypatch.setattr(wgpu_host, "_wgpu", lambda: type("Backend", (), {"gpu": Gpu}))
+    with pytest.raises(wgpu_host.NoGraphicsDevice) as caught:
+        wgpu_host.default_device()
+    text = str(caught.value)
+    assert text.startswith("No graphics device was found on this computer.") and "\n" not in text
+    assert ("No suitable adapter" in text) == bool(found)
+    assert isinstance(caught.value, RuntimeError)
+
+
 def test_closing_the_last_window_keeps_the_device():
     window = _window(lambda: im.text("x"))
     window.draw_frame()

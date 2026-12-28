@@ -88,6 +88,7 @@ Binding one empty group is what one shader costs instead of two.
 from __future__ import annotations
 
 import logging
+import sys
 import threading
 from collections.abc import Callable
 
@@ -117,6 +118,7 @@ __all__ = [
     "coverage_shader",
     "make_wgpu_control_host",
     "default_device",
+    "NoGraphicsDevice",
     "is_lost",
     "device_is_lost",
     "replace_device",
@@ -189,6 +191,25 @@ MAX_LOSSES = 3
 OPTIONAL_FEATURES = ("timestamp-query",)
 
 
+#: What helps on a machine where no graphics device can be had, by :data:`sys.platform`.
+_WITHOUT_ADAPTER = {
+    "linux": "Install the Vulkan driver of the graphics card. On a virtual machine, over remote access or "
+             "without a graphics card, Mesa's software driver is enough (package mesa-vulkan-drivers).",
+    "win32": "Update the driver of the graphics card (it needs Direct3D 12 or Vulkan).",
+    "darwin": "macOS needs a graphics card with Metal, also in a virtual machine.",
+}
+
+
+class NoGraphicsDevice(RuntimeError):
+    """This machine offers no graphics device emtk can draw with; the text says what helps."""
+
+    def __init__(self, reason: object = "") -> None:
+        help_ = _WITHOUT_ADAPTER.get(sys.platform, "Install or update the driver of the graphics card.")
+        reason = " ".join(str(reason).split())
+        super().__init__("No graphics device was found on this computer. " + help_
+                         + (f" (Reported by the system: {reason})" if reason else ""))
+
+
 def _request_device(adapter):
     """A device with :data:`OPTIONAL_FEATURES`, as far as the adapter has them, or without any."""
     offered = getattr(adapter, "features", None) or ()
@@ -219,10 +240,10 @@ def default_device():
 
     Raises
     ------
-    RuntimeError
-        If no adapter can be had. Raised rather than returning ``None``,
-        which a caller would carry three calls further before failing on
-        something that does not mention the GPU.
+    NoGraphicsDevice
+        If no adapter can be had (a ``RuntimeError``). Raised rather than
+        returning ``None``, which a caller would carry three calls further
+        before failing on something that does not mention the GPU.
     """
     global _DEVICE
     device = _DEVICE
@@ -235,11 +256,14 @@ def default_device():
             logger.warning("the graphics device was lost; a new one takes its place")
             _DEVICE = None
         wgpu = _wgpu()
-        adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance")
-        if adapter is None:  # pragma: no cover - a machine with no GPU at all
-            raise RuntimeError(
-                "no wgpu adapter on this machine; emtk.qt_host is the fallback"
-            )
+        try:
+            adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance")
+        except RuntimeError as error:
+            if sys.platform == "emscripten":
+                raise  # the browser's own message says what to do there
+            raise NoGraphicsDevice(error) from error
+        if adapter is None:
+            raise NoGraphicsDevice()
         _DEVICE = _request_device(adapter)
         return _DEVICE
 
