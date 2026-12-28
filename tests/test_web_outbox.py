@@ -12,7 +12,7 @@ from emtk.file_dialog import FileDialog
 from emtk.web import outbox as outbox_module
 from emtk.web import page as web_page
 from emtk.web import serve
-from emtk.web.outbox import QUIET_LOOKS, Outbox
+from emtk.web.outbox import MAX_LOAD, QUIET_LOOKS, Outbox
 
 
 @pytest.fixture
@@ -22,6 +22,9 @@ def on_page(monkeypatch, tmp_path):
     box = Outbox(send=lambda name, data: sent.append((name, data)))
     monkeypatch.setattr(outbox_module, "outbox", box)
     monkeypatch.setattr(web_page, "ON_PAGE", True)
+    # A folder that took long to look through is left alone for a while; not here, where a slow disk
+    # would decide which look finds something.
+    monkeypatch.setattr(outbox_module, "MAX_LOAD", float("inf"))
     return box, sent
 
 
@@ -211,6 +214,7 @@ def test_a_folder_too_large_is_refused_not_cut(on_page, tmp_path, monkeypatch):
 def test_a_folder_slow_to_look_through_is_seen_less_often(on_page, tmp_path, monkeypatch):
     box, _sent = on_page
     clock = [100.0]
+    monkeypatch.setattr(outbox_module, "MAX_LOAD", MAX_LOAD)      # the real one, with a clock of its own
     monkeypatch.setattr(outbox_module.time, "monotonic", lambda: clock[0])
     outbox_module.expect(str(tmp_path))
     walks = []
