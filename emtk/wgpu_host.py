@@ -519,7 +519,6 @@ class WgpuRenderer:
         """
         if self._layout is not None:
             return self._empty_layout, self._layout
-        wgpu = _wgpu()
         device = self.device
         self._empty_layout = device.create_bind_group_layout(
             label="emtk.ui.group0", entries=[]
