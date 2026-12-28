@@ -15,7 +15,7 @@ __all__ = ["Drawing", "Recorder"]
 
 #: Drawing methods some painters have for speed. The recorder has none of them: a caller then uses
 #: the plain call, which every painter can repeat.
-_SHORT_CUTS = frozenset({"fill_rects", "polylines", "marker", "markers", "image_triangle", "box_has_colour",
+_SHORT_CUTS = frozenset({"fill_rects", "polylines", "segments", "marker", "markers", "image_triangle", "box_has_colour",
                          "backdrop", "smooth_discs"})
 
 

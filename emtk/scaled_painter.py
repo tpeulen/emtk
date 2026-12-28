@@ -74,7 +74,7 @@ class ScaledPainter:
     def __getattr__(self, name):
         operation = getattr(self.painter, name)
         k = self.k
-        if name in {"fill_rect", "push_clip"}:
+        if name in {"fill_rect", "push_clip", "box_has_colour"}:
             def box(x, y, w, h, *args, **kwargs):
                 return operation(x * k, y * k, w * k, h * k, *args, **kwargs)
             return box
@@ -98,6 +98,20 @@ class ScaledPainter:
                     moved = [self._point(p) for p in vertices]
                 return operation(moved, width * k, *args, **kwargs)
             return polyline
+        if name == "polylines":
+            def polylines(runs, width, *args, **kwargs):
+                moved = [self._points(run) for run in runs]
+                return operation([[self._point(p) for p in run] if new is None else new
+                                  for run, new in zip(runs, moved)], width * k, *args, **kwargs)
+            return polylines
+        if name == "segments":
+            def segments(a, b, width, *args, **kwargs):
+                return operation(self._points(a), self._points(b), width * k, *args, **kwargs)
+            return segments
+        if name == "marker":
+            def marker(x, y, fill_shape, line_shape, fill, outline, radius, weight):
+                return operation(x * k, y * k, fill_shape, line_shape, fill, outline, radius * k, weight * k)
+            return marker
         if name == "fill_convex":
             def convex(vertices, *args, **kwargs):
                 return operation([self._point(p) for p in vertices], *args, **kwargs)

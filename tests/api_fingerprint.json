@@ -3245,6 +3245,7 @@
      "polylines": "def(self, runs, width, colour)",
      "pop_clip": "def(self)",
      "push_clip": "def(self, x, y, w, h)",
+     "segments": "def(self, a, b, width, colour)",
      "set_font": "def(self, value=None, size=0.0)",
      "set_font_scale": "def(self, scale)",
      "smooth_discs": "attribute",
@@ -6565,6 +6566,6 @@
    }
   }
  },
- "sha256": "e7e271e0beee0fec1318c434e3dcaaaa4af181e1e045b1c97946f335d5152474",
+ "sha256": "516b2a2b29084c93ae82e4d70f8dc03f7aef5e34518bdc07fc6b7204f04a9d4a",
  "version": "0.1.61"
 }

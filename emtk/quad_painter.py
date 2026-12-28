@@ -879,7 +879,7 @@ class QuadPainter:
         if shape is None:
             pts = np.array(flat, dtype=np.float64).reshape(-1, 2)
             mark, scale, clip = len(self._tris), self._scale, self._scaled_clip
-            runs = [list(run) for run in self._runs]
+            runs, last = len(self._runs), list(self._runs[-1]) if self._runs else None
             self._scale = 1.0  # the points are device pixels already
             try:
                 if kind == "line":
@@ -892,7 +892,9 @@ class QuadPainter:
                 self._scale, self._scaled_clip = scale, clip
             made = self._tris[mark:]
             del self._tris[mark:]
-            self._runs[:] = runs
+            del self._runs[runs:]
+            if last is not None:
+                self._runs[-1] = last
             shape = np.concatenate(made)[:, :4].copy() if made else np.empty((0, 4), np.float32)
             if len(_SHAPES) >= _SHAPES_LIMIT:
                 _SHAPES.clear()
@@ -991,6 +993,16 @@ class QuadPainter:
                 ends.append(b)
         if starts:
             self._stroke_segments(np.concatenate(starts), np.concatenate(ends), width, colour)
+
+    def segments(self, a, b, width: float, colour: Colour) -> None:
+        """Stroke the separate lines ``a[k] -> b[k]`` (``(n, 2)``) as :meth:`polyline` does each of
+        them: the horizontal and vertical ones on whole pixels, the others with smooth edges."""
+        a = np.asarray(a, dtype=np.float64).reshape(-1, 2)
+        b = np.asarray(b, dtype=np.float64).reshape(-1, 2)
+        straight = (a[:, 0] == b[:, 0]) | (a[:, 1] == b[:, 1])
+        for chosen in (straight, ~straight):
+            if chosen.any():
+                self._stroke_segments(a[chosen], b[chosen], width, colour)
 
     def fill_triangles(self, triangles, colour: Colour) -> None:
         """Fill an ``(n, 3, 2)`` block of triangles in one numpy pass.

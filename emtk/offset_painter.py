@@ -55,6 +55,10 @@ class OffsetPainter:
                                  else [self._point(point) for point in run])
                 return operation(moved, *args, **kwargs)
             return runs
+        if name == "segments":
+            def segments(a, b, *args, **kwargs):
+                return operation(self._points(a), self._points(b), *args, **kwargs)
+            return segments
         if name == "fill_rects":
             def rects(boxes, *args, **kwargs):
                 if hasattr(boxes, "shape") and boxes.shape[-1:] == (4,):

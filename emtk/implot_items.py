@@ -33,6 +33,7 @@ from .painter import fill_rects as _fill_rects
 from .painter import fill_triangles as _fill_triangles
 from .painter import line as _line
 from .painter import polyline as _polyline
+from .painter import segments as _segments
 
 __all__ = [
     "plot_line", "plot_line_g", "plot_scatter", "plot_scatter_g", "plot_bubbles",
@@ -107,6 +108,9 @@ def _values(data, count=None, offset: int = 0, stride: int = I.IMPLOT_AUTO) -> l
             data = data.astype(float).filled(math.nan)
     step = 1 if stride in (I.IMPLOT_AUTO, None, 0) else int(stride)
     n = len(data) // step if step > 1 else len(data)
+    if count is not None and count != int(count):
+        raise ValueError(f"count is a number of samples, not {count}; "
+                         "a size, a reference or a scale is given by its name")
     count = n if count is None else min(int(count), n)
     if count <= 0:
         return []
@@ -353,8 +357,9 @@ def covered_points(plot, rects) -> list:
             continue
         step = max(1, n // _SAMPLES)
         try:
-            a = [(fx(first[i][0]), fy(first[i][1])) for i in range(0, n, step)]
-            b = a[1:] if second is None else [(fx(second[i][0]), fy(second[i][1])) for i in range(0, n, step)]
+            a, b = ([(fx(float(x)), fy(float(y))) for x, y in (points[i] for i in range(0, n, step))]
+                    if points is not None else None for points in (first, second))
+            b = a[1:] if b is None else b
         except (TypeError, ValueError, OverflowError, IndexError):
             continue
         points = [p for p in a if math.isfinite(p[0]) and math.isfinite(p[1])]
@@ -619,6 +624,8 @@ def _render_line_strip(pts, col, colors, weight: float, skip_nan: bool, dash=Non
 _THIN_COLUMNS = 3.0
 #: A trace is thinned out from this many samples per column on.
 _THIN_SAMPLES = 8
+#: Fewer samples than this are drawn one by one, whatever the plot's size.
+_THIN_FROM = 4096
 
 
 def _thin_out(run):
@@ -629,13 +636,8 @@ def _thin_out(run):
     thousand does. Only for samples that go from left to right; any other path is returned as it is.
     """
     n = len(run)
-    if n < 4096:
-        return run
     x, y = run[:, 0], run[:, 1]
-    if not (np.isfinite(x[0]) and np.isfinite(x[-1])) or \
-            n < (x[-1] - x[0]) * _THIN_COLUMNS * _THIN_SAMPLES:
-        return run
-    if not (np.isfinite(y).all() and (x[1:] >= x[:-1]).all()):
+    if not (_is_dense(x) and np.isfinite(y).all()):
         return run
     column = np.floor((x - x[0]) * _THIN_COLUMNS)
     starts = np.flatnonzero(np.concatenate(((True,), column[1:] != column[:-1])))
@@ -648,6 +650,36 @@ def _thin_out(run):
         first = np.concatenate(((True,), group[at][1:] != group[at][:-1]))
         picks.append(index[at[first]])
     return run[np.unique(np.concatenate(picks))]
+
+
+def _is_dense(x) -> bool:
+    """Whether the pixel positions *x* go from left to right with many samples per column."""
+    return bool(len(x) >= _THIN_FROM and np.isfinite(x[0]) and np.isfinite(x[-1])
+                and len(x) >= (x[-1] - x[0]) * _THIN_COLUMNS * _THIN_SAMPLES and (x[1:] >= x[:-1]).all())
+
+
+def _fill_columns(p, x, low, high, col):
+    """Fill between *low* and *high* over the pixel positions *x*, one rectangle per pixel column.
+
+    Pieces narrower than a pixel cover the middle of one only now and then, and which sample was
+    seen was chance. A column shows all of its samples, from the lowest to the highest, as the line
+    over them does. Returns which pieces ``x[k] .. x[k + 1]`` are longer than a column and remain
+    to be drawn, or ``None``, with nothing drawn, when *x* has few samples per column.
+    """
+    if not (_is_dense(x) and np.isfinite(low).all() and np.isfinite(high).all()):
+        return None
+    column = np.floor(x)
+    starts = np.flatnonzero(np.concatenate(((True,), column[1:] != column[:-1])))
+    top, bottom = np.minimum.reduceat(low, starts), np.maximum.reduceat(high, starts)
+    at = column[starts]
+    joined = np.flatnonzero(at[1:] == at[:-1] + 1.0)  # up to the first sample of the next column
+    follows = starts[joined + 1]
+    top[joined], bottom[joined] = np.minimum(top[joined], low[follows]), np.maximum(bottom[joined], high[follows])
+    cull = _cull_rect()
+    seen = (at < cull[2]) & (at + 1.0 > cull[0]) & (top < cull[3]) & (bottom > cull[1]) & (bottom > top)
+    if seen.any():
+        _fill_rects(p, np.column_stack((at, top, np.ones(len(at)), bottom - top))[seen], col)
+    return column[1:] > column[:-1] + 1.0
 
 
 def _render_line_strip_scalar(pts, col, colors, weight: float, skip_nan: bool, dash=None) -> None:
@@ -732,15 +764,60 @@ def _render_line_segments1(pts, col, colors, weight) -> None:
 def _render_line_segments2(pts1, pts2, col, colors, weight) -> None:
     """``RendererLineSegments2``."""
     p = _dl().p
+    w = _weight(weight)
+    if np is not None and colors is None:
+        n = min(len(pts1), len(pts2))
+        a, b = (_transform_points(pts if len(pts) == n else pts[:n]) for pts in (pts1, pts2))
+        _render_segments(p, a, b, w, col)
+        return
     t = _transformer()
     cull = _cull_rect()
-    w = _weight(weight)
     for prim in range(min(len(pts1), len(pts2))):
         a = t(*pts1[prim])
         b = t(*pts2[prim])
         if not _overlaps(cull, a[0], a[1], b[0], b[1]):
             continue
         _line(p, a[0], a[1], b[0], b[1], w, colors[prim] if colors is not None else col)
+
+
+def _render_segments(p, a, b, w: float, col) -> None:
+    """The lines ``a[k] -> b[k]`` in pixels that lie in the plot, in one call."""
+    seen = _overlaps_array(_cull_rect(), a[:, 0], a[:, 1], b[:, 0], b[:, 1])
+    a, b = a[seen], b[seen]
+    if len(a) >= _THIN_FROM and I.rgba(col)[3] == 255:
+        for k in (0, 1):  # all vertical, or all horizontal
+            if (a[:, k] == b[:, k]).all():
+                a, b = _join_overlapping(a, b, k)
+                break
+    if len(a):
+        _segments(p, a, b, w, col)
+
+
+def _join_overlapping(a, b, k: int):
+    """Parallel lines (``a[:, k] == b[:, k]``) with those in one column joined where they overlap."""
+    other = 1 - k
+    column = np.floor(a[:, k] * _THIN_COLUMNS)
+    low, high = np.minimum(a[:, other], b[:, other]), np.maximum(a[:, other], b[:, other])
+    order = np.lexsort((low, column))
+    column, low, high, at = column[order], low[order], high[order], a[order, k]
+    # the furthest end so far, column by column: a column lies above all of the one before it
+    lift = (column - column[0]) * (high.max() - low.min() + 1.0)
+    reach = np.maximum.accumulate(high + lift)
+    begins = np.concatenate(((True,), low[1:] + lift[1:] > reach[:-1]))
+    starts = np.flatnonzero(begins)
+    a, b = np.empty((len(starts), 2)), np.empty((len(starts), 2))
+    a[:, k] = b[:, k] = at[starts]
+    a[:, other], b[:, other] = low[starts], np.maximum.reduceat(high, starts)
+    return a, b
+
+
+def _distinct(P):
+    """The rows of the pixel positions *P* that differ by a third of a pixel, the last of each."""
+    cells = np.floor(P * _THIN_COLUMNS).astype(np.int64)
+    cells -= cells.min(axis=0)
+    key = cells[:, 0] * (int(cells[:, 1].max()) + 1) + cells[:, 1]
+    _keys, last = np.unique(key[::-1], return_index=True)
+    return np.sort(len(P) - 1 - last)
 
 
 def _emit_rects(p, a, b, col) -> None:
@@ -766,6 +843,9 @@ def _render_bars(pts1, pts2, half, horizontal: bool, fill_col, fill_colors, line
                  line_colors, weight, rend_fill: bool, rend_line: bool) -> None:
     """``RendererBarsFillV/H`` and ``RendererBarsLineV/H``."""
     p = _dl().p
+    if np is not None and rend_fill and not rend_line and fill_colors is None:
+        _render_plain_bars(p, pts1, pts2, half, 1 if horizontal else 0, fill_col)
+        return
     t = _transformer()
     cull = _cull_rect()
     for prim in range(min(len(pts1), len(pts2))):
@@ -797,6 +877,38 @@ def _render_bars(pts1, pts2, half, horizontal: bool, fill_col, fill_colors, line
             _rect_line(p, xmin, ymin, xmax, ymax, weight, c)
 
 
+def _render_plain_bars(p, pts1, pts2, half: float, k: int, col) -> None:
+    """Bars of one colour without an outline, in one call; *k* is the direction of their width."""
+    n = min(len(pts1), len(pts2))
+    if not n:
+        return
+    ends = [np.array(getattr(pts, "array", pts), dtype=float).reshape(-1, 2)[:n] for pts in (pts1, pts2)]
+    level = bool((ends[1][:, 1 - k] == ends[1][0, 1 - k]).all())  # all stand on one line
+    ends[0][:, k] += half
+    ends[1][:, k] -= half
+    a, b = (_transform_points(end) for end in ends)
+    with np.errstate(invalid="ignore"):
+        width = np.abs(a[:, k] - b[:, k])
+        grow = np.where(width < 1.0, (1.0 - width) / 2.0, 0.0)  # no bar is thinner than a pixel
+        side = np.where(a[:, k] > b[:, k], 1.0, -1.0)
+        a[:, k] += side * grow
+        b[:, k] += np.where(b[:, k] > a[:, k] - side * grow, 1.0, -1.0) * grow
+        low, high = np.minimum(a, b), np.maximum(a, b)
+        cull = _cull_rect()
+        seen = ((low[:, 1] < cull[3]) & (high[:, 1] > cull[1]) & (low[:, 0] < cull[2]) & (high[:, 0] > cull[0])
+                & ~np.isnan(low).any(axis=1))
+    low, high = low[seen], high[seen]
+    if level and len(low) >= _THIN_FROM and np.isfinite(low).all() and np.isfinite(high).all():
+        # bars that cover the same columns and stand on one line: the longest covers the others
+        cells = np.floor(np.column_stack((low[:, k], high[:, k])) * _THIN_COLUMNS)
+        order = np.lexsort((cells[:, 1], cells[:, 0]))
+        cells, low, high = cells[order], low[order], high[order]
+        starts = np.flatnonzero(np.concatenate(((True,), (cells[1:] != cells[:-1]).any(axis=1))))
+        low, high = np.minimum.reduceat(low, starts), np.maximum.reduceat(high, starts)
+    if len(low):
+        _fill_rects(p, np.concatenate((low, high - low), axis=1), col)
+
+
 def _rect_line(p, x0, y0, x1, y1, weight, col) -> None:
     """``PrimRectLine``: a rectangle outline *inside* the rect, ``weight`` thick."""
     w = max(float(weight), 0.0)
@@ -819,6 +931,8 @@ def _render_stairs(pts, pre: bool, col, colors, weight) -> None:
     hw = _weight(weight) * 0.5
     if np is not None:
         P = _transform_points(pts)
+        if colors is None:
+            P = _thin_out(P)
         a, b = P[:-1], P[1:]
         whole = np.isfinite(P).all(axis=1)
         drawn = np.flatnonzero(_overlaps_array(cull, a[:, 0], a[:, 1], b[:, 0], b[:, 1]) & whole[:-1] & whole[1:])
@@ -872,6 +986,9 @@ def _render_stairs_shaded(pts, pre: bool, col, colors) -> None:
         P = _transform_points(pts)
         Y0 = _transform_points([(0.0, 0.0)])[0, 1]
         a, b = P[:-1], P[1:]
+        left = _fill_columns(p, P[:, 0], np.minimum(P[:, 1], Y0), np.maximum(P[:, 1], Y0), col)
+        if left is not None:
+            a, b = a[left], b[left]
         ys = b[:, 1] if pre else a[:, 1]
         pmin = np.column_stack((np.minimum(a[:, 0], b[:, 0]), np.minimum(Y0, ys)))
         pmax = np.column_stack((np.maximum(a[:, 0], b[:, 0]), np.maximum(Y0, ys)))
@@ -923,6 +1040,12 @@ def _render_shaded(pts1, pts2, col, colors) -> None:
         return
     cull = _cull_rect()
     P11, P12, P21, P22 = P1[:-1], P2[:-1], P1[1:], P2[1:]
+    if (P1[:, 0] == P2[:, 0]).all():
+        left = _fill_columns(_dl().p, P1[:, 0], np.minimum(P1[:, 1], P2[:, 1]), np.maximum(P1[:, 1], P2[:, 1]), col)
+        if left is not None:
+            P11, P12, P21, P22 = P11[left], P12[left], P21[left], P22[left]
+            if not len(P11):
+                return
     xs = np.stack((P11[:, 0], P12[:, 0], P21[:, 0], P22[:, 0]))
     ys = np.stack((P11[:, 1], P12[:, 1], P21[:, 1], P22[:, 1]))
     seen = ((ys.min(axis=0) < cull[3]) & (ys.max(axis=0) > cull[1])
@@ -1089,6 +1212,11 @@ def render_markers(pts, marker: int, rend_fill: bool, fill, rend_line: bool, lin
             with np.errstate(invalid="ignore"):
                 inside = ((P[:, 0] >= c0) & (P[:, 0] <= c2) & (P[:, 1] >= c1) & (P[:, 1] <= c3))
             visible_arr = P[inside]
+            if len(visible_arr) >= _THIN_FROM and all(
+                    c is None or I.rgba(c)[3] == 255 for c, shape in ((fill, fill_shape), (line, line_shape))
+                    if shape is not None):
+                # of opaque markers on one place only the last is seen
+                visible_arr = visible_arr[_distinct(visible_arr)]
             visible_pts = list(zip(visible_arr[:, 0].tolist(), visible_arr[:, 1].tolist()))
         else:
             visible_pts = []
@@ -1541,7 +1669,7 @@ def _ref_points(xs, yref):
             plot = gp.current_plot
             ya = plot.axes[plot.current_y]
             ref = ya.range_min if ref == -math.inf else ya.range_max
-        return [(x, ref) for x in xs]
+        return _points(xs, [ref] * len(xs))
     return pts
 
 
@@ -1562,8 +1690,8 @@ def plot_shaded(label_id: str, xs, ys=None, *args, **kw) -> None:
             spec = _spec_from(tail, kw)
             count = tail["count"]
             xs_ = _values(xs, count, spec.offset, spec.stride)
-            pts1 = list(zip(xs_, _values(ys, count, spec.offset, spec.stride)))
-            pts2 = list(zip(xs_, _values(ys2, count, spec.offset, spec.stride)))
+            pts1 = _points(xs_, _values(ys, count, spec.offset, spec.stride))
+            pts2 = _points(xs_, _values(ys2, count, spec.offset, spec.stride))
             _plot_shaded_ex(label_id, pts1, lambda: pts2, spec, pts2)
             return
         kw.pop("ys2", None)
@@ -1571,7 +1699,7 @@ def plot_shaded(label_id: str, xs, ys=None, *args, **kw) -> None:
         spec = _spec_from(tail, kw)
         count = tail["count"]
         xs_ = _values(xs, count, spec.offset, spec.stride)
-        pts1 = list(zip(xs_, _values(ys, count, spec.offset, spec.stride)))
+        pts1 = _points(xs_, _values(ys, count, spec.offset, spec.stride))
         yref = float(tail["yref"])
     else:
         if ys is not None:
@@ -1582,9 +1710,9 @@ def plot_shaded(label_id: str, xs, ys=None, *args, **kw) -> None:
         count = tail["count"]
         ys_ = _values(xs, count, spec.offset, spec.stride)
         xs_ = _lin(len(ys_), float(tail["xscale"]), float(tail["xstart"]))
-        pts1 = list(zip(xs_, ys_))
+        pts1 = _points(xs_, ys_)
         yref = float(tail["yref"])
-    fit2 = [] if math.isinf(yref) else [(x, yref) for x in xs_]
+    fit2 = [] if math.isinf(yref) else _points(xs_, [yref] * len(xs_))
     _plot_shaded_ex(label_id, pts1, _ref_points(xs_, yref), spec, fit2)
 
 
@@ -1602,7 +1730,14 @@ def _plot_bars_ex(label_id, pts1, pts2, size, horizontal, spec) -> None:
     half = size * 0.5
 
     def fitter(xa, ya):
-        for i in range(min(len(pts1), len(pts2))):
+        n = min(len(pts1), len(pts2))
+        if np is not None and n:
+            for pts, sign in ((pts1, -1.0), (pts2, 1.0)):
+                corners = np.array(getattr(pts, "array", pts), dtype=float).reshape(-1, 2)[:n]
+                corners[:, 1 if horizontal else 0] += sign * half
+                _fit_points(xa, ya, corners)
+            return
+        for i in range(n):
             (x1, y1), (x2, y2) = pts1[i], pts2[i]
             if horizontal:
                 y1 -= half
@@ -1671,11 +1806,11 @@ def plot_bars(label_id: str, xs, *args, ys=None, count=None, bar_size=None, shif
         vals = _values(xs, count, spec.offset, spec.stride)
         pos = _lin(len(vals), 1.0, shift)
         if horizontal:
-            pts1 = list(zip(vals, pos))
-            pts2 = [(0.0, y) for y in pos]
+            pts1 = _points(vals, pos)
+            pts2 = _points([0.0] * len(pos), pos)
         else:
-            pts1 = list(zip(pos, vals))
-            pts2 = [(x, 0.0) for x in pos]
+            pts1 = _points(pos, vals)
+            pts2 = _points(pos, [0.0] * len(pos))
     else:
         xs_ = _values(xs, count, spec.offset, spec.stride)
         ys_ = _values(ys, count, spec.offset, spec.stride)
@@ -1685,8 +1820,8 @@ def plot_bars(label_id: str, xs, *args, ys=None, count=None, bar_size=None, shif
                 ys_ = [y + shift for y in ys_]
             else:
                 xs_ = [x + shift for x in xs_]
-        pts1 = list(zip(xs_, ys_))
-        pts2 = [(0.0, y) for y in ys_] if horizontal else [(x, 0.0) for x in xs_]
+        pts1 = _points(xs_, ys_)
+        pts2 = _points([0.0] * len(ys_), ys_) if horizontal else _points(xs_, [0.0] * len(xs_))
     _plot_bars_ex(label_id, pts1, pts2, bar_size, horizontal, spec)
 
 
@@ -1754,6 +1889,22 @@ def plot_bar_groups(label_ids, values, item_count: int, group_count: int, group_
 # --------------------------------------------------------------------------- #
 # [SECTION] PlotErrorBars
 # --------------------------------------------------------------------------- #
+def _render_error_bars(p, a, b, horizontal: bool, w: float, col, half: float) -> None:
+    """The bars ``a[k] -> b[k]`` in pixels, with a whisker *half* to each side at both ends."""
+    sound = np.isfinite(a).all(axis=1) & np.isfinite(b).all(axis=1)
+    if half > 0.0:
+        cull = _cull_rect()
+        ends = np.concatenate((a[sound], b[sound]))
+        ends = ends[(ends[:, 0] > cull[0] - half - w) & (ends[:, 0] < cull[2] + half + w)
+                    & (ends[:, 1] > cull[1] - half - w) & (ends[:, 1] < cull[3] + half + w)]
+        if len(ends) >= _THIN_FROM and I.rgba(col)[3] == 255:
+            ends = ends[_distinct(ends)]
+        reach = np.array([w * 0.5, half] if horizontal else [half, w * 0.5])
+        if len(ends):
+            _fill_rects(p, np.concatenate((ends - reach, np.broadcast_to(2.0 * reach, ends.shape)), axis=1), col)
+    _render_segments(p, a[sound], b[sound], w, col)
+
+
 def plot_error_bars(label_id: str, xs, ys, err, *args, **kw) -> None:
     """``PlotErrorBars``::
 
@@ -1777,7 +1928,13 @@ def plot_error_bars(label_id: str, xs, ys, err, *args, **kw) -> None:
     ps = _values(pos, count, spec.offset, spec.stride)
     n = min(len(xs_), len(ys_), len(ns), len(ps))
     horizontal = has_flag(spec.flags, I.ERROR_BARS_FLAGS_HORIZONTAL)
-    if horizontal:
+    if np is not None:
+        middle = np.column_stack([np.asarray(v[:n], dtype=float) for v in (xs_, ys_)]).reshape(-1, 2)
+        p_pos, p_neg = middle.copy(), middle
+        with np.errstate(invalid="ignore", over="ignore"):  # an endless bar at an endless value is not drawn
+            p_pos[:, 0 if horizontal else 1] += np.asarray(ps[:n], dtype=float)
+            p_neg[:, 0 if horizontal else 1] -= np.asarray(ns[:n], dtype=float)
+    elif horizontal:
         p_pos = [(xs_[i] + ps[i], ys_[i]) for i in range(n)]
         p_neg = [(xs_[i] - ns[i], ys_[i]) for i in range(n)]
     else:
@@ -1799,6 +1956,10 @@ def plot_error_bars(label_id: str, xs, ys, err, *args, **kw) -> None:
             half = sp.size * 0.5
             rend_whisker = sp.size > 0
             w = sp.line_weight
+            if np is not None:
+                _render_error_bars(p, _transform_points(p_neg), _transform_points(p_pos), horizontal, w, col,
+                                   half if rend_whisker else 0.0)
+                return
             for i in range(n):
                 p1 = t(*p_neg[i])
                 p2 = t(*p_pos[i])
@@ -1838,16 +1999,16 @@ def plot_stems(label_id: str, xs, ys=None, *args, **kw) -> None:
         vals = _values(xs, count, spec.offset, spec.stride)
         lin = _lin(len(vals), float(tail["scale"]), float(tail["start"]))
         if horizontal:
-            mark = list(zip(vals, lin))
-            base = [(ref, y) for y in lin]
+            mark = _points(vals, lin)
+            base = _points([ref] * len(lin), lin)
         else:
-            mark = list(zip(lin, vals))
-            base = [(x, ref) for x in lin]
+            mark = _points(lin, vals)
+            base = _points(lin, [ref] * len(lin))
     else:
         xs_ = _values(xs, count, spec.offset, spec.stride)
         ys_ = _values(ys, count, spec.offset, spec.stride)
-        mark = list(zip(xs_, ys_))
-        base = [(ref, y) for y in ys_] if horizontal else [(x, ref) for x in xs_]
+        mark = _points(xs_, ys_)
+        base = _points([ref] * len(ys_), ys_) if horizontal else _points(xs_, [ref] * len(xs_))
     if begin_item_ex(label_id, _fitter2(mark, base), spec, spec.line_color, spec.marker, "line"):
         if len(mark) <= 0:
             end_item()
@@ -2410,19 +2571,49 @@ def plot_histogram_2d(label_id: str, xs, ys, count=None, x_bins: int = I.BIN_STU
 # --------------------------------------------------------------------------- #
 # [SECTION] PlotDigital
 # --------------------------------------------------------------------------- #
-def _plot_digital_ex(label_id, pts, spec) -> None:
+def _state_changes(points):
+    """The samples of *points* that make a difference to the bars of a digital plot.
+
+    Left out are those beside the plot, those between two equal ones (inside one bar anyway) and,
+    where many lie in one pixel column, all but the highest: the bars stand on one line.
+    """
+    if np is None or len(points) < 8:
+        return points
+    P = np.asarray(points, dtype=float)
+    plot = gp.current_plot
+    x = plot.axes[plot.current_x].plot_to_pixels_array(P[:, 0])
+    if np.isfinite(P).all() and np.isfinite(x).all() and (x[1:] >= x[:-1]).all():
+        cull = _cull_rect()
+        first = max(int(np.searchsorted(x, cull[0])) - 1, 0)
+        last = int(np.searchsorted(x, cull[2], side="right")) + 1
+        x, P = x[first:last], P[first:last]
+        if _is_dense(x):
+            column = np.floor(x * _THIN_COLUMNS)
+            starts = np.flatnonzero(np.concatenate(((True,), column[1:] != column[:-1])))
+            P = np.concatenate((np.column_stack((P[starts, 0], np.maximum.reduceat(P[:, 1], starts))), P[-1:]))
+    y = P[:, 1]
+    keep = np.ones(len(y), dtype=bool)
+    keep[1:-3] = (y[1:-3] != y[:-4]) | (y[1:-3] != y[2:-2])
+    return list(map(tuple, P[keep].tolist()))
+
+
+def _plot_digital_ex(label_id, points, spec) -> None:
     if begin_item(label_id, spec, spec.fill_color):
         s = _snapshot()
 
         def render():
             sp = s.spec
-            if len(pts) <= 1 or not s.render_fill:
+            if len(points) <= 1 or not s.render_fill:
                 return
             plot = gp.current_plot
             xa, ya = plot.axes[plot.current_x], plot.axes[plot.current_y]
             t = _transformer()
             p = _dl().p
             pix_y_max = 0
+            pts = _state_changes(points)
+            if pts is not points:  # the place of the next item goes by all samples, seen or not
+                heights = [v for _x, v in points[:-1] if math.isfinite(v)]
+                pix_y_max = int(max(sp.size, min(sp.size * max(0.0, *heights, 0.0), 1e6)) + gp.style.digital_spacing)
             d1 = list(pts[0])
             i = 0
             n = len(pts)

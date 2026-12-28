@@ -508,6 +508,20 @@ def fill_rects(p: "Painter", rects, colour: Colour) -> None:
         p.fill_rect(x, y, w, h, colour)
 
 
+def segments(p: "Painter", a, b, width: float, colour: Colour) -> None:
+    """Draw many separate lines ``a[k] -> b[k]`` (arrays ``(n, 2)``) of one width and colour.
+
+    One call for the bars of an error bar plot or the stems of a stem plot; as :func:`line` for
+    each on a painter without a ``segments`` of its own.
+    """
+    fast = getattr(p, "segments", None)
+    if callable(fast):
+        fast(a, b, width, colour)
+        return
+    for (x0, y0), (x1, y1) in zip(a.tolist(), b.tolist()):
+        line(p, x0, y0, x1, y1, width, colour)
+
+
 def fill_triangles(p: "Painter", triangles, colour: Colour) -> None:
     """Fill many triangles at once: ``triangles`` is ``(n, 3, 2)``.
 
