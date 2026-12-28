@@ -103,6 +103,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import pathlib
 import sys
@@ -490,6 +491,42 @@ def save_states(states: dict, path) -> bool:
     except Exception:  # noqa: BLE001
         logger.debug("emtk.docking: could not save the layout to %s", path, exc_info=True)
         return False
+
+
+def sound_state(state: dict) -> dict:
+    """*state* (:meth:`DockManager.state`) without the parts that are not what they should be.
+
+    A layout file is written by hand, by an older version, or cut short by a full disk. What is
+    wrong in it costs that part its place, never the program its start.
+    """
+    def names(value: Any) -> list:
+        return [k for k in value if isinstance(k, str)] if isinstance(value, (list, tuple)) else []
+
+    def numbers(value: Any) -> bool:
+        return all(isinstance(v, (int, float)) and math.isfinite(v) for v in value)
+
+    def table(name: str) -> dict:
+        value = state.get(name)
+        return value if isinstance(value, dict) else {}
+
+    good = dict(state)
+    good["splits"] = {k: v for k, v in table("splits").items() if numbers([v])}
+    good["regions"] = {k: {**v, "tabs": names(v.get("tabs")), "selected": next(iter(names([v.get("selected")])), None)}
+                       for k, v in table("regions").items() if isinstance(v, dict)}
+    good["windows"] = {}
+    for key, value in table("windows").items():
+        if not isinstance(value, dict):
+            continue
+        entry = dict(value)
+        if entry.get("dock") is not None and not isinstance(entry["dock"], str):
+            del entry["dock"]
+        box = entry.get("box")
+        if box is not None and not (isinstance(box, (list, tuple)) and len(box) == 4 and numbers(box) and min(box[2:]) > 0):
+            del entry["box"]
+        good["windows"][key] = entry
+    good["z"] = names(state.get("z"))
+    good["extras"] = table("extras")
+    return good
 
 
 class LayoutStore:
@@ -1752,13 +1789,20 @@ class DockManager:
         if self._dirty or any(
                 state.get(key) for key in ("layout", "splits", "regions", "windows", "z", "extras")):
             self._default_layout_locked = True
-        self._saved = state
+        self._saved = state = sound_state(state)
         if "layout" in state and isinstance(state["layout"], dict):
-            new_layout = self._deserialize_node(state["layout"])
-            if new_layout is not None:
-                declared = {name for name, region in self.regions.items() if region.workspace}
-                self.layout = new_layout
+            declared = {name for name, region in self.regions.items() if region.workspace}
+            before = self.layout
+            try:
+                new_layout = self._deserialize_node(state["layout"])
+                if new_layout is not None:
+                    self.layout = new_layout
+                    self._reindex()
+            except (TypeError, ValueError, KeyError, AttributeError) as error:
+                logger.warning("the saved dock layout cannot be read (%s); the default one is used", error)
+                new_layout, self.layout = None, before
                 self._reindex()
+            if new_layout is not None:
                 # A layout saved before the application declared its workspace still gets it.
                 for name in declared:
                     if name in self.regions:
