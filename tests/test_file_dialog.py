@@ -129,7 +129,7 @@ def test_the_listing_is_filtered_case_insensitively_and_hides_dotfiles(folder):
 def test_clicking_a_file_and_open_returns_its_path(folder):
     dialog = FileDialog(filters=[("Raw (.dat)", ["*.dat"])], directory=str(folder))
     drive = _Driver(dialog)
-    drive.click("📄 a.dat")
+    drive.click("a.dat")
     assert dialog.selection == ["a.dat"]
     assert drive.click("Open") == [os.path.join(str(folder), "a.dat")]
 
@@ -138,11 +138,11 @@ def test_multiselect_toggles_and_returns_every_selected_path(folder):
     dialog = FileDialog(filters=[("Raw (.dat)", ["*.dat"])], directory=str(folder),
                         multiselect=True)
     drive = _Driver(dialog)
-    drive.click("📄 a.dat")
-    drive.click("📄 b.DAT", mods=COMMAND)
-    drive.click("📄 a.dat", mods=COMMAND)
+    drive.click("a.dat")
+    drive.click("b.DAT", mods=COMMAND)
+    drive.click("a.dat", mods=COMMAND)
     assert dialog.selection == ["b.DAT"]
-    drive.click("📄 a.dat", mods=COMMAND)
+    drive.click("a.dat", mods=COMMAND)
     assert sorted(drive.click("Open")) == sorted(
         [os.path.join(str(folder), "a.dat"), os.path.join(str(folder), "b.DAT")])
 
@@ -162,9 +162,9 @@ def test_cancel_returns_false(folder):
 def test_folders_are_entered_and_left(folder):
     dialog = FileDialog(directory=str(folder))
     drive = _Driver(dialog)
-    drive.click("📁 sub")
+    drive.click("sub")
     assert dialog.directory == str(folder), "one click selects a folder, as in a file manager"
-    drive.click("📁 sub", double=True)
+    drive.click("sub", double=True)
     assert dialog.directory == str(folder / "sub")
     drive.click(folder.name)                      # the folder above, in the path
     assert dialog.directory == str(folder)
@@ -184,7 +184,7 @@ def test_a_double_click_takes_the_file(folder):
     dialog = FileDialog(filters=[("Session (.mat)", ["*.mat"])], directory=str(folder))
     drive = _Driver(dialog)
     drive.frame()
-    pos = drive.where("📄 d.mat")
+    pos = drive.where("d.mat")
     drive.io.mouse_pos = drive.io.mouse_clicked_pos[0] = pos
     drive.io.mouse_down[0] = drive.io.mouse_clicked[0] = True
     drive.io.mouse_double_clicked[0] = True
@@ -197,12 +197,12 @@ def test_a_long_listing_scrolls(tmp_path):
     dialog = FileDialog(directory=str(tmp_path))
     drive = _Driver(dialog)
     drive.frame()
-    assert "📄 f00.dat" in drive.painter.strings and "📄 f79.dat" not in drive.painter.strings
-    drive.io.mouse_pos = drive.where("📄 f03.dat")
+    assert "f00.dat" in drive.painter.strings and "f79.dat" not in drive.painter.strings
+    drive.io.mouse_pos = drive.where("f03.dat")
     for _ in range(30):
         drive.io.mouse_wheel = -1.0
         drive.frame()
-    assert "📄 f79.dat" in drive.painter.strings and "📄 f00.dat" not in drive.painter.strings
+    assert "f79.dat" in drive.painter.strings and "f00.dat" not in drive.painter.strings
 
 
 def test_folder_mode_lists_folders_and_takes_the_one_selected(folder):
@@ -210,9 +210,9 @@ def test_folder_mode_lists_folders_and_takes_the_one_selected(folder):
     dialog = FileDialog("Burst analysis folder", mode="folder", directory=str(folder))
     driver = _Driver(dialog)
     driver.frame()
-    assert "📄 a.dat" not in driver.painter.strings
-    assert "📁 sub" in driver.painter.strings and "Choose" in driver.painter.strings
-    driver.click("📁 sub")
+    assert "a.dat" not in driver.painter.strings
+    assert "sub" in driver.painter.strings and "Choose" in driver.painter.strings
+    driver.click("sub")
     assert dialog.selection == ["sub"]
     assert driver.click("Choose") == [str(folder / "sub")]
 
@@ -220,7 +220,7 @@ def test_folder_mode_lists_folders_and_takes_the_one_selected(folder):
 def test_folder_mode_takes_the_folder_shown_when_none_is_selected(folder):
     dialog = FileDialog("Working path", mode="folder", directory=str(folder))
     driver = _Driver(dialog)
-    driver.click("📁 sub", double=True)                  # a double click enters
+    driver.click("sub", double=True)                  # a double click enters
     assert dialog.directory == str(folder / "sub")
     assert driver.click("Choose") == [str(folder / "sub")]
 
@@ -235,7 +235,7 @@ def test_a_click_that_navigates_away_does_not_hold_the_pointer(folder):
     """The entered folder's entry is gone on the release; the next click works."""
     dialog = FileDialog("Open", directory=str(folder))
     driver = _Driver(dialog)
-    driver.click("📁 sub", double=True)
+    driver.click("sub", double=True)
     assert dialog.directory == str(folder / "sub")
     driver.click(folder.name)
     assert dialog.directory == str(folder)
@@ -422,7 +422,7 @@ def test_copy_puts_the_chosen_path_on_the_clipboard(folder, monkeypatch):
     driver.frame()
     driver.key(ord("C"), "c", COMMAND)
     assert captured == [str(folder)] and "Path copied." in driver.painter.strings
-    driver.click("📄 a.dat")
+    driver.click("a.dat")
     driver.key(ord("C"), "c", COMMAND)
     assert captured[-1] == str(folder / "a.dat")
     dialog.mode, dialog.filename = "save", "out"
@@ -560,7 +560,7 @@ def test_a_slow_folder_does_not_hold_the_frame(folder, monkeypatch):
     answer.set()
     dialog.refresh()
     driver.frame()
-    assert "📄 a.dat" in driver.painter.strings and not dialog.reading
+    assert "a.dat" in driver.painter.strings and not dialog.reading
 
 
 def test_a_folder_that_cannot_be_read_says_why_and_back_works(folder):
@@ -583,7 +583,7 @@ def test_favourites_and_recent_folders_are_offered_and_kept(folder, tmp_path_fac
     driver = _Driver(dialog)
     driver.click("☆")
     assert places.favourites() == [str(folder)]
-    driver.click("📄 a.dat")
+    driver.click("a.dat")
     assert driver.click("Open")
     assert places.recent() == [str(folder)]
     driver.click("Project")
@@ -631,7 +631,7 @@ def test_the_places_give_way_in_a_narrow_window(folder):
         emtk.begin("dialog", (0.0, 0.0, 300.0, 300.0))
         dialog.draw()
         emtk.end()
-    assert "Places" not in painter.strings and "📄 a.dat" in painter.strings
+    assert "Places" not in painter.strings and "a.dat" in painter.strings
     assert "Places" in _strings(dialog)
 
 

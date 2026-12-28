@@ -260,13 +260,13 @@ class _Rows(TableModel):
 
     def value(self, index: int, key: str):
         entry = self.entries[index]
-        if key == "name":
-            return f"{'📁' if entry.is_dir else '📄'} {entry.name}"
+        if key == "icon":
+            return "📁" if entry.is_dir else "📄"
         if key == "size":
             return size_text(entry.size)
         if key == "modified":
             return "" if entry.mtime is None else time.strftime("%Y-%m-%d %H:%M", time.localtime(entry.mtime))
-        return entry.name          # the row's identity
+        return entry.name          # "name", and "id": the row's identity
 
     def sorted_rows(self, indices, key, descending):
         rows = self.entries
@@ -285,7 +285,8 @@ _LISTING = {
     "options": {
         "source": "_rows", "row_key": "id", "sort": {"key": "name"},
         "columns": [
-            {"key": "name", "title": mark("Name", domain="emtk"), "min_width": 230},
+            {"key": "name", "title": mark("Name", domain="emtk"), "min_width": 230,
+             "icon_key": "icon"},
             {"key": "size", "title": mark("Size", domain="emtk"), "width": 78, "align": "right",
              "collapse_order": 2},
             {"key": "modified", "title": mark("Modified", domain="emtk"), "width": 130, "align": "right",

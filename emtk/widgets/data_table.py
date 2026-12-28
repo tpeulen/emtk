@@ -78,6 +78,9 @@ table needs them and neither dialect had them:
 ``display: "script"`` on a column
     ``_{…}`` / ``^{…}`` in the cell text are drawn as sub- and superscripts
     (``w_{z} [nm]``), see :mod:`emtk.script_text`;
+``icon_key`` on a column
+    the record field holding a pictogram, drawn before the cell's text; the text
+    itself stays what it is, for the filter, the clipboard and the sort;
 ``delete_call``
     called with the selected record when Delete (or Backspace) is pressed;
 ``context_call``
@@ -350,6 +353,8 @@ class TableColumn:
     choices: tuple = ()
     #: Force a filter field in this column's selector, even for short lists.
     filter_choices: bool = False
+    #: The record field holding a pictogram drawn before the text; empty for none.
+    icon_key: str = ""
 
     def shown_title(self) -> str:
         """The title in the active language: measured and drawn, never :attr:`title`.
@@ -394,6 +399,7 @@ class TableColumn:
             call=str(spec.get("call", "") or ""),
             choices=_choices(spec.get("choices")),
             filter_choices=bool(spec.get("filter_choices", False)),
+            icon_key=str(spec.get("icon_key", "") or ""),
         )
 
     def choice_label(self, value: Any) -> Optional[str]:
@@ -631,6 +637,8 @@ class DataTable:
     CELL_PAD_X = 3.0
     #: Indent per tree level, and the room of the disclosure triangle.
     TREE_INDENT = 12.0
+    #: Room for a column's ``icon_key`` pictogram and its gap, in line heights.
+    ICON_SLOT = 1.3
 
     def __init__(
         self,
@@ -1314,6 +1322,8 @@ class DataTable:
                 value = self.value(index, column.key)
                 numeric = numeric or (_is_number(value) and not isinstance(value, (bool, _np_bool())))
                 indent = self._indent(index) if column is first else 0.0
+                if column.icon_key:
+                    indent += self.ICON_SLOT * p.line_height()
                 text = column.text(value)
                 shown_w = script_width(p, text) if column.display == "script" else p.text_width(text)
                 widest = max(widest, shown_w + pad * 2.0 + 1.0 + indent)
@@ -1598,6 +1608,11 @@ class DataTable:
                                  text, colour)
                 col_x += width
                 continue
+            icon = self.value(index, column.icon_key) if column.icon_key else ""
+            if icon:
+                p.text(col_x + self.CELL_PAD_X + indent, y + 1.0, text_h, text_h,
+                       ALIGN_VCENTER | ALIGN_LEFT, str(icon), colour)
+                indent += self.ICON_SLOT * p.line_height()
             shown = fit_text(p, text, width - self.CELL_PAD_X * 2.0 - indent)
             if shown != text:
                 self._elided[(index, column.key)] = text

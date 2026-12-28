@@ -120,3 +120,44 @@ def test_records_and_arrays_still_filter():
     table.set_arrays({"a": ["p", "q"], "b": [3.0, 4.0]})
     table.filter.set_text("q")
     assert table.order() == [1]
+
+
+class _Files(TableModel):
+    """Names with an icon beside them, and an order of the model's own."""
+
+    names = ("run10", "run2", "run1")
+
+    def keys(self):
+        return ("name",)
+
+    def row_count(self):
+        return len(self.names)
+
+    def value(self, index, key):
+        return "📄" if key == "icon" else self.names[index]
+
+    def sorted_rows(self, indices, key, descending):
+        return sorted(indices, key=lambda i: int(self.names[i][3:]), reverse=descending)
+
+
+def test_a_model_may_order_its_rows_itself():
+    table = DataTable([TableColumn("name")])
+    table.set_model(_Files())
+    assert table.order() == [0, 1, 2]
+    table.sort_by("name")
+    assert table.order() == [2, 1, 0]
+    table.sort_by("name")
+    assert table.order() == [0, 1, 2]
+
+
+def test_an_icon_stands_before_the_text_and_is_no_part_of_it():
+    from emtk.testing import RecordingPainter
+
+    table = DataTable([TableColumn.from_spec({"key": "name", "icon_key": "icon"})])
+    table.set_model(_Files())
+    painter = RecordingPainter()
+    table.draw(painter, 0.0, 0.0, 200.0, 120.0)
+    at = {text: x for x, _y, _w, _h, _align, text, *_rest in painter.texts}
+    assert at["run10"] >= at["📄"] + painter.line_height(), "the text starts after the icon"
+    table.filter.field.text = "📄"
+    assert table.order() == [], "the filter looks at the text"
