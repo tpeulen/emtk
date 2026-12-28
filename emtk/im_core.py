@@ -441,6 +441,11 @@ class Style:
     #: theme needs it, since a white field on a pale window has no edge. A style made
     #: without one takes the theme's (``emtk.style.FRAME_BORDER_SIZE``, :mod:`emtk.theme`).
     frame_border_size: float = field(default_factory=lambda: _default_frame_border())
+    #: ``WindowPadding``: the room between the outline of a window and its content, left and
+    #: right, above and below. Zero, unlike the reference: the caller places a window and its
+    #: box is the content's. ``push_style_var("window_padding", (8.0, 6.0))`` before ``begin``
+    #: sets one window in. A menu bar still runs from edge to edge.
+    window_padding: tuple[float, float] = (0.0, 0.0)
     #: ``WindowBorderSize``: the outline of a window's box (1, as the reference).
     window_border_size: float = 1.5
     #: Offset of the shadow rectangle, in logical pixels.
@@ -542,6 +547,8 @@ class _Window:
     was_active: bool = False
     hidden: bool = False
     no_mouse_inputs: bool = False
+    #: What :attr:`Style.window_padding` left between the box and the content this frame.
+    padding: tuple[float, float] = (0.0, 0.0)
     #: Where the next item goes, and how far the content reaches.
     scroll: tuple[float, float] = (0.0, 0.0)
     content_size: tuple[float, float] = (0.0, 0.0)
@@ -1418,7 +1425,13 @@ class Context:
         self.current_window = window
         self._child.append((self.layout, self.clip_rect))
         self.clip_rect = window.box
-        self.layout = Layout(self.p, *window.box, style=self.layout.style)
+        x, y, w, h = window.box
+        pad_x, pad_y = (max(float(v), 0.0) for v in self.style.window_padding)
+        if not window.auto_resize:      # one that follows its content grows to hold both
+            pad_x, pad_y = min(pad_x, 0.5 * w), min(pad_y, 0.5 * h)
+        window.padding = (pad_x, pad_y)
+        self.layout = Layout(self.p, x + pad_x, y + pad_y, max(w - 2.0 * pad_x, 0.0),
+                             max(h - 2.0 * pad_y, 0.0), style=self.layout.style)
         if not flags & _WF.NO_BACKGROUND and self.style.window_shadow_size > 0:
             sx, sy, sw, sh = window.box
             offset = self.style.window_shadow_size
@@ -1453,7 +1466,7 @@ class Context:
                    max(self.layout.content_height(), 1.0))
         window.content_size = reached
         if window.auto_resize:
-            width, height = reached
+            width, height = (v + 2.0 * pad for v, pad in zip(reached, window.padding))
             if window.size_min:
                 width = max(width, window.size_min[0])
                 height = max(height, window.size_min[1])

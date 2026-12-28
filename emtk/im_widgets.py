@@ -3220,8 +3220,16 @@ def begin_menu_bar() -> bool:
     """
     ctx = _ctx()
     ctx.push_id("##menubar")
-    cursor = ctx.layout.cursor
-    avail_w, _ = ctx.layout.avail()
+    window = ctx.current_window
+    pad_x, pad_y = window.padding if window is not None else (0.0, 0.0)
+    if pad_y and ctx.layout.cursor[1] == window.box[1] + pad_y:
+        # at the top of its window, over the padding
+        set_cursor_screen_pos((ctx.layout.cursor[0], window.box[1]))
+    else:
+        pad_y = 0.0
+    cursor = (ctx.layout.cursor[0] - pad_x, ctx.layout.cursor[1])
+    avail_w = ctx.layout.avail()[0] + 2.0 * pad_x
+    ctx._menu_bar_pad = (pad_x, pad_y)
     h = _frame_height(ctx)
     ctx.draw.add_rect_filled(
         (cursor[0], cursor[1]),
@@ -3246,9 +3254,12 @@ def end_menu_bar() -> None:
         # without spending a blank line the way a bare new_line would.
         bar_height = max(ctx.layout.cursor[1] - rect[1], _frame_height(ctx))
         y = rect[1] + bar_height
-        ctx.draw.add_line((rect[0], y), (rect[0] + ctx.layout.avail()[0] + (ctx.layout.cursor[0] - rect[0]), y),
-                          _col(Col.BORDER), 1.0)
+        pad_x, pad_y = getattr(ctx, "_menu_bar_pad", (0.0, 0.0))
+        right = ctx.layout.cursor[0] + ctx.layout.avail()[0] + pad_x
+        ctx.draw.add_line((rect[0], y), (right, y), _col(Col.BORDER), 1.0)
         ctx.layout.new_line()
+        if pad_y:
+            set_cursor_screen_pos((ctx.layout.cursor[0], ctx.layout.cursor[1] + pad_y))
     ctx._menu_bar_first = True
     ctx.pop_id()
 
