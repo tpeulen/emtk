@@ -1474,6 +1474,8 @@ class DataTable:
             self._draw_row(p, position, order[position], columns, order, x, row_y, row_h)
             row_y += row_h
         p.pop_clip()
+        # over the rows: their fills reach the edge and would leave the outline in pieces
+        p.stroke_rect(x, shown_top, list_w, max(body_h - pin, 1.0), _style.BORDER)
         if bar_w:
             self.bar.draw(p, x + list_w, shown_top, max(body_h - pin, 1.0))
         if self._hbar_box is not None:
@@ -1498,7 +1500,7 @@ class DataTable:
 
     def _draw_filter(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         field = self.filter.field
-        p.stroke_rect(x, y, w, h, _style.GOLD if self.filter_focused else _style.BORDER, _style.TRACK_BG)
+        p.stroke_rect(x, y, w, h, _style.GOLD if self.filter_focused else _style.BORDER, _style.FRAME_BG)
         p.push_clip(x, y, w, h)
         if field.text:
             self._filter_xs = paint_field(p, field, x, y, w, h, _style.TEXT,
@@ -1661,9 +1663,7 @@ class DataTable:
         bx, by = x + (w - side) / 2.0, y + (h - side) / 2.0
         p.stroke_rect(bx, by, side, side, _style.BORDER, _style.FRAME_BG)
         if on:
-            inset = max(2.0, side * 0.22)
-            p.fill_rect(bx + inset, by + inset, side - 2 * inset, side - 2 * inset,
-                        _style.CHECK_MARK)
+            _style.check_mark(p, bx, by, side, _style.CHECK_MARK)
 
     def _draw_editor(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         """The cell being typed into: a field with a caret."""

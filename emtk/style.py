@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -148,7 +149,10 @@ __all__ = [
     "role_for",
     "parse_colour",
     "relative_luminance",
+    "check_mark",
     "contrast_ratio",
+    "elide",
+    "composite",
     "is_dark",
     "most_readable",
     "ambient_colours",
@@ -198,15 +202,18 @@ CHECK_MARK = (66, 150, 250, 255)
 # ImGuiCol_SliderGrab / SliderGrabActive
 SLIDER_GRAB = (61, 133, 224, 255)
 SLIDER_GRAB_ACTIVE = (66, 150, 250, 255)
-# ImGuiCol_Button and its two states
+# ImGuiCol_Button and its two states. The reference's two states are its accent blue at full
+# strength, on which TEXT reaches 2.5:1 and 3.0:1: the label of the button under the pointer was
+# the hardest to read on the window. Same hue, dark enough for 4.5:1.
 BUTTON = (66, 150, 250, 102)
-BUTTON_HOVERED = (66, 150, 250, 255)
-BUTTON_ACTIVE = (15, 135, 250, 255)
+BUTTON_HOVERED = (46, 107, 180, 255)
+BUTTON_ACTIVE = (15, 104, 200, 255)
 # ImGuiCol_Header* -- selectables, tree nodes, collapsing headers, the
-# highlight behind a selected row.
+# highlight behind a selected row. The two states are less opaque than the reference's (204 and
+# 255), for the same reason as the button's.
 HEADER = (66, 150, 250, 79)
-HEADER_HOVERED = (66, 150, 250, 204)
-HEADER_ACTIVE = (66, 150, 250, 255)
+HEADER_HOVERED = (66, 150, 250, 140)
+HEADER_ACTIVE = (66, 150, 250, 171)
 # ImGuiCol_Separator (the reference aliases this to Border) and the two
 # states a *draggable* separator has. A plain rule never leaves the first,
 # but a splitter is a control: without somewhere to say "you are on it" and
@@ -230,8 +237,8 @@ TABLE_ROW_BG = (25, 25, 28, 220)
 TABLE_ROW_BG_ALT = (34, 34, 38, 220)
 #: Header captions of a painted table (emtk's gold, as the chrome's headers).
 TABLE_HEADER_TEXT = GOLD
-# ImGuiCol_TextLink (the reference aliases this to HeaderActive)
-TEXT_LINK = HEADER_ACTIVE
+# ImGuiCol_TextLink
+TEXT_LINK = (66, 150, 250, 255)
 # ImGuiCol_TextSelectedBg
 TEXT_SELECTED_BG = (66, 150, 250, 89)
 # ImGuiCol_DragDropTarget
@@ -240,7 +247,7 @@ DRAG_DROP_TARGET = (255, 255, 0, 230)
 NAV_CURSOR = (66, 150, 250, 255)
 #: The wash a modal popup lays over everything behind it. The reference calls
 #: this ``ModalWindowDimBg``.
-MODAL_DIM_BG = (204, 204, 204, 89)
+MODAL_DIM_BG = (0, 0, 0, 120)
 #: Blur what lies behind a modal window (a question, a modal menu) as well as washing it
 #: with :data:`MODAL_DIM_BG`: the window in front is the only thing in focus. A user
 #: preference, not part of a theme (:func:`emtk.backdrop.set_modal_blur`).
@@ -275,8 +282,8 @@ THUMB = (66, 150, 250, 240)
 #: instead. The gold reads at a glance over a scene of arbitrary colour,
 #: which a second blue does not.
 THUMB_HELD = (255, 200, 90, 240)
-#: :data:`HEADER_HOVERED` at alpha 180.
-ROW_SEL = (66, 150, 250, 180)
+#: Near :data:`HEADER_HOVERED`, a little stronger.
+ROW_SEL = (66, 150, 250, 165)
 #: emtk's tick is **green**; the reference's :data:`CHECK_MARK` is the
 #: accent blue. Green separates "this is on" from "this is selected", which
 #: share a colour in the reference.
@@ -534,8 +541,83 @@ def tab_cap(widths, room: float, floor: float) -> float:
     return max(cap, floor)
 
 
+#: A path at the end of a text: a root, a name, another separator (``C:\\data\\``, ``~/runs/``).
+_PATH = re.compile(r"(?:^|(?<=\s))(?:[A-Za-z]:[\\/]|\\\\|~?/|\.{1,2}/)[^\s/\\]+[\\/]")
+
+
+def elide(measure, text: str, room: float, start: bool | None = None) -> str:
+    """*text*, or as much of it as fits in *room* pixels, with an ellipsis for the rest.
+
+    The one place in emtk that shortens text. A letter is never parted from its accents, nor an
+    emoji from its modifiers, and a text of any length costs no more than one line of it.
+
+    Parameters
+    ----------
+    measure : callable
+        ``measure(text) -> width``.
+    text : str
+        The text, one line.
+    room : float
+        Width available. Without room for the ellipsis alone the answer is ``""``.
+    start : bool, optional
+        ``True`` keeps the end of the text, ``False`` its beginning. By default the beginning,
+        but of a path the end: the file name tells it from the others. Words before a path
+        (``Folder: /data/runs/m000.ptu``) stay when they leave room for a part of the path.
+    """
+    # Half a pixel of slack: a column sized to exactly the widest label comes back through float
+    # arithmetic as 41.99999999999999 against a 42.0 label, and the label lost its last letter.
+    room += 0.5
+    if not text or room <= 0.5:
+        return "" if room <= 0.5 else text
+    most = int(room) + 64           # no letter is narrower than a pixel
+    if len(text) <= most and measure(text) <= room:
+        return text
+    if measure("\u2026") > room:
+        return ""
+    if start is None:
+        path = _PATH.search(text, 0, most)
+        words = text[:path.start()] if path else ""
+        left = room - (measure(words) if words else 0.0)
+        if path and left >= 0.4 * room:
+            return words + elide(measure, text[path.start():], left - 0.5, start=True)
+    whole = text
+    text = text[-most:] if start else text[:most]
+    lo, hi = 0, len(text)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        shown = "\u2026" + text[len(text) - mid:] if start else text[:mid].rstrip() + "\u2026"
+        if measure(shown) <= room:
+            lo = mid
+        else:
+            hi = mid - 1
+    if start:
+        cut = len(text) - lo
+        while cut < len(text) and _joins(text[cut]):
+            cut += 1
+        return "\u2026" + text[cut:]
+    while 0 < lo < len(whole) and (_joins(whole[lo]) or ord(whole[lo - 1]) == 0x200D):
+        lo -= 1
+    return text[:lo].rstrip() + "\u2026"
+
+
+def _joins(letter: str) -> bool:
+    """Whether *letter* belongs to the one before it: an accent, a variation or skin-tone mark."""
+    code = ord(letter)
+    return (code in (0x200D, 0xFE0E, 0xFE0F) or 0x1F3FB <= code <= 0x1F3FF
+            or unicodedata.combining(letter) != 0)
+
+
+def check_mark(p, x: float, y: float, side: float, colour: Colour) -> None:
+    """The tick of a checked box, menu row or table cell, in the square at ``x, y``."""
+    from .painter import polyline  # noqa: PLC0415
+
+    pad = side * 0.25
+    polyline(p, [(x + pad, y + side * 0.52), (x + side * 0.43, y + side - pad * 1.05),
+                 (x + side - pad, y + pad * 1.1)], max(side * 0.125, 1.5), colour)
+
+
 def fit_text(p, label: str, room: float) -> str:
-    """``label`` shortened with a trailing dot until it fits ``room``.
+    """``label`` shortened with an ellipsis until it fits ``room``: :func:`elide` with a painter.
 
     The painter clips nothing by itself, so a caption wider than its column is
     drawn straight over the neighbouring one -- which reads as a layout bug
@@ -555,18 +637,7 @@ def fit_text(p, label: str, room: float) -> str:
     str
         The text, or as much of it as fits.
     """
-    # Half a pixel of slack: a column sized to exactly the widest label comes
-    # back through float arithmetic as 41.99999999999999 against a 42.0 label,
-    # and the widest entry of every menu lost its last letter to a dot.
-    if room <= 0.0:
-        return ""  # no room: the whole label would be drawn over the neighbour
-    if p.text_width(label) <= room + 0.5:
-        return label
-    for cut in range(len(label) - 1, 0, -1):
-        short = label[:cut] + "."
-        if p.text_width(short) <= room + 0.5:
-            return short
-    return ""
+    return elide(p.text_width, label, room)
 
 
 #: ``%.0%`` and friends: a percentage, written the way the value reads rather
@@ -685,6 +756,12 @@ def contrast_ratio(a: Colour, b: Colour) -> float:
     la, lb = relative_luminance(a), relative_luminance(b)
     hi, lo = max(la, lb), min(la, lb)
     return (hi + 0.05) / (lo + 0.05)
+
+
+def composite(over: Colour, under: Colour) -> tuple[int, int, int, int]:
+    """The opaque colour seen where *over* (with its alpha) lies on the opaque *under*."""
+    a = (over[3] if len(over) > 3 else 255) / 255.0
+    return (*(int(round(over[i] * a + under[i] * (1.0 - a))) for i in range(3)), 255)
 
 
 def is_dark(colour: Colour) -> bool:
@@ -846,8 +923,12 @@ class ButtonRole:
             object.__setattr__(self, name, parse_colour(getattr(self, name)))
 
     def disabled_fill(self, neutral: Colour) -> tuple[int, int, int, int]:
-        """*neutral* (the theme's button colour) with :attr:`disabled_share` of :attr:`fill`, opaque."""
-        mixed = lerp_colour(neutral, self.fill, self.disabled_share)
+        """The grey of *neutral* (the theme's button colour) with :attr:`disabled_share` of
+        :attr:`fill`, opaque. A grey, not the neutral blue itself: with that, a disabled red
+        button was purple and a disabled green one teal."""
+        r, g, b = neutral[:3]
+        grey = (0.3 * r + 0.59 * g + 0.11 * b) * (neutral[3] if len(neutral) > 3 else 255) / 255.0
+        mixed = lerp_colour((int(grey),) * 3, self.fill, self.disabled_share)
         return (mixed[0], mixed[1], mixed[2], 255)
 
 
@@ -870,22 +951,22 @@ class ThemedButtonRole:
 #: white text keeps its contrast; hover darkens there and lightens on the dark theme.
 BUTTON_ROLES: dict[str, ThemedButtonRole] = {
     "primary": ThemedButtonRole(
-        dark=ButtonRole((38, 104, 196), (44, 112, 206), (28, 88, 170)),
-        light=ButtonRole((25, 103, 210), (21, 90, 190), (13, 71, 161)),
+        dark=ButtonRole((32, 94, 180), (44, 112, 206), (24, 76, 148)),
+        light=ButtonRole((25, 103, 210), (14, 80, 174), (10, 60, 138)),
     ),
     "success": ThemedButtonRole(
-        dark=ButtonRole((28, 120, 56), (34, 134, 64), (24, 104, 48)),
-        light=ButtonRole((30, 126, 58), (26, 112, 52), (20, 96, 44)),
+        dark=ButtonRole((24, 108, 50), (34, 134, 64), (18, 86, 40)),
+        light=ButtonRole((30, 126, 58), (20, 98, 44), (14, 76, 34)),
     ),
     "danger": ThemedButtonRole(
-        dark=ButtonRole((156, 52, 52), (172, 60, 60), (136, 44, 44)),
-        light=ButtonRole((176, 48, 48), (158, 40, 40), (136, 32, 32)),
+        dark=ButtonRole((146, 46, 46), (178, 62, 62), (116, 36, 36)),
+        light=ButtonRole((176, 48, 48), (144, 34, 34), (112, 24, 24)),
     ),
     # an action that holds or interrupts without ending (Pause): amber, dark enough for
     # white text on both themes
     "warning": ThemedButtonRole(
-        dark=ButtonRole((150, 94, 8), (162, 102, 12), (132, 82, 6)),
-        light=ButtonRole((156, 92, 0), (142, 84, 0), (124, 72, 0)),
+        dark=ButtonRole((134, 82, 6), (162, 102, 12), (108, 66, 4)),
+        light=ButtonRole((156, 92, 0), (124, 72, 0), (98, 56, 0)),
     ),
 }
 #: Other spellings a spec may use for a role.

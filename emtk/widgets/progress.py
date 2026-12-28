@@ -350,9 +350,4 @@ class ProgressOverlay:
     @staticmethod
     def _fit(painter, text: str, limit: float) -> str:
         """Trim *text* with an ellipsis until it fits *limit*."""
-        if painter.text_width(text) <= limit:
-            return text
-        trimmed = text
-        while trimmed and painter.text_width(trimmed + "…") > limit:
-            trimmed = trimmed[:-1]
-        return (trimmed + "…") if trimmed else ""
+        return style.fit_text(painter, text, limit)

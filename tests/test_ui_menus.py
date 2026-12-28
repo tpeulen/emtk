@@ -16,6 +16,7 @@ class RecordingPainter:
 
     def __init__(self) -> None:
         self.fills: list[tuple] = []
+        self.triangles: list[tuple] = []
         self.strokes: list[tuple] = []
         self.strings: list[str] = []
         self.clips: list[tuple] = []
@@ -25,6 +26,9 @@ class RecordingPainter:
 
     def stroke_rect(self, x, y, w, h, edge, fill=None) -> None:
         self.strokes.append((x, y, w, h, edge, fill))
+
+    def fill_triangle(self, a, b, c, colour) -> None:
+        self.triangles.append((a, b, c, colour))
 
     def gradient_rect(self, x, y, w, h, stops, edge=None) -> None:
         self.fills.append((x, y, w, h, stops[0] if stops else None))

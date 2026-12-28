@@ -96,42 +96,9 @@ _disc = disc
 
 
 def _check_mark(p: Painter, x: float, y: float, size: float, colour: Colour) -> None:
-    """Draw a tick as a staircase of small squares.
-
-    The reference's ``RenderCheckMark`` is two thick line segments -- a short
-    one down-right and a long one up-right. There is no line operation and no
-    rotation, so each segment is walked in even steps and a square of the
-    segment's thickness is stamped at every step. At checkbox sizes the
-    staircase is what a rasterised diagonal looks like anyway.
-
-    Parameters
-    ----------
-    p : Painter
-        Where to draw.
-    x, y : float
-        Top-left of the square the tick is inscribed in.
-    size : float
-        Side of that square.
-    colour : Colour
-        Tick colour.
-    """
-    if size <= 0.0:
-        return
-    thickness = max(size / 5.0, 1.0)
-    span = size - thickness * 0.5
-    left = x + thickness * 0.25
-    top = y + thickness * 0.25
-    third = span / 3.0
-    # The three corners of the tick, in the reference's proportions.
-    ax, ay = left, top + span - 1.5 * third
-    bx, by = left + third, top + span - 0.5 * third
-    cx, cy = left + 3.0 * third, top + span - 2.5 * third
-    for (x0, y0, x1, y1, steps) in ((ax, ay, bx, by, 3), (bx, by, cx, cy, 6)):
-        for index in range(steps + 1):
-            t = index / float(steps)
-            px = x0 + (x1 - x0) * t
-            py = y0 + (y1 - y0) * t
-            p.fill_rect(px - thickness * 0.5, py - thickness * 0.5, thickness, thickness, colour)
+    """The tick of :func:`emtk.style.check_mark`, inscribed in the square at ``x, y``."""
+    if size > 0.0:
+        _style.check_mark(p, x - size * 0.5, y - size * 0.5, size * 2.0, colour)
 
 
 def _arrow(

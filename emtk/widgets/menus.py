@@ -310,24 +310,6 @@ class PopupPress(NamedTuple):
 _IGNORED = PopupPress(None, False, False)
 
 
-def _ellipsize(p: Painter, text: str, room: float) -> str:
-    """*text*, or its longest prefix plus "…" that fits in *room*.
-
-    Half a pixel of slack, as :func:`emtk.style.fit_text` has, so a row sized
-    to exactly its label does not lose its last letter to float arithmetic.
-    """
-    if p.text_width(text) <= room + 0.5:
-        return text
-    lo, hi = 0, len(text)
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        if p.text_width(text[:mid].rstrip() + "…") <= room + 0.5:
-            lo = mid
-        else:
-            hi = mid - 1
-    return text[:lo].rstrip() + "…" if lo else "…"
-
-
 def _wrap(p: Painter, text: str, room: float) -> list[str]:
     """*text* broken into lines no wider than *room*: at spaces where it can,
     mid-word where a word alone is wider."""
@@ -717,7 +699,7 @@ class MenuItem:
 
         colour = style.TEXT if self.enabled else style.TEXT_DISABLED
         label = self.display_label
-        shown = _ellipsize(p, label, room)
+        shown = style.fit_text(p, label, room)
         left = x + PAD + _draw_icon(p, self.icon, self.column_icon_width, x + PAD, y, h, colour)
         if self.marks and self.enabled:
             _draw_marked(p, left, y, room, h, shown, label, self.marks, colour)
@@ -730,12 +712,8 @@ class MenuItem:
                    ALIGN_VCENTER | ALIGN_RIGHT, self.shortcut, dim)
 
         if self.checked:
-            # A filled square, not a "✓": the painter has no polyline, and a
-            # glyph the atlas has not baked draws as nothing at all -- a tick
-            # that is silently absent is worse than one that is a square.
-            side = mark_w * 0.5
-            p.fill_rect(mark_left + (mark_w - side) * 0.5, y + (h - side) * 0.5,
-                        side, side, style.CHECK_MARK)
+            style.check_mark(p, mark_left, y + (h - mark_w) * 0.5, mark_w,
+                             style.CHECK_MARK if self.enabled else colour)
 
     def _shortcut_width(self, p: Painter) -> float:
         return max(self.column_shortcut_width,
@@ -1669,7 +1647,7 @@ class Popup:
         if not self.query:
             p.fill_rect(x + PAD, y + 3.0, 1.0, max(h - 6.0, 1.0), style.TEXT)
             p.text(x + PAD + 2.0, y, room, h, ALIGN_VCENTER | ALIGN_LEFT,
-                   _ellipsize(p, FILTER_PLACEHOLDER, room), style.DIM)
+                   style.fit_text(p, FILTER_PLACEHOLDER, room), style.DIM)
             return
         field = self.filter_field
         full, at = field.text, field.cursor

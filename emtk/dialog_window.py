@@ -223,9 +223,15 @@ class DialogWindow:
         on_button = False
         for label, text, bw in zip(labels, shown, widths):
             _w.set_cursor_screen_pos((bx, y + (self.HEADER_H - bh) / 2.0))
+            closing = label == "×"
+            if closing:         # a mark on the title bar, as on a docked window, not a button to press
+                _w.push_style_color(_core.Col.BUTTON, (0, 0, 0, 0))
+                _w.push_style_var("frame_border_size", 0.0)
             if _w.button(f"{text}##{self.key}.header.{label}", (bw, bh)):
-                pressed = "close" if label == "×" else label
-            if label == "×":
+                pressed = "close" if closing else label
+            if closing:
+                _w.pop_style_var()
+                _w.pop_style_color()
                 _w.set_item_tooltip(tr("Close this window (Escape).", domain="emtk"))
             on_button = on_button or _w.is_item_hovered()
             bx += bw + 4.0

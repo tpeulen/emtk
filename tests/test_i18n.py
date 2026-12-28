@@ -46,7 +46,8 @@ def test_text_and_progress_widgets_use_the_application_catalog():
             im.text_disabled("Ready")
             im.text_wrapped("Ready")
             im.progress_bar(0.5, (120, 20), "Ready")
-        assert painter.strings.count("Bereit") == 5
+        # on the half-filled bar twice: each half in the colour that reads on it
+        assert painter.strings.count("Bereit") == 6
     finally:
         i18n.set_locale("en")
 

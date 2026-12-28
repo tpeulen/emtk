@@ -2639,10 +2639,9 @@ class DockManager:
             tw = wanted
             shown_title = title
             if wanted < full_tw:
-                from .widgets.menus import _ellipsize  # noqa: PLC0415
+                from .style import fit_text  # noqa: PLC0415
 
-                avail_text_w = max(wanted - extra_w, 0.0)
-                shown_title = _ellipsize(ctx.p, title, avail_text_w)
+                shown_title = fit_text(ctx.p, title, max(wanted - extra_w, 0.0))
             tab = (cursor, y + 1.0, tw, th - 1.0)
             rects.append((key, tab))
 
