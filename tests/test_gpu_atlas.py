@@ -137,16 +137,57 @@ def test_an_image_larger_than_the_atlas_is_stored_scaled_down():
     assert red == 200
 
 
-def test_a_full_grown_atlas_halves_the_newcomer():
+def test_images_that_do_not_fit_share_a_full_grown_atlas():
     atlas = ImageAtlas(16, 16, max_size=16)
     keep = _solid(16, 12, 10)
     atlas.region(keep)
     newcomer = _solid(16, 16, 90)
     assert atlas.region(newcomer) is not None
-    w, h, value = _texels(atlas, newcomer)
-    assert (w, h) == (8, 8) or (w <= 16 and h <= 4)
-    assert value == 90
-    assert _texels(atlas, keep) == (16, 12, 10)
+    assert _texels(atlas, newcomer) == (8, 8, 90)
+    assert _texels(atlas, keep) == (8, 6, 10)
+
+
+def test_no_image_is_lost_when_far_more_are_shown_than_fit():
+    """Sixteen filled the atlas to the last texel; every further one was drawn as a blank box."""
+    atlas = ImageAtlas(64, 64, max_size=64)
+    shown = [_solid(16, 16, 20 + 3 * i) for i in range(50)]
+    icon = _solid(2, 2, 7)
+    for image in (*shown, icon):
+        assert atlas.region(image) is not None
+    for image, value in (*((image, 20 + 3 * i) for i, image in enumerate(shown)), (icon, 7)):
+        w, h, stored = _texels(atlas, image)
+        assert stored == value
+        assert w * h >= (4 if image is icon else 16), "a small sign keeps its size, the pictures give way"
+
+
+def test_a_reduced_image_gets_its_size_back_when_the_others_have_gone():
+    import gc
+
+    atlas = ImageAtlas(64, 64, max_size=64)
+    kept, others = _solid(32, 32, 50), [_solid(32, 32, 100 + i) for i in range(12)]
+    for image in (kept, *others):
+        atlas.region(image)
+    assert _texels(atlas, kept)[:2] < (32, 32)
+    before = atlas.version
+    for image in (kept, *others):
+        atlas.region(image)
+    assert atlas.version == before, "nothing is packed again while nothing changes"
+    del others, image
+    gc.collect()
+    atlas.region(kept)
+    assert _texels(atlas, kept) == (32, 32, 50)
+
+
+def test_a_repack_moves_the_stored_texels_and_takes_a_new_revision_afterwards():
+    atlas = ImageAtlas(32, 32, max_size=32)
+    image, dead = _solid(8, 8, 40), _solid(8, 16, 90)
+    atlas.region(dead)
+    atlas.region(image)
+    image.fill((77, 77, 77, 255))                  # changed, and not drawn since
+    atlas.forget(dead)
+    assert atlas._repack()
+    atlas.region(image)
+    assert _texels(atlas, image) == (8, 8, 77)
 
 
 def test_a_stored_size_survives_a_repack():

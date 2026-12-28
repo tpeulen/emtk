@@ -379,11 +379,13 @@ class ImageAtlas:
     image that has died (or been :meth:`forget`-ten) is reused by the next
     one that fits, and when the shelves run out the live images are packed
     again. Then the atlas **grows** (each side doubled, up to *max_size*),
-    and last the newcomer is stored at a reduced size (halved until it
-    fits). A real image is therefore never declined: declining drew it as
-    a tinted -- for a white tint, blank white -- rectangle, which is what a
-    documentation page of screenshots wider than 1024 px showed. Only a
-    handle that is not an image at all is declined.
+    and last images are stored at a reduced size: the newcomer, or the live
+    ones that are larger than it, halved until all fit. They get their own
+    size back when others have gone. A real image is therefore never
+    declined: declining drew it as a tinted -- for a white tint, blank white
+    -- rectangle, which is what a documentation page of screenshots wider
+    than 1024 px showed. Only a handle that is not an image at all is
+    declined.
 
     Examples
     --------
@@ -440,6 +442,11 @@ class ImageAtlas:
         #: repacked when this is false, so a newcomer that cannot fit even after the
         #: repack does not repack again on every halving of its size.
         self._compact = True
+        #: Images stored smaller than they should be for want of room, with the value of
+        #: :attr:`_released` when they were last tried at a larger size.
+        self._reduced: dict = {}
+        #: How many images have gone so far: only then is there new room for the reduced ones.
+        self._released = 0
         #: ``(version, x, y, w, h)`` per write, newest last, capped at
         #: :data:`DIRTY_LOG` entries. A consumer further behind than the log
         #: goes is told "everything" rather than being told wrong; see
@@ -479,11 +486,15 @@ class ImageAtlas:
             # The id of a handle that has died, now worn by a new one.
             self._release(key)
             placed = None
+        if key in self._reduced and self._has_more_room(key, handle):
+            placed = None
         if placed is None:
             spot = self._place(int(width), int(height))
             if spot is None:
                 return None
             placed = (_ref(handle), revision - 1, *spot)
+            if (spot[2], spot[3]) != self._wanted(handle):
+                self._reduced[key] = self._released
             if (spot[2], spot[3]) != (int(width), int(height)):
                 _log.debug("image %dx%d stored at %dx%d (atlas %dx%d)", width, height,
                            spot[2], spot[3], self.width, self.height)
@@ -517,9 +528,11 @@ class ImageAtlas:
     def _release(self, key) -> None:
         """Give the spot of placement *key* back."""
         placed = self._placed.pop(key, None)
+        self._reduced.pop(key, None)
         if placed is not None:
             self._free.append(tuple(placed[2:]))
             self._compact = False
+            self._released += 1
 
     def _reap(self) -> None:
         """Release the spots of every image that has died since the last call."""
@@ -585,7 +598,8 @@ class ImageAtlas:
         room. In order: the spot of a dead image it fits in (the smallest
         such), then the shelf, then -- the atlas being full -- a repack of
         the images still alive (:meth:`_repack`), then a larger atlas
-        (:meth:`_grow`), then the same again at half the size.
+        (:meth:`_grow`), then the same again with the larger images stored
+        at half their size (:meth:`_shrink`), or this one if it is the largest.
 
         Reuse comes first because the common churn is one picture replaced
         by another of the same size -- a map redrawn with a new colour
@@ -596,14 +610,58 @@ class ImageAtlas:
         if width <= 0 or height <= 0:
             return None
         self._reap()
-        w, h = _fit(width, height, min(self.max_side, self.max_size))
+        w, h = last = _fit(width, height, min(self.max_side, self.max_size))
         while True:
             spot = self._fit_once(w, h)
             if spot is not None:
                 return spot
-            if w <= 1 and h <= 1:
+            if self._shrink(w * h):
+                w, h = last
+            elif w <= 1 and h <= 1:
                 return None
-            w, h = max(1, w // 2), max(1, h // 2)
+            else:
+                last = w, h
+                w, h = max(1, w // 2), max(1, h // 2)
+
+    def _wanted(self, handle) -> tuple[int, int]:
+        """The size *handle* is stored at when there is room."""
+        return _fit(int(handle.width), int(handle.height), min(self.max_side, self.max_size))
+
+    def _shrink(self, area: int) -> bool:
+        """Store the largest live images at half their size; whether any is larger than *area* texels."""
+        largest = max((p[4] * p[5] for p in self._placed.values()), default=0)
+        if largest <= max(area, 1):
+            return False
+        blocks = self._blocks()
+        for key, (ref, revision, x, y, w, h) in self._placed.items():
+            if w * h > area and 2 * w * h > largest:
+                self._placed[key] = (ref, revision, x, y, max(1, w // 2), max(1, h // 2))
+                self._reduced[key] = self._released
+        self._repack(force=True, blocks=blocks)
+        return True
+
+    def _blocks(self) -> dict:
+        """``key -> (revision, pixels)`` of the live images as they are stored now."""
+        return {key: (revision, self.pixels[y:y + h, x:x + w].copy())
+                for key, (_ref, revision, x, y, w, h) in self._placed.items()}
+
+    def _has_more_room(self, key, handle) -> bool:
+        """Whether a reduced image can be stored larger, others having gone; its spot is then free.
+
+        Up to half of the largest atlas is given out this way, so that what comes next still fits.
+        """
+        self._reap()
+        if self._reduced[key] == self._released:
+            return False
+        self._reduced[key] = self._released
+        placed = self._placed[key]
+        stored, (w, h) = placed[4] * placed[5], self._wanted(handle)
+        if self._live_area() - stored + w * h > self.max_size ** 2 // 2:
+            return False
+        del self._placed[key], self._reduced[key]
+        self._free.append(tuple(placed[2:]))
+        self._compact = False
+        return True
 
     def _fit_once(self, width: int, height: int):
         """Room for exactly *width* x *height*, making it if the atlas can; else ``None``."""
@@ -644,13 +702,14 @@ class ImageAtlas:
         np = _numpy()
         width = min(self.max_size, self.width * 2)
         height = min(self.max_size, self.height * 2)
+        blocks = self._blocks()
         self.pixels = np.zeros((height, width, 4), dtype=np.uint8)
         self.width, self.height = width, height
         self.version += 1
         self._log.clear()  # a consumer of the old size uploads everything
         # The live images packed again across the new width: left where they
         # were, the old shelves' right halves would stay empty for good.
-        self._repack(force=True)
+        self._repack(force=True, blocks=blocks)
         self._log.clear()
         _log.info("image atlas grew to %dx%d", width, height)
         return True
@@ -694,17 +753,20 @@ class ImageAtlas:
         self._shelf_x, self._shelf_y, self._shelf_h = x + width, y, max(h, height)
         return (x, y, width, height)
 
-    def _repack(self, force: bool = False) -> bool:
+    def _repack(self, force: bool = False, blocks: dict | None = None) -> bool:
         """Pack the live images again from the top left; whether anything was freed.
 
         Only when the shelf is full and there is dead space to win back.
-        The live images move -- each is rewritten at its new spot and so
+        The live images move -- each is written at its new spot, from the
+        texels stored so far (*blocks*, :meth:`_blocks`), and so
         reported dirty. QuadPainter holds current-frame handles and refreshes
         their UVs at vertex submission, so earlier quads use their new region
         in this frame rather than briefly sampling unrelated pixels.
         """
         if not self._free and not force:
             return False
+        if blocks is None:
+            blocks = self._blocks()
         live = sorted(self._placed.items(), key=lambda kv: -kv[1][5])
         self._placed.clear()
         self._free.clear()
@@ -712,11 +774,23 @@ class ImageAtlas:
         self._rows = []
         for key, (ref, _rev, _x, _y, w, h) in live:
             handle = ref()
-            spot = self._shelf(w, h)
-            if handle is None or spot is None:
+            if handle is None:
+                self._reduced.pop(key, None)
+                self._released += 1
                 continue
-            self._write(spot[0], spot[1], handle, w, h)
-            self._placed[key] = (ref, int(getattr(handle, "revision", 0)), *spot)
+            spot = self._shelf(w, h)
+            while spot is None and w * h > 1:  # these shelves waste more than the old ones did
+                w, h = max(1, w // 2), max(1, h // 2)
+                self._reduced[key] = self._released
+                spot = self._shelf(w, h)
+            if spot is None:
+                self._reduced.pop(key, None)
+                continue
+            revision, stored = blocks[key]
+            if stored.shape[:2] != (h, w):
+                stored = _resample(stored, w, h, getattr(handle, "filter", "linear") == "nearest")
+            self._store(spot[0], spot[1], stored)
+            self._placed[key] = (ref, revision, *spot)
         self._compact = True
         return True
 
@@ -732,15 +806,23 @@ class ImageAtlas:
         w = width if w is None else int(w)
         h = height if h is None else int(h)
         rgba = np.frombuffer(bytes(handle.px), dtype=np.uint8).reshape(height, width, 4)
-        alpha = rgba[:, :, 3:4].astype(np.uint16)
-        premultiplied = np.empty_like(rgba)
-        premultiplied[:, :, :3] = (rgba[:, :, :3].astype(np.uint16) * alpha // 255).astype(
-            np.uint8)
-        premultiplied[:, :, 3] = rgba[:, :, 3]
+        if rgba[:, :, 3].min() == 255:
+            premultiplied = rgba  # a map, a photograph, a camera picture: nothing to multiply
+        else:
+            alpha = rgba[:, :, 3:4].astype(np.uint16)
+            premultiplied = np.empty_like(rgba)
+            premultiplied[:, :, :3] = (rgba[:, :, :3].astype(np.uint16) * alpha // 255).astype(
+                np.uint8)
+            premultiplied[:, :, 3] = rgba[:, :, 3]
         if (w, h) != (width, height):
             premultiplied = _resample(premultiplied, w, h,
                                       getattr(handle, "filter", "linear") == "nearest")
-        self.pixels[y:y + h, x:x + w] = premultiplied
+        self._store(x, y, premultiplied)
+
+    def _store(self, x: int, y: int, texels) -> None:
+        """Put premultiplied *texels* at ``(x, y)`` and note the rectangle for the uploaders."""
+        h, w = texels.shape[:2]
+        self.pixels[y:y + h, x:x + w] = texels
         self.version += 1
         self._log.append((self.version, int(x), int(y), w, h))
         del self._log[:-DIRTY_LOG]

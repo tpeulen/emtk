@@ -754,10 +754,17 @@ class QuadPainter:
     def _refresh_image_uvs(self) -> None:
         """Finalize image regions after all this frame's atlas allocations."""
         resolve = self.image_uv_resolver
-        if not callable(resolve):
+        if not callable(resolve) or not (self._image_quads or self._image_triangles):
             return
-        for index, handle, uv0, uv1 in self._image_quads:
-            region = resolve(handle)
+        handles = [entry[1] for entry in (*self._image_quads, *self._image_triangles)]
+        regions = [resolve(handle) for handle in handles]
+        for _ in range(3):  # an image that finds its place only now may move the ones before it
+            settled, regions = regions, [resolve(handle) for handle in handles]
+            if settled == regions:
+                break
+        resolved = iter(regions)
+        for index, _handle, uv0, uv1 in self._image_quads:
+            region = next(resolved)
             start = index * FLOATS_PER_QUAD + 4
             if region is None:
                 u, v = self._solid_uv
@@ -769,8 +776,8 @@ class QuadPainter:
                 rv0 + max(uv0[1], 0) * (rv1 - rv0),
                 ru0 + min(uv1[0], 1) * (ru1 - ru0),
                 rv0 + min(uv1[1], 1) * (rv1 - rv0))
-        for block, handle, uvs in self._image_triangles:
-            region = resolve(handle)
+        for block, _handle, uvs in self._image_triangles:
+            region = next(resolved)
             if region is None:
                 block[:, 2:4] = self._solid_uv
                 continue
