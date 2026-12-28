@@ -137,6 +137,29 @@ number into, with optional ``-``/``+`` buttons and a printf format that
 decides both how the value is shown and how the typed string is read back.
 Also carries ``InputTextMultiline`` and ``InputTextWithHint``.
 
+The end of an edit
+~~~~~~~~~~~~~~~~~~
+
+A field reports every letter as a change. To use a value only once it is
+complete, ask the item that was drawn last:
+
+- ``im.is_item_active()`` is true while the field has the caret or a slider is
+  held,
+- ``im.is_item_deactivated_after_edit()`` is true in the one frame in which an
+  edited field is left, by Enter, Tab or a click elsewhere, or an edited slider
+  is let go.
+
+::
+
+    name = "Donor only"
+    painter = RecordingPainter()
+    with im.frame(painter, (0, 0, 300, 60)):
+        im.begin("Sample")
+        changed, name = im.input_text("name", name)
+        if im.is_item_deactivated_after_edit():
+            print("store", name)
+        im.end()
+
 Text editing shortcuts
 ----------------------
 
@@ -286,6 +309,34 @@ reordered, multi-sorted, frozen, clipped.
         im.end_table()
         im.end()
 
+A table with ``SCROLL_Y`` and a height scrolls inside that height, and
+``table_setup_scroll_freeze(0, 1)`` keeps its header in place. A height below
+zero leaves that much room under the table. ``ROW_BG`` shades every second
+row, and ``ListClipper`` draws only the rows in view::
+
+    from emtk.flags import TableFlags
+
+    painter = RecordingPainter()
+    with im.frame(painter, (0, 0, 300, 200)):
+        im.begin("Files")
+        flags = TableFlags.SCROLL_Y | TableFlags.ROW_BG
+        if im.begin_table("files", 2, flags, (0, -24)):
+            im.table_setup_scroll_freeze(0, 1)
+            im.table_setup_column("File")
+            im.table_setup_column("Photons")
+            im.table_headers_row()
+            for number in range(500):
+                im.table_next_row()
+                im.table_next_column()
+                im.text(f"m{number:03d}.ptu")
+                im.table_next_column()
+                im.text(f"{1000 * number}")
+            im.end_table()
+        im.text("500 files")
+        im.end()
+
+Tables do not scroll sideways: ``SCROLL_X`` and frozen columns have no effect.
+
 Declared tables
 ---------------
 
@@ -327,6 +378,8 @@ height of a plot or child region it then places at the cursor. Pointer and keybo
 the usual ``ImApp`` contract. Table cell editors and filters preserve the
 host-normalized keyboard modifiers: Ctrl+A (Command+A on macOS) selects all,
 and typing replaces the selection. Enter commits a cell; Escape cancels it.
+A table without rows shows the
+section's ``placeholder``, one sentence that says what would fill it.
 ``item_rects`` exposes the current named controls
 for tours and ``emtk.testing.Driver``. ``visible_rows`` remains accepted by the
 constructor; the form now scrolls with its window instead of limiting its rows.
@@ -514,19 +567,26 @@ Plot
 ----
 
 ``widgets.plot`` ports the implot ``BeginPlot`` / ``PlotLine`` /
-``EndPlot`` pattern as a context manager.
+``EndPlot`` pattern as a context manager, for a small plot in a panel. The
+numbers of the y axis stand left of the box: leave about 34 pixels there. For
+titles, zoom, log axes and everything else use :mod:`emtk.implot`.
 
 .. image:: _screenshots/plot.png
    :alt: A line plot with two series, gridlines and a legend
 
 ::
 
-    painter = RecordingPainter()
-    with im.frame(painter, (0, 0, 300, 200)):
-        im.begin("Plot")
-        im.end()
+    import math
 
-    assert painter is not None
+    from emtk.widgets.plot import begin_plot
+
+    xs = [i * 0.1 for i in range(96)]
+    painter = RecordingPainter()
+    with begin_plot(painter, 44, 10, 286, 180, show_ticks=True) as plot:
+        plot.line("sin", xs, [math.sin(x) for x in xs])
+        plot.line("cos", xs, [math.cos(x) * 0.6 for x in xs])
+
+    assert "sin" in painter.strings
 
 ImPlot
 ------

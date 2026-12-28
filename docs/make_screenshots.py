@@ -247,7 +247,9 @@ def plot(painter, box):
     from emtk.widgets.plot import begin_plot
 
     xs = [i * 0.1 for i in range(96)]
-    with begin_plot(painter, *box, show_ticks=True) as p:
+    x, y, w, h = box
+    # the numbers of the y axis stand left of the box, in a margin the caller leaves
+    with begin_plot(painter, x + 34.0, y, w - 34.0, h, show_ticks=True) as p:
         p.line("sin", xs, [math.sin(v) for v in xs])
         p.line("cos", xs, [math.cos(v) * 0.6 for v in xs])
 
