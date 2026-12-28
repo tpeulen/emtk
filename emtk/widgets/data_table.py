@@ -221,7 +221,7 @@ from ..keys import (
     mac_behaviors,
 )
 from ..layout import Fill
-from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Painter
+from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Painter, fill_convex
 from ..script_text import draw_script_text, script_width
 from ..style import fit_text
 from .basic import ScrollBar, TextInput
@@ -1640,19 +1640,19 @@ class DataTable:
                       None if on_fill is not None else _style.FRAME_BG)
         side = min(h * 0.32, 8.0)
         cx, cy = x + w - self.CELL_PAD_X - side, y + h / 2.0
-        p.fill_triangle((cx - side / 2.0, cy - side * 0.3), (cx + side / 2.0, cy - side * 0.3),
-                        (cx, cy + side * 0.4), on_fill if on_fill is not None else _style.TEXT)
+        fill_convex(p, ((cx - side / 2.0, cy - side * 0.3), (cx + side / 2.0, cy - side * 0.3),
+                        (cx, cy + side * 0.4)), on_fill if on_fill is not None else _style.TEXT)
 
     def _draw_disclosure(self, p: Painter, x: float, y: float, h: float, open_: bool) -> None:
         """The ▸ / ▾ of a parent row, drawn as a triangle (no glyph needed)."""
         side = min(self.TREE_INDENT - 6.0, h * 0.5)
         cy = y + h / 2.0
         if open_:
-            p.fill_triangle((x, cy - side * 0.35), (x + side, cy - side * 0.35),
-                            (x + side / 2.0, cy + side * 0.5), _style.TEXT)
+            fill_convex(p, ((x, cy - side * 0.35), (x + side, cy - side * 0.35),
+                            (x + side / 2.0, cy + side * 0.5)), _style.TEXT)
         else:
-            p.fill_triangle((x + side * 0.15, cy - side / 2.0), (x + side * 0.15, cy + side / 2.0),
-                            (x + side * 0.95, cy), _style.TEXT)
+            fill_convex(p, ((x + side * 0.15, cy - side / 2.0), (x + side * 0.15, cy + side / 2.0),
+                            (x + side * 0.95, cy)), _style.TEXT)
 
     @staticmethod
     def _draw_check(p: Painter, x: float, y: float, w: float, h: float, on: bool) -> None:

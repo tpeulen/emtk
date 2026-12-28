@@ -536,12 +536,49 @@ def _render_line_strip(pts, col, colors, weight: float, skip_nan: bool, dash=Non
         strokes = [np.concatenate((a[first:first + 1], b[first:last + 1])) for first, last in runs]
     else:
         strokes = [P[first:last + 2] for first, last in runs]
+    strokes = [_thin_out(run) for run in strokes]
     batch = getattr(p, "polylines", None)
     if callable(batch) and len(strokes) > 1:   # one call for a trace broken into many runs
         batch(strokes, w, col)
         return
     for run in strokes:
         _polyline(p, run, w, col)
+
+
+#: Columns per pixel that a dense trace keeps: the finest a screen shows, at three device pixels
+#: per point.
+_THIN_COLUMNS = 3.0
+#: A trace is thinned out from this many samples per column on.
+_THIN_SAMPLES = 8
+
+
+def _thin_out(run):
+    """A trace with many samples per pixel column, reduced to what the column shows.
+
+    Of each column the first, the lowest, the highest and the last sample stay, in their order:
+    the line covers the same pixels, and a trace of a million samples costs what one of a few
+    thousand does. Only for samples that go from left to right; any other path is returned as it is.
+    """
+    n = len(run)
+    if n < 4096:
+        return run
+    x, y = run[:, 0], run[:, 1]
+    if not (np.isfinite(x[0]) and np.isfinite(x[-1])) or \
+            n < (x[-1] - x[0]) * _THIN_COLUMNS * _THIN_SAMPLES:
+        return run
+    if not (np.isfinite(y).all() and (x[1:] >= x[:-1]).all()):
+        return run
+    column = np.floor((x - x[0]) * _THIN_COLUMNS)
+    starts = np.flatnonzero(np.concatenate(((True,), column[1:] != column[:-1])))
+    group = np.repeat(np.arange(len(starts)), np.diff(np.append(starts, n)))
+    index = np.arange(n)
+    # the sample at which a column is lowest: the first of those that equal its minimum
+    picks = [starts, np.append(starts[1:], n) - 1]
+    for extreme in (np.minimum, np.maximum):
+        at = np.flatnonzero(y == extreme.reduceat(y, starts)[group])
+        first = np.concatenate(((True,), group[at][1:] != group[at][:-1]))
+        picks.append(index[at[first]])
+    return run[np.unique(np.concatenate(picks))]
 
 
 def _render_line_strip_scalar(pts, col, colors, weight: float, skip_nan: bool, dash=None) -> None:

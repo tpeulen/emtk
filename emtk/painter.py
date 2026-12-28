@@ -164,8 +164,10 @@ OPTIONAL_OPERATIONS: tuple[str, ...] = ("image", "set_font", "set_font_scale",
 #: Faster spellings of what the helpers below already do with the required
 #: operations. A host that has a vectorised path offers one of these and the
 #: helper uses it; a host that does not is *not* missing a feature, and no
-#: backend flag reports them -- the picture is identical either way, which is
-#: what separates them from :data:`OPTIONAL_OPERATIONS`.
+#: backend flag reports them -- the shape is the same either way, which is
+#: what separates them from :data:`OPTIONAL_OPERATIONS`. A host whose own
+#: operations have smooth edges (:mod:`emtk.soft_edges`) shows them here; one
+#: that only fills triangles shows the same shapes with hard edges.
 ACCELERATIONS: tuple[str, ...] = ("polyline", "fill_triangles", "fill_convex", "fill_rects")
 
 
@@ -365,9 +367,10 @@ def line(
     width: float,
     colour: Colour,
 ) -> None:
-    """Draw a segment of *width* pixels through :meth:`Painter.fill_triangle`.
+    """Draw a segment of *width* pixels.
 
-    Not a :class:`Painter` method. A segment is a thin quad -- two triangles
+    Through the painter's own ``polyline`` when it has one (its edges are smooth), else through
+    :meth:`Painter.fill_triangle`. Not a :class:`Painter` method. A segment is a thin quad -- two triangles
     -- built once here from the perpendicular offset, rather than asked of
     every implementation separately; that is what keeps a new :class:`Painter`
     backend at seven methods instead of eight, and what keeps this arithmetic
@@ -377,6 +380,21 @@ def line(
     A degenerate segment (``x0 == x1 and y0 == y1``) draws nothing -- there is
     no direction to offset a zero-length line perpendicular to.
     """
+    dx = x1 - x0
+    dy = y1 - y0
+    length = (dx * dx + dy * dy) ** 0.5
+    if length <= 0.0:
+        return
+    fast = getattr(p, "polyline", None)
+    if callable(fast):
+        fast([(x0, y0), (x1, y1)], width, colour)
+        return
+    _segment(p, x0, y0, x1, y1, width, colour)
+
+
+def _segment(p: "Painter", x0: float, y0: float, x1: float, y1: float, width: float,
+             colour: Colour) -> None:
+    """The two triangles of one segment, whatever else the painter can do."""
     dx = x1 - x0
     dy = y1 - y0
     length = (dx * dx + dy * dy) ** 0.5
@@ -416,7 +434,7 @@ def polyline(
 
 
 def stroke_segments(p: "Painter", points, width: float, colour: Colour, closed: bool = False) -> None:
-    """:func:`polyline` without the painter's own: one :func:`line` quad per segment.
+    """:func:`polyline` without the painter's own: two triangles per segment.
 
     The reference every batched ``polyline`` reproduces, and what a painter that watches its
     ``fill_triangle`` calls (a test recorder subclass) falls back to, so it still sees every
@@ -427,7 +445,7 @@ def stroke_segments(p: "Painter", points, width: float, colour: Colour, closed: 
     if closed and len(pts) > 2:
         pts.append(pts[0])
     for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
-        line(p, x0, y0, x1, y1, width, colour)
+        _segment(p, x0, y0, x1, y1, width, colour)
 
 
 def polyline_triangles(points, width: float, closed: bool = False):
@@ -537,14 +555,33 @@ def _segments_for(r: float) -> int:
     return max(12, min(64, int(r * 1.5)))
 
 
+#: A circle as :meth:`markers` takes it: any polygon of more than eight corners.
+_ROUND = tuple(_circle_points(0.0, 0.0, 1.0, 10)[:-1])
+#: From this many segments on a circle is meant, not a polygon with visible corners.
+_ROUND_SEGMENTS = 12
+#: The largest ring that is computed as one (:mod:`emtk.soft_edges` rounds its width to 1/128 of
+#: the radius).
+_RING_RADIUS = 12.0
+
+
 def fill_circle(p: "Painter", cx: float, cy: float, r: float, colour: Colour, segments: int = 0) -> None:
-    """Fill a circle: a fan of ``segments`` triangles (chosen from the radius by default)."""
+    """Fill a circle: a fan of ``segments`` triangles (chosen from the radius by default).
+
+    A painter with ``smooth_discs`` computes the circle itself.
+    """
+    if r > 0.0 and (not segments or segments >= _ROUND_SEGMENTS) and getattr(p, "smooth_discs", False):
+        p.markers([(cx, cy)], 0, _ROUND, None, tuple(colour), None, r, 0.0)
+        return
     pts = _circle_points(cx, cy, r, segments or _segments_for(r))
     fill_convex(p, pts[:-1], colour)
 
 
 def stroke_circle(p: "Painter", cx: float, cy: float, r: float, width: float, colour: Colour, segments: int = 0) -> None:
-    """Outline a circle with a closed polyline."""
+    """Outline a circle: a closed polyline, or a ring on a painter with ``smooth_discs``."""
+    if 0.0 < r <= _RING_RADIUS and (not segments or segments >= _ROUND_SEGMENTS) \
+            and getattr(p, "smooth_discs", False):
+        p.markers([(cx, cy)], 0, _ROUND, _ROUND, None, tuple(colour), r, width)
+        return
     pts = _circle_points(cx, cy, r, segments or _segments_for(r))
     polyline(p, pts[:-1], width, colour, closed=True)
 

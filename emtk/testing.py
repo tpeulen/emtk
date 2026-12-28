@@ -599,6 +599,9 @@ class PixelPainter:
     machine that runs the same commit.
     """
 
+    #: A circle is computed, not approximated by a polygon (:func:`emtk.painter.fill_circle`).
+    smooth_discs = _np is not None
+
     def __init__(self, width: int, height: int,
                  background=(0, 0, 0, 255), scale: float = 1.0):
         self.width = int(width)
@@ -795,12 +798,26 @@ class PixelPainter:
         return True
 
     def fill_convex(self, points, colour) -> None:
-        """Rasterize opaque convex spans; retain translucent fan compositing exactly."""
+        """Fill a convex polygon with a smooth rim, as :class:`~emtk.quad_painter.QuadPainter`.
+
+        One too thin to have an inside, and any without numpy, is filled hard-edged.
+        """
         import math
 
-        vertices = list(points)
-        if len(vertices) < 3:
+        vertices = [(float(x), float(y)) for x, y in points]
+        if len(vertices) < 3 or not all(abs(v) < 1e7 for xy in vertices for v in xy):
             return
+        if _np is not None and type(self).fill_triangle is PixelPainter.fill_triangle:
+            from . import soft_edges  # noqa: PLC0415
+
+            mesh = soft_edges.convex(vertices)
+            if mesh is not None:
+                core, corners, uv = mesh
+                inside = _np.zeros((len(core) + 2 * len(corners), 3, 2))
+                inside[len(core):] = uv[:, soft_edges.TRIANGLES].reshape(-1, 3, 2)
+                self._fill_soft(_np.concatenate((core, corners[:, soft_edges.TRIANGLES]
+                                                 .reshape(-1, 3, 2))), inside, colour)
+                return
         if self._rgba(colour)[3] != 255:
             for index in range(1, len(vertices) - 1):
                 self.fill_triangle(vertices[0], vertices[index], vertices[index + 1], colour)
@@ -925,14 +942,133 @@ class PixelPainter:
             sub[..., 3][hit] = np.maximum(sub[..., 3][hit], int(a))
 
     def polyline(self, points, width, colour, closed=False) -> None:
-        """Stroke a path: the per-segment quads of :func:`emtk.painter.stroke_segments`,
-        rasterised together by :meth:`fill_triangles` -- the same pixels, one numpy pass."""
+        """Stroke a path as :class:`~emtk.quad_painter.QuadPainter` does: smooth edges, and hard
+        ones on whole pixels for a path of only horizontal and vertical segments."""
         from .painter import polyline_triangles, stroke_segments  # noqa: PLC0415
 
         if _np is None or type(self).fill_triangle is not PixelPainter.fill_triangle:
             stroke_segments(self, points, width, colour, closed)
             return
-        self.fill_triangles(polyline_triangles(points, width, closed), colour)
+        from . import soft_edges  # noqa: PLC0415
+
+        a, b = soft_edges.segments_of(points, closed)
+        if not len(a) or not width > 0.0:
+            return
+        if soft_edges.axis_aligned(a, b):
+            self.fill_triangles(polyline_triangles(points, width, closed), colour)
+            return
+        if closed and len(a) > 2:
+            a = soft_edges.snap_box(a, width * 0.5)
+            b = _np.roll(a, -1, axis=0)
+        corners, uv = soft_edges.stroke_quads(a, b, width * 0.5)
+        self._fill_soft(corners[:, soft_edges.TRIANGLES].reshape(-1, 3, 2),
+                        uv[:, soft_edges.TRIANGLES].reshape(-1, 3, 2), colour)
+
+    def _fill_soft(self, triangles, uv, colour) -> None:
+        """Fill triangles whose *uv* carries the distance to the shape's edge: what ``ui.wgsl``
+        does with them, one colour, blended once per cover."""
+        np = _np
+        from .soft_edges import coverage  # noqa: PLC0415
+
+        a = self._rgba(colour)[3] / 255.0
+        if a <= 0.0:
+            return
+        seen = np.zeros(0)
+        lowest = 0
+        for pixel, weights, t in self._raster(triangles):
+            at = np.einsum("ij,ijk->ik", weights, uv[t])
+            part = np.where(at[:, 1] < -0.5, coverage(at[:, 0], at[:, 1]), 1.0) * a
+            with np.errstate(divide="ignore"):
+                clear = np.log1p(-np.minimum(part, 1.0))
+            low = int(pixel.min())
+            high = int(pixel.max()) + 1
+            if not seen.size:
+                lowest, seen = low, np.zeros(high - low)
+            elif low < lowest or high > lowest + seen.size:
+                grown = np.zeros(max(high, lowest + seen.size) - min(low, lowest))
+                grown[lowest - min(low, lowest):][:seen.size] = seen
+                lowest, seen = min(low, lowest), grown
+            seen[low - lowest:high - lowest] += np.bincount(pixel - low, weights=clear,
+                                                            minlength=high - low)
+        self._blend_parts(np.flatnonzero(seen) + lowest, seen[seen != 0.0], colour)
+
+    def _blend_parts(self, pixel, clear, colour) -> None:
+        """Blend *colour* over the pixels, ``exp(clear)`` of what was there showing through."""
+        if not len(pixel):
+            return
+        np = _np
+        keep = np.exp(clear)
+        r, g, b, _a = self._rgba(colour)
+        buf = self._np_buf_1d
+        base = pixel * 4
+        for lane, value in ((0, r), (1, g), (2, b)):
+            buf[base + lane] = np.rint(value * (1.0 - keep) + buf[base + lane] * keep).astype(np.uint8)
+        buf[base + 3] = np.rint(255.0 * (1.0 - keep) + buf[base + 3] * keep).astype(np.uint8)
+
+    def _raster(self, triangles):
+        """The pixel centres each triangle covers: yields ``(pixel, weights (n, 3), triangle)``.
+
+        A centre on the edge that two triangles share belongs to one of them (the centres are
+        moved by a ten-thousandth of a pixel), as on the graphics card.
+        """
+        np = _np
+        tri = np.asarray(triangles, dtype=float).reshape(-1, 3, 2)
+        number = np.arange(len(tri))
+        fine = (np.abs(tri) < 1e7).all(axis=(1, 2))  # as QuadPainter: neither NaN nor far out
+        tri, number = tri[fine], number[fine]
+        if not len(tri):
+            return
+        x, y = tri[:, :, 0], tri[:, :, 1]
+        cx, cy, cw, ch = self._clip()
+        minx = np.clip(np.floor(x.min(axis=1)), cx, cx + cw)
+        maxx = np.clip(np.ceil(x.max(axis=1)), cx, cx + cw)
+        miny = np.clip(np.floor(y.min(axis=1)), cy, cy + ch)
+        maxy = np.clip(np.ceil(y.max(axis=1)), cy, cy + ch)
+        den = (y[:, 1] - y[:, 2]) * (x[:, 0] - x[:, 2]) + (x[:, 2] - x[:, 1]) * (y[:, 0] - y[:, 2])
+        keep = (maxx > minx) & (maxy > miny) & (den != 0)
+        if not keep.any():
+            return
+        x, y, den, number = x[keep], y[keep], den[keep], number[keep]
+        minx, miny = minx[keep].astype(np.int64), miny[keep].astype(np.int64)
+        wide = maxx[keep].astype(np.int64) - minx
+        # each row of a triangle's box is one run, clipped to the triangle: a long thin segment
+        # has a box a hundred times its size
+        rows = maxy[keep].astype(np.int64) - miny
+        t = np.repeat(np.arange(len(rows)), rows)
+        yy = miny[t] + np.arange(len(t)) - np.repeat(np.cumsum(rows) - rows, rows)
+        fy = yy + 0.5 + 0.7e-4
+        lo = np.full(len(t), np.inf)
+        hi = np.full(len(t), -np.inf)
+        for k in range(3):
+            x0, y0, x1, y1 = x[t, k], y[t, k], x[t, k - 2], y[t, k - 2]
+            cut = ((y0 <= fy) & (fy < y1)) | ((y1 <= fy) & (fy < y0))
+            with np.errstate(divide="ignore", invalid="ignore"):
+                at = np.where(cut, x0 + (fy - y0) * (x1 - x0) / (y1 - y0), np.nan)
+            lo, hi = np.fmin(lo, at), np.fmax(hi, at)
+        with np.errstate(invalid="ignore"):
+            first = np.where(hi > lo, np.maximum(np.ceil(lo - 0.5 - 1e-4), minx[t]), 0)
+            last = np.where(hi > lo, np.minimum(np.ceil(hi - 0.5 - 1e-4), minx[t] + wide[t]), 0)
+        first = first.astype(np.int64)
+        count = np.maximum(last.astype(np.int64) - first, 0)
+        used = count > 0
+        t, yy, fy, first, count = t[used], yy[used], fy[used], first[used], count[used]
+        ends = np.cumsum(count)
+        start = 0
+        while start < len(t):
+            done = int(ends[start - 1]) if start else 0
+            stop = max(int(np.searchsorted(ends, done + self._RASTER_CHUNK, side="right")), start + 1)
+            sel = slice(start, stop)
+            n = count[sel]
+            tt = np.repeat(t[sel], n)
+            xx = np.repeat(first[sel], n) + np.arange(int(n.sum())) - np.repeat(np.cumsum(n) - n, n)
+            row = np.repeat(yy[sel], n)
+            fx = xx + 0.5 + 1e-4
+            ry = np.repeat(fy[sel], n) - y[tt, 2]
+            rx = fx - x[tt, 2]
+            w0 = ((y[tt, 1] - y[tt, 2]) * rx + (x[tt, 2] - x[tt, 1]) * ry) / den[tt]
+            w1 = ((y[tt, 2] - y[tt, 0]) * rx + (x[tt, 0] - x[tt, 2]) * ry) / den[tt]
+            yield (row * self.width + xx, np.stack((w0, w1, 1.0 - w0 - w1), axis=1), number[tt])
+            start = stop
 
     def fill_triangles(self, triangles, colour) -> None:
         """Fill an ``(n, 3, 2)`` block of triangles in one colour: :meth:`fill_triangle`'s
@@ -1020,72 +1156,104 @@ class PixelPainter:
             buf[base + 3] = np.maximum(buf[base + 3], a)
 
     def markers(self, points, marker, fill_shape, line_shape, fill, outline, radius, weight) -> None:
-        """Render dense markers with pre-rasterised sprite stamping or fast triangles."""
-        if not points:
+        """One marker shape at every point, with the smooth edges of the shader."""
+        if not len(points):
             return
-        from .implot_items import _get_marker_triangles
-        f_tris, l_tris = _get_marker_triangles(marker, fill_shape, line_shape, radius, weight)
-        if len(points) <= 10:
+        if _np is None or type(self).fill_triangle is not PixelPainter.fill_triangle:
+            from .implot_items import _get_marker_triangles  # noqa: PLC0415
+
+            f_tris, l_tris = _get_marker_triangles(marker, fill_shape, line_shape, radius, weight)
             for px, py in points:
-                if fill is not None and f_tris:
-                    for p0, p1, p2 in f_tris:
-                        self.fill_triangle((px + p0[0], py + p0[1]), (px + p1[0], py + p1[1]), (px + p2[0], py + p2[1]), fill)
-                if outline is not None and l_tris:
-                    for p0, p1, p2 in l_tris:
-                        self.fill_triangle((px + p0[0], py + p0[1]), (px + p1[0], py + p1[1]), (px + p2[0], py + p2[1]), outline)
+                for tris, colour in ((f_tris, fill), (l_tris, outline)):
+                    for tri in tris if colour is not None else ():
+                        self.fill_triangle(*((px + x, py + y) for x, y in tri), colour)
             return
+        centres = _np.asarray(points, dtype=float).reshape(-1, 2)
+        centres = centres[_np.isfinite(centres).all(axis=1)]
+        both = fill is not None and outline is not None
+        varies = any(isinstance(v, (list, _np.ndarray)) for v in (fill, outline, radius))
+        same = both and not varies and self._rgba(fill) == self._rgba(outline) \
+            and self._rgba(fill)[3] >= 255
+        if not varies and (same or not both):  # one colour: the order of the points does not show
+            self._marker_block(centres, fill_shape, line_shape, fill, outline, radius, weight, same)
+            return
+        for k, centre in enumerate(centres):  # a point's fill covers the outline of the one before
+            one = [v[k] if isinstance(v, (list, _np.ndarray)) else v for v in (fill, outline, radius)]
+            for f, o in ((one[0], None), (None, one[1])):
+                if f is not None or o is not None:
+                    self._marker_block(centre[None], fill_shape, line_shape, f, o, one[2], weight, False)
 
-        import math
-        pad = int(math.ceil(radius + weight + 1.0))
-        diam = pad * 2 + 1
-        cache = getattr(self, "_marker_sprite_cache", None)
-        if cache is None:
-            cache = self._marker_sprite_cache = {}
-        key = (marker, fill, outline, radius, weight)
-        sprite_data = cache.get(key)
-        if sprite_data is None:
-            # Transparent, or every stamped marker carries a square of opaque black with it.
-            tmp = PixelPainter(diam, diam, background=(0, 0, 0, 0))
-            cx, cy = float(pad), float(pad)
-            if fill is not None and f_tris:
-                for p0, p1, p2 in f_tris:
-                    tmp.fill_triangle((cx + p0[0], cy + p0[1]), (cx + p1[0], cy + p1[1]), (cx + p2[0], cy + p2[1]), fill)
-            if outline is not None and l_tris:
-                for p0, p1, p2 in l_tris:
-                    tmp.fill_triangle((cx + p0[0], cy + p0[1]), (cx + p1[0], cy + p1[1]), (cx + p2[0], cy + p2[1]), outline)
-            pixels = []
-            for y in range(diam):
-                for x in range(diam):
-                    o = (y * diam + x) * 4
-                    a = tmp.px[o + 3]
-                    if a > 0:
-                        pixels.append((x - pad, y - pad, tmp.px[o], tmp.px[o + 1], tmp.px[o + 2], a))
-            sprite_data = pixels
-            if len(cache) >= 64:
-                cache.clear()
-            cache[key] = sprite_data
+    def _marker_block(self, centres, fill_shape, line_shape, fill, outline, radius, weight,
+                      same) -> None:
+        """Markers of one colour, blended together."""
+        from . import soft_edges  # noqa: PLC0415
 
+        np = _np
+        colour = fill if fill is not None else outline
+        radius = float(radius)
+        # one shape rasterised about every centre: the pixels of its box, the offsets of the centre
         cx, cy, cw, ch = self._clip()
-        stride = self.width * 4
-        px_buf = self.px
-        for px, py in points:
-            ix, iy = int(round(px)), int(round(py))
-            for dx, dy, r, g, b, a in sprite_data:
-                x = ix + dx
-                y = iy + dy
-                if cx <= x < cx + cw and cy <= y < cy + ch and 0 <= x < self.width and 0 <= y < self.height:
-                    o = y * stride + x * 4
-                    if a == 255:
-                        px_buf[o] = r
-                        px_buf[o + 1] = g
-                        px_buf[o + 2] = b
-                        px_buf[o + 3] = 255
-                    else:
-                        sa = a / 255.0
-                        px_buf[o] = int(r * sa + px_buf[o] * (1.0 - sa))
-                        px_buf[o + 1] = int(g * sa + px_buf[o + 1] * (1.0 - sa))
-                        px_buf[o + 2] = int(b * sa + px_buf[o + 2] * (1.0 - sa))
-                        px_buf[o + 3] = max(px_buf[o + 3], a)
+        reach = radius + float(weight) + 1.5
+        near = ((centres[:, 0] > cx - reach) & (centres[:, 0] < cx + cw + reach)
+                & (centres[:, 1] > cy - reach) & (centres[:, 1] < cy + ch + reach))
+        centres = centres[near]
+        for quads, uv, _role in soft_edges.marker_quads(
+                centres, fill_shape, line_shape, fill is not None, outline is not None,
+                radius, float(weight), same) if len(centres) else ():
+            corners = quads.reshape(-1, 4, 2)
+            at = uv.reshape(-1, 4, 2)
+            if fill_shape is not None and len(fill_shape) > 8:
+                self._fill_discs(corners, at, colour)
+            else:
+                self._fill_soft(corners[:, soft_edges.TRIANGLES].reshape(-1, 3, 2),
+                                at[:, soft_edges.TRIANGLES].reshape(-1, 3, 2), colour)
+
+    def _fill_discs(self, corners, uv, colour) -> None:
+        """Discs or rings, given as the quads of :func:`emtk.soft_edges.disc_quads`."""
+        from .soft_edges import coverage  # noqa: PLC0415
+
+        np = _np
+        a = self._rgba(colour)[3] / 255.0
+        sound = (np.abs(corners) < 1e7).all(axis=(1, 2))
+        corners, uv = corners[sound], uv[sound]
+        if not len(corners):
+            return
+        x0, y0 = corners[:, 0, 0], corners[:, 0, 1]
+        size = corners[:, 2, 0] - x0
+        across = (uv[:, 1, 0] - uv[:, 0, 0]) / size  # u per pixel: one over the radius
+        side = int(np.ceil(size.max())) + 1
+        cx, cy, cw, ch = self._clip()
+        # the part of the canvas that the discs touch
+        left = max(int(np.floor(x0.min())), cx)
+        top = max(int(np.floor(y0.min())), cy)
+        wide = min(int(np.ceil((x0 + size).max())), cx + cw) - left
+        high = min(int(np.ceil((y0 + size).max())), cy + ch) - top
+        if wide <= 0 or high <= 0:
+            return
+        grid = np.arange(side)
+        clear = np.zeros(wide * high)
+        step = max(self._RASTER_CHUNK // (side * side), 1)
+        for k in range(0, len(corners), step):
+            part = slice(k, k + step)
+            ox, oy = x0[part][:, None], y0[part][:, None]
+            px = np.floor(ox) + grid[None, :]
+            py = np.floor(oy) + grid[None, :]
+            dx, dy = px + 0.5 - ox, py + 0.5 - oy
+            per, far = across[part][:, None], size[part][:, None]
+            in_x = (dx > 0.0) & (dx < far) & (px >= left) & (px < left + wide)
+            in_y = (dy > 0.0) & (dy < far) & (py >= top) & (py < top + high)
+            inside = in_y[:, :, None] & in_x[:, None, :]
+            disc, row, column = np.nonzero(inside)
+            covered = coverage(uv[part, 0, 0][disc] + (dx * per)[disc, column],
+                               uv[part, 0, 1][disc] - (dy * per)[disc, row],
+                               1.0 / across[part][disc]) * a
+            pixel = (py[disc, row] - top) * wide + px[disc, column] - left
+            with np.errstate(divide="ignore"):
+                clear += np.bincount(pixel.astype(np.int64),
+                                     weights=np.log1p(-np.minimum(covered, 1.0)),
+                                     minlength=clear.size)
+        hit = np.flatnonzero(clear)
+        self._blend_parts((hit // wide + top) * self.width + hit % wide + left, clear[hit], colour)
 
     def gradient_triangle(self, p0, p1, p2, c0, c1, c2) -> None:
         """Fill a triangle, the colour interpolated from its corners.

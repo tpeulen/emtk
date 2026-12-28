@@ -59,8 +59,8 @@ def test_dashed_traces_keep_scalar_phase_path():
     plot = Plot(0.0, 0.0, 100.0, 50.0)
     plot.line("", [0.0, 1.0, 2.0], [1.0, 2.0, 3.0], dash=(4.0, 3.0))
     plot.draw(painter)
-    assert not painter.paths
-    assert painter.triangles
+    assert len(painter.paths) > 5, "one stroke per dash"
+    assert all(len(path[0]) == 2 for path in painter.paths)
 
 
 def test_qt_native_stroke_preserves_state_clipping_and_open_path(qt_app):

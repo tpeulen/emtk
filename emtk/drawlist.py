@@ -163,7 +163,7 @@ class DrawList:
         polyline(self.p, [p1, p2, p3], thickness, col, closed=True)
 
     def add_triangle_filled(self, p1, p2, p3, col: Colour) -> None:
-        self.p.fill_triangle(p1, p2, p3, col)
+        fill_convex(self.p, [p1, p2, p3], col)
 
     def add_circle(self, center: Point, radius: float, col: Colour, num_segments: int = 0,
                    thickness: float = 1.0) -> None:

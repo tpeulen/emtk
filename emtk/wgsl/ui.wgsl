@@ -31,6 +31,11 @@
 // colour (tint), composited like everything else here. See
 // `emtk.gpu_atlas.image_u`, which is the encoder for this decoder.
 //
+// **Smooth edges**: strokes, the rims of convex fills, discs and rings carry
+// `u >= 0` and a negative `v`, which say where the fragment lies relative to
+// the shape's edge. `soft_coverage` turns that into the covered part of the
+// pixel. `emtk.soft_edges` is the encoder; no multisampled target is needed.
+//
 // Clipping travels per-vertex rather than as a scissor rect, because the whole
 // chrome is one draw call and a scissor would split it. Menus are the only
 // caller, and a menu taller than its box scrolls inside it.
@@ -95,8 +100,29 @@ fn vs_ui(
     return out;
 }
 
+// The part of the pixel that a stroke, a disc or a ring covers; see
+// `emtk.soft_edges` for the encoding. `dudx` is the change of u per pixel,
+// which for a disc is one over its radius.
+fn soft_coverage(uv : vec2<f32>, dudx : f32) -> f32 {
+    if (uv.y < -6.0) {
+        let d = abs(-uv.y - 8.5 - uv.x);
+        return clamp(min(uv.x + 0.5 - d, 2.0 * uv.x), 0.0, 1.0);
+    }
+    let k = floor(uv.x * 0.25);
+    let radius = 1.0 / max(abs(dudx), 1.0e-6);
+    let d = length(vec2<f32>(uv.x - 4.0 * k - 2.0, -uv.y - 3.0)) * radius;
+    let outer = clamp(radius + 0.5 - d, 0.0, 1.0);
+    if (k < 0.5) {
+        return outer;
+    }
+    return outer * clamp(d - radius * (1.0 - k / 128.0) + 0.5, 0.0, 1.0);
+}
+
 @fragment
 fn fs_ui(in : UiOut) -> @location(0) vec4<f32> {
+    // Before anything branches: a derivative needs uniform control flow.
+    let across = dpdx(in.uv);
+    let down = dpdy(in.uv);
     if (in.pixel.x < in.box.x || in.pixel.x > in.box.z ||
         in.pixel.y < in.box.y || in.pixel.y > in.box.w) {
         discard;
@@ -122,11 +148,34 @@ fn fs_ui(in : UiOut) -> @location(0) vec4<f32> {
         let texel = textureSampleLevel(uiTex2, uiSampler2, iuv, 0.0);
         return texel * in.colour;
     }
+    if (in.uv.y < -0.5) {
+        let soft = in.colour.a * soft_coverage(in.uv, across.x);
+        return vec4<f32>(in.colour.rgb * soft, soft);
+    }
     // The atlas stores coverage in alpha; its colour channels are white where
     // there is ink, so sampling alpha alone is what carries the glyph and lets
     // the vertex colour decide what it looks like.
-    let coverage = textureSampleLevel(
-        uiTex, uiSampler, in.uv / ui.atlas, 0.0).a;
+    //
+    // It is baked at four times the size. One bilinear sample reads 2 x 2
+    // texels, so at one pixel per point three quarters of the glyph's texels
+    // were never looked at and stems came out uneven. Four samples a quarter
+    // pixel off the centre read all of them. A solid quad has no derivative
+    // and a glyph drawn at the baked size or larger needs no more than one.
+    var ink : vec4<f32>;
+    if (max(dot(across, across), dot(down, down)) > 2.25) {
+        let e = 0.25 * across;
+        let f = 0.25 * down;
+        ink = 0.25 * (
+            textureSampleLevel(uiTex, uiSampler, (in.uv - e - f) / ui.atlas, 0.0) +
+            textureSampleLevel(uiTex, uiSampler, (in.uv + e - f) / ui.atlas, 0.0) +
+            textureSampleLevel(uiTex, uiSampler, (in.uv - e + f) / ui.atlas, 0.0) +
+            textureSampleLevel(uiTex, uiSampler, (in.uv + e + f) / ui.atlas, 0.0));
+    } else {
+        ink = textureSampleLevel(uiTex, uiSampler, in.uv / ui.atlas, 0.0);
+    }
+    // One place reads the channel: a host with a one-channel atlas texture
+    // changes it here (`emtk.wgpu_host.coverage_shader`).
+    let coverage = (ink).a;
     let alpha = in.colour.a * coverage;
     return vec4<f32>(in.colour.rgb * alpha, alpha);
 }

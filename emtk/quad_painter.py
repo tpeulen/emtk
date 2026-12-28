@@ -38,10 +38,12 @@ letter is which texels the quad samples.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 
 import numpy as np
 
+from . import soft_edges as _soft
 from .font import Atlas, load_atlas
 from .grapheme import display
 from .icons import caption_width, draw_caption, pictogram_runs
@@ -82,6 +84,10 @@ _TRIANGLES = np.array([0, 1, 2, 0, 2, 3], dtype=np.intp)
 _NO_CLIP = (-1.0e6, -1.0e6, 1.0e6, 1.0e6)
 
 
+#: A triangle with a corner this far out (or at no number) is not drawn: the card's arithmetic has
+#: no digits left for its edges, and it would show as a wedge across the window.
+_FAR = 1.0e7
+
 #: The two vertex streams, as :meth:`QuadPainter._note` names them.
 _RECTS = 0
 _TRIS = 1
@@ -106,6 +112,48 @@ def _rgba(colour: Colour) -> tuple[float, float, float, float]:
         r, g, b, a = colour[:4]
     return r / 255.0, g / 255.0, b / 255.0, a / 255.0
 
+
+#: The vertices ``x, y, u, v`` of small shapes, relative to a whole device pixel, by their points.
+#: A frame draws the same arrows, check marks and rounded corners as the frame before.
+_SHAPES: dict = {}
+_SHAPES_LIMIT = 4096
+#: Paths and polygons up to this many points are kept in :data:`_SHAPES`.
+_SHAPE_POINTS = 72
+
+
+def _small_shape(points, scale: float):
+    """*points* in device pixels relative to a whole pixel: ``(flat, x, y)``, or ``None``.
+
+    ``None`` for one with too many points, and for one with a value that is not finite.
+    """
+    if not 1 < len(points) <= _SHAPE_POINTS:
+        return None
+    if isinstance(points, np.ndarray):
+        points = points.reshape(-1, 2).tolist()
+    try:
+        x0, y0 = points[0]
+        bx, by = math.floor(x0 * scale), math.floor(y0 * scale)
+        flat = tuple([v for x, y in points
+                      for v in (round(x * scale - bx, 3), round(y * scale - by, 3))])
+    except (ValueError, OverflowError, IndexError):  # a NaN, an infinity, no points
+        return None
+    return flat, bx, by
+
+
+def _one_colour(fill, outline) -> bool:
+    """Whether *fill* and *outline* are the same single opaque colour."""
+    if fill is None or outline is None or isinstance(fill, (list, np.ndarray)) \
+            or isinstance(outline, (list, np.ndarray)):
+        return False
+    a, b = _rgba(fill), _rgba(outline)
+    return a == b and a[3] >= 1.0
+
+
+def _per_point(colour, n: int):
+    """One colour, or a list of *n*, as floats that broadcast over ``(n, quads, corners, 4)``."""
+    if isinstance(colour, (list, np.ndarray)):
+        return np.array([_rgba(c) for c in colour], dtype=np.float64).reshape(n, 1, 1, 4)
+    return _rgba(colour)
 
 
 def _interleave(rects: np.ndarray, tris: np.ndarray, runs) -> np.ndarray:
@@ -169,6 +217,10 @@ class QuadPainter:
         the layout half is ``InternalGui.FONT_PT``, and the two must be given
         the same number or the boxes and the text they hold disagree.
     """
+
+    #: A circle is computed by the shader, not approximated by a polygon
+    #: (:func:`emtk.painter.fill_circle`).
+    smooth_discs = True
 
     def __init__(self, atlas: Atlas | None = None, scale: float = 1.0,
                  font_scale: float = 1.0) -> None:
@@ -797,40 +849,128 @@ class QuadPainter:
         segment costs a Python call and a list-extend each. Here the
         perpendicular offsets are computed for every segment at once and the
         six vertices per segment are laid out by fancy indexing.
-        """
-        pts = np.asarray(points, dtype=np.float32).reshape(-1, 2)
-        if closed and pts.shape[0] > 2:
-            pts = np.vstack([pts, pts[:1]])
-        if pts.shape[0] < 2:
-            return
-        self._stroke_segments(pts[:-1], pts[1:], width, colour)
 
-    def _stroke_segments(self, a, b, width: float, colour: Colour) -> None:
-        """Two triangles per segment ``a[k] -> b[k]`` (float32 ``(n, 2)``), one block."""
+        The edges are smooth (:mod:`emtk.soft_edges`). A path made only of horizontal and
+        vertical segments -- a stairs plot, a ruler, a cross -- stays hard-edged on whole
+        pixels, which is what makes it crisp.
+        """
+        if self._cached("line", points, float(width) * self._scale, bool(closed), colour):
+            return
+        a, b = _soft.segments_of(points, closed)
+        if len(a):
+            self._stroke_segments(a, b, width, colour, closed and len(a) > 2)
+
+    def _cached(self, kind: str, points, width: float, closed: bool, colour: Colour) -> bool:
+        """Draw a small path or polygon from the shapes kept from earlier; ``False`` if it is not
+        one."""
+        small = _small_shape(points, self._scale)
+        if small is None:
+            return False
+        flat, bx, by = small
+        key = (kind, width, closed, flat)
+        shape = _SHAPES.get(key)
+        if shape is None:
+            pts = np.array(flat, dtype=np.float64).reshape(-1, 2)
+            mark, scale, clip = len(self._tris), self._scale, self._scaled_clip
+            runs = [list(run) for run in self._runs]
+            self._scale = 1.0  # the points are device pixels already
+            try:
+                if kind == "line":
+                    a, b = _soft.segments_of(pts, closed)
+                    if len(a):
+                        self._stroke_segments(a, b, width, colour, closed and len(a) > 2)
+                else:
+                    self._fill_polygon(pts, colour)
+            finally:
+                self._scale, self._scaled_clip = scale, clip
+            made = self._tris[mark:]
+            del self._tris[mark:]
+            self._runs[:] = runs
+            shape = np.concatenate(made)[:, :4].copy() if made else np.empty((0, 4), np.float32)
+            if len(_SHAPES) >= _SHAPES_LIMIT:
+                _SHAPES.clear()
+            _SHAPES[key] = shape
+        if len(shape):
+            block = np.empty((len(shape), FLOATS_PER_VERTEX), dtype=np.float32)
+            block[:, :4] = shape
+            block[:, 0] += bx
+            block[:, 1] += by
+            block[:, 4:8] = _rgba(colour)
+            block[:, 8:12] = self._scaled_clip
+            self._tris.append(block)
+            self._note(_TRIS, len(shape) // 3)
+        return True
+
+    def _stroke_segments(self, a, b, width: float, colour: Colour, closed: bool = False) -> None:
+        """Two triangles per segment ``a[k] -> b[k]`` (``(n, 2)``), one block."""
+        scale = self._scale
+        hw = float(width) * 0.5
+        if not hw > 0.0:
+            return
+        if _soft.axis_aligned(a, b):
+            self._stroke_hard(a, b, hw, colour)
+            return
+        a, b = a * scale, b * scale
+        if closed:
+            a = _soft.snap_box(a, hw * scale)
+            b = np.roll(a, -1, axis=0)
+        corners, uv = _soft.stroke_quads(a, b, hw * scale)
+        self._soft_quads(corners, uv, colour)
+
+    def _stroke_hard(self, a, b, hw: float, colour: Colour) -> None:
+        """The segments as plain quads: a pixel is covered or it is not."""
         d = b - a
         length = np.hypot(d[:, 0], d[:, 1])
         keep = length > 0.0
         if not keep.any():
             return
         a, b, d, length = a[keep], b[keep], d[keep], length[keep]
-        hw = float(width) * 0.5
         off = np.column_stack([-d[:, 1], d[:, 0]]) / length[:, None] * hw
-        c0 = a + off   # a + n
-        c1 = b + off   # b + n
-        c2 = b - off   # b - n
-        c3 = a - off   # a - n
-        # triangles (c0, c1, c2) and (c0, c2, c3), as painter.line draws them
-        corners = np.stack([c0, c1, c2, c0, c2, c3], axis=1).reshape(-1, 2) * self._scale
-        n = corners.shape[0]
-        u, v = self._solid_uv
-        r, g, bb, aa = _rgba(colour)
-        cx0, cy0, cx1, cy1 = self._scaled_clip
+        corners = np.stack([a + off, b + off, b - off, a - off], axis=1) * self._scale
+        self._triangle_block(corners[:, _TRIANGLES].reshape(-1, 2), self._solid_uv, colour)
+
+    def _soft_quads(self, corners, uv, colour: Colour) -> None:
+        """Quads ``(n, 4, 2)`` in device pixels whose *uv* says where the shape's edge is."""
+        n = len(corners)
+        if n and not np.abs(corners).max() < _FAR:
+            whole = (np.abs(corners) < _FAR).reshape(n, 8).all(axis=1)
+            corners, uv = corners[whole], uv[whole]
+            n = len(corners)
+        if not n:
+            return
+        block = np.empty((n, VERTICES_PER_QUAD, FLOATS_PER_VERTEX), dtype=np.float32)
+        for vertex, corner in enumerate((0, 1, 2, 0, 2, 3)):
+            block[:, vertex, 0:2] = corners[:, corner]
+            block[:, vertex, 2:4] = uv[:, corner]
+        block[:, :, 4:8] = _rgba(colour)
+        block[:, :, 8:12] = self._scaled_clip
+        self._tris.append(block.reshape(-1, FLOATS_PER_VERTEX))
+        self._note(_TRIS, 2 * n)
+
+    def _triangle_block(self, corners, uv, colour) -> None:
+        """Append triangles: *corners* ``(3 m, 2)`` in device pixels, *uv* one pair or one each.
+
+        *colour* is one colour, or floats ``(3 m, 4)`` in ``[0, 1]``.
+        """
+        n = len(corners)
+        if not n:
+            return
+        sound = np.abs(corners) < _FAR  # false for a NaN too
+        if not sound.all():
+            whole = sound.reshape(-1, 6).all(axis=1).repeat(3)
+            corners = corners[whole]
+            if isinstance(uv, np.ndarray):
+                uv = uv[whole]
+            if isinstance(colour, np.ndarray):
+                colour = colour[whole]
+            n = len(corners)
+            if not n:
+                return
         block = np.empty((n, FLOATS_PER_VERTEX), dtype=np.float32)
         block[:, 0:2] = corners
-        block[:, 2] = u
-        block[:, 3] = v
-        block[:, 4:8] = (r, g, bb, aa)
-        block[:, 8:12] = (cx0, cy0, cx1, cy1)
+        block[:, 2:4] = uv
+        block[:, 4:8] = colour if isinstance(colour, np.ndarray) else _rgba(colour)
+        block[:, 8:12] = self._scaled_clip
         self._tris.append(block)
         self._note(_TRIS, n // 3)
 
@@ -843,55 +983,104 @@ class QuadPainter:
         """
         starts, ends = [], []
         for points in runs:
-            pts = np.asarray(points, dtype=np.float32).reshape(-1, 2)
-            if pts.shape[0] >= 2:
-                starts.append(pts[:-1])
-                ends.append(pts[1:])
-        if not starts:
-            return
-        a = np.concatenate(starts)
-        b = np.concatenate(ends)
-        self._stroke_segments(a, b, width, colour)
+            a, b = _soft.segments_of(points)
+            if len(a):
+                starts.append(a)
+                ends.append(b)
+        if starts:
+            self._stroke_segments(np.concatenate(starts), np.concatenate(ends), width, colour)
 
     def fill_triangles(self, triangles, colour: Colour) -> None:
-        """Fill an ``(n, 3, 2)`` block of triangles in one numpy pass."""
+        """Fill an ``(n, 3, 2)`` block of triangles in one numpy pass.
+
+        Hard-edged: the triangles of a mesh share their edges, and a smooth edge on each would
+        let the background shine through between them.
+        """
         # scaled in float64, then stored: the float32 vertices fill_triangle stores, bit for bit
-        pts = np.asarray(triangles, dtype=np.float64).reshape(-1, 3, 2)
-        if pts.shape[0] == 0:
-            return
-        corners = pts.reshape(-1, 2) * self._scale
-        n = corners.shape[0]
-        u, v = self._solid_uv
-        r, g, b, a = _rgba(colour)
-        cx0, cy0, cx1, cy1 = self._scaled_clip
-        block = np.empty((n, FLOATS_PER_VERTEX), dtype=np.float32)
-        block[:, 0:2] = corners
-        block[:, 2] = u
-        block[:, 3] = v
-        block[:, 4:8] = (r, g, b, a)
-        block[:, 8:12] = (cx0, cy0, cx1, cy1)
-        self._tris.append(block)
-        self._note(_TRIS, n // 3)
+        pts = np.asarray(triangles, dtype=np.float64).reshape(-1, 2)
+        self._triangle_block(pts * self._scale, self._solid_uv, colour)
 
     def fill_convex(self, points, colour: Colour) -> None:
-        """Fill a convex polygon as a fan, in one numpy pass."""
-        pts = np.asarray(points, dtype=np.float32).reshape(-1, 2)
-        if pts.shape[0] < 3:
+        """Fill a convex polygon with a smooth rim, in one numpy pass."""
+        if self._cached("fill", points, 0.0, True, colour):
             return
-        first = np.repeat(pts[:1], pts.shape[0] - 2, axis=0)
-        corners = np.stack([first, pts[1:-1], pts[2:]], axis=1).reshape(-1, 2) * self._scale
-        n = corners.shape[0]
-        u, v = self._solid_uv
-        r, g, bb, aa = _rgba(colour)
-        cx0, cy0, cx1, cy1 = self._scaled_clip
-        block = np.empty((n, FLOATS_PER_VERTEX), dtype=np.float32)
-        block[:, 0:2] = corners
-        block[:, 2] = u
-        block[:, 3] = v
-        block[:, 4:8] = (r, g, bb, aa)
-        block[:, 8:12] = (cx0, cy0, cx1, cy1)
-        self._tris.append(block)
-        self._note(_TRIS, n // 3)
+        self._fill_polygon(np.asarray(points, dtype=np.float64).reshape(-1, 2) * self._scale, colour)
+
+    def _fill_polygon(self, pts, colour: Colour) -> None:
+        """:meth:`fill_convex` for points in device pixels."""
+        if len(pts) < 3:
+            return
+        mesh = _soft.convex(pts)
+        if mesh is None:  # thinner than a pixel, or empty: the plain fan
+            fan = np.stack((np.repeat(pts[:1], len(pts) - 2, axis=0), pts[1:-1], pts[2:]), axis=1)
+            self._triangle_block(fan.reshape(-1, 2), self._solid_uv, colour)
+            return
+        core, corners, uv = mesh
+        self._triangle_block(core.reshape(-1, 2), self._solid_uv, colour)
+        self._soft_quads(corners, uv, colour)
+
+    def markers(self, points, marker, fill_shape, line_shape, fill, outline, radius, weight) -> None:
+        """One marker shape at every point, in one block (see :func:`emtk.soft_edges.marker_quads`).
+
+        *fill*, *outline* and *radius* are one value, or one per point. A round marker is two
+        triangles whatever its size: the shader computes the circle.
+        """
+        if (len(points) == 1 and fill_shape is not None and len(fill_shape) > 8
+                and isinstance(radius, (int, float)) and isinstance(fill, (tuple, type(None)))
+                and isinstance(outline, (tuple, type(None)))):
+            self._one_disc(points[0], fill, outline if line_shape is not None else None,
+                           radius * self._scale, weight * self._scale)
+            return
+        centres = np.asarray(points, dtype=np.float64).reshape(-1, 2) * self._scale
+        n = len(centres)
+        if not n:
+            return
+        scale = self._scale
+        if isinstance(radius, (list, tuple, np.ndarray)):
+            radius = np.asarray(radius, dtype=np.float64) * scale
+        else:
+            radius = float(radius) * scale
+        parts = _soft.marker_quads(centres, fill_shape, line_shape, fill is not None,
+                                   outline is not None, radius, float(weight) * scale,
+                                   same=_one_colour(fill, outline))
+        if not parts:
+            return
+        # one point after the other, each fill under its own outline, as a loop would draw them
+        corners = np.concatenate([part[0] for part in parts], axis=1)
+        uv = np.concatenate([part[1] for part in parts], axis=1)
+        solid = uv[..., 1] >= 0.0
+        if solid.any():
+            uv[solid] = self._solid_uv
+        colours = np.empty(corners.shape[:3] + (4,))
+        at = 0
+        for quads, _uv, role in parts:
+            wide = quads.shape[1]
+            colours[:, at:at + wide] = _per_point(fill if role == "fill" else outline, n)
+            at += wide
+        self._triangle_block(corners[:, :, _TRIANGLES].reshape(-1, 2),
+                             uv[:, :, _TRIANGLES].reshape(-1, 2),
+                             colours[:, :, _TRIANGLES].reshape(-1, 4))
+
+    def _one_disc(self, centre, fill, outline, radius: float, weight: float) -> None:
+        """One disc, ring or both, as rect records: a radio button, a bullet, a legend marker."""
+        cx, cy = centre[0] * self._scale, centre[1] * self._scale
+        if not (radius > 0.0 and abs(cx) < _FAR and abs(cy) < _FAR):
+            return
+        shapes = []
+        if fill is not None and outline is not None and _one_colour(fill, outline):
+            shapes.append((fill, radius + weight * 0.5, 0.0))
+        else:
+            if fill is not None:
+                shapes.append((fill, radius, 0.0))
+            if outline is not None and weight > 0.0:
+                shapes.append((outline, radius + weight * 0.5, weight))
+        for colour, r, ring in shapes:
+            u, v, reach = _soft.disc_uv(r, ring)
+            r, g, b, a = _rgba(colour)
+            half = max(reach, 0.0)
+            self._data.extend((cx - half, cy - half, cx + half, cy + half,
+                               u[0], v[0], u[1], v[1], r, g, b, a, *self._scaled_clip))
+            self._note(_RECTS)
 
     def gradient_rect(
         self,

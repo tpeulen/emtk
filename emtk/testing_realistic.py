@@ -234,6 +234,19 @@ class HostPainter(RecordingPainter):
 
         stroke_segments(self, points, width, colour, closed)
 
+    def fill_convex(self, points, colour) -> None:
+        """The real painter's polygon when it has one, recorded as the fan of triangles; else
+        that fan, recorded and drawn through :meth:`fill_triangle`."""
+        pts = [(float(x), float(y)) for x, y in points]
+        own = getattr(self._real, "fill_convex", None)
+        for a, b in zip(pts[1:], pts[2:]):
+            if callable(own):
+                super().fill_triangle(pts[0], a, b, colour)
+            else:
+                self.fill_triangle(pts[0], a, b, colour)
+        if callable(own):
+            own(pts, colour)
+
     def push_clip(self, x, y, w, h) -> None:
         super().push_clip(x, y, w, h)
         self._real.push_clip(x, y, w, h)

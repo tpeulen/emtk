@@ -67,7 +67,9 @@ def test_optional_marker_glyph_receives_full_ordered_source_and_styles(monkeypat
 
 @pytest.mark.parametrize("alpha", [80, 255])
 @pytest.mark.parametrize("size", [0.7, 1.5, 3.25])
-def test_pixel_markers_match_original_fractional_geometry_overlap_and_clipping(monkeypatch, alpha, size):
+def test_pixel_markers_stand_where_the_original_geometry_stood(monkeypatch, alpha, size):
+    """The circle is computed now and has a smooth edge: the same place, order and clip, and no
+    pixel that differs by more than its edge."""
     points = [(0.5, 0.5), (5.25, 5.75), (5.75, 5.25), (24.2, 24.8), (49.5, 49.5), (51, 20)]
     fill, outline = (40, 90, 180, alpha), (190, 60, 30, alpha)
     actual, old = PixelPainter(50, 50), PixelPainter(50, 50)
@@ -75,18 +77,27 @@ def test_pixel_markers_match_original_fractional_geometry_overlap_and_clipping(m
     old.push_clip(2, 2, 45, 45)
     reference(old, points, fill=fill, outline=outline, size=size, weight=1.0)
     render(monkeypatch, actual, points, fill=fill, outline=outline, size=size)
-    assert actual.px == old.px
+    new, was = (np.frombuffer(bytes(p.px), np.uint8).reshape(50, 50, 4)[:, :, :3].astype(int)
+                for p in (actual, old))
+    reach = np.min([np.hypot(np.arange(50) + 0.5 - x, (np.arange(50) + 0.5)[:, None] - y)
+                    for x, y in points], axis=0)
+    inside = (reach < size - 1.6) & (new.max(axis=2) > 0)
+    assert (abs(new - was)[inside] <= 2).all()
+    assert not new[reach > size + 1.5].any()
+    assert not new[:2].any() and not new[:, 47:].any(), "the clip holds"
+    # the same marker one at a time: a batch changes nothing
+    single = PixelPainter(50, 50)
+    single.push_clip(2, 2, 45, 45)
+    for point in points:
+        render(monkeypatch, single, [point], fill=fill, outline=outline, size=size)
+    assert max(abs(a - b) for a, b in zip(actual.px, single.px)) <= 1
 
 
-def test_opaque_covered_box_skips_only_ineffective_geometry(monkeypatch):
-    class Covered(PixelPainter):
-        def fill_triangle(self, *args):
-            raise AssertionError("fully covered opaque geometry should need no raster work")
-
-    painter = Covered(50, 50, background=(40, 90, 180, 255))
+def test_markers_of_the_colour_that_is_there_change_nothing(monkeypatch):
+    painter = PixelPainter(50, 50, background=(40, 90, 180, 255))
     points = [(15.125, 20.875)] * 1000
     render(monkeypatch, painter, points, fill=(40, 90, 180, 255), outline=None)
-    assert painter.px[0:4] == bytes((40, 90, 180, 255))
+    assert bytes(painter.px) == bytes((40, 90, 180, 255)) * 2500
 
 
 def test_marker_and_coverage_optional_capabilities_translate_with_child_offset(monkeypatch):

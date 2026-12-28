@@ -36,8 +36,14 @@ def test_polyline_falls_back_to_thin_quads_on_a_plain_painter():
 
 
 def test_the_quad_painter_polyline_matches_the_fallback_geometry():
-    """Same triangles, one numpy pass: the fast path is a speed-up, not a different picture."""
-    pts = [(1.0, 2.0), (11.0, 2.0), (11.0, 22.0), (-4.0, 30.0)]
+    """Same triangles, one numpy pass, for a path without a slope; a sloping one has smooth
+    edges (tests/test_soft_edges.py) about the same centre line."""
+    slope = QuadPainter(scale=1.0)
+    slope.polyline([(1.0, 2.0), (-4.0, 30.0)], 3.0, (10, 20, 30, 255))
+    ends = slope.vertices()[:, :2]
+    assert np.allclose((ends[0] + ends[5]) / 2, (1.0, 2.0), atol=1e-3)
+    assert np.allclose((ends[1] + ends[2]) / 2, (-4.0, 30.0), atol=1e-3)
+    pts = [(1.0, 2.0), (11.0, 2.0), (11.0, 22.0), (-4.0, 22.0)]
     fast = QuadPainter(scale=1.0)
     fast.polyline(pts, 3.0, (10, 20, 30, 255))
     slow = RecordingPainter()

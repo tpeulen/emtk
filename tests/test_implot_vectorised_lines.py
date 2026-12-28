@@ -195,13 +195,17 @@ def test_a_huge_triangle_is_rasterised_in_bounded_chunks(monkeypatch):
     assert bytes(batch.px) == bytes(single.px)
 
 
-def test_pixel_painter_polyline_is_the_segment_quads():
-    pts = _random_strip(np.random.default_rng(5), spread=100.0)
+def test_an_upright_or_level_pixel_painter_polyline_is_the_segment_quads():
+    """A path without a slope keeps its hard edges (the smooth ones: test_soft_edges)."""
+    rng = np.random.default_rng(5)
+    steps = rng.uniform(-20.0, 20.0, 40)
+    pts = np.array([(110.0, 100.0)] + [(d, 0.0) if k % 2 else (0.0, d) for k, d in enumerate(steps)])
+    pts = np.cumsum(pts, axis=0)
     for colour in ((255, 255, 255, 255), (255, 128, 0, 100)):
         batch, ref = PixelPainter(260, 240), PixelPainter(260, 240)
         batch.polyline(pts, 2.5, colour)
-        for (x0, y0), (x1, y1) in zip(pts.tolist(), pts[1:].tolist()):
-            line(ref, x0, y0, x1, y1, 2.5, colour)
+        for p0, p1, p2 in polyline_triangles(pts, 2.5).tolist():
+            ref.fill_triangle(p0, p1, p2, colour)
         assert bytes(batch.px) == bytes(ref.px)
 
 
@@ -221,7 +225,8 @@ def test_runs_break_at_nan_and_skip_nan_steps_over_it():
             self.runs = []
 
         def polyline(self, points, width, colour, closed=False):
-            self.runs.append(len(points))
+            if isinstance(points, np.ndarray):  # the trace; the frame's own marks are lists
+                self.runs.append(len(points))
 
     xs = np.arange(10.0)
     ys = np.array([1, 2, np.nan, 4, 5, 6, np.nan, np.nan, 9, 8], dtype=float)
@@ -273,13 +278,22 @@ def test_wrapping_painters_move_an_array_as_they_move_the_tuples(wrap):
     assert outs[0] == outs[1]
 
 
+def _same_strokes(got, want):
+    """The same vertices. A small shape is kept to a thousandth of a pixel, and where one run
+    of a trace goes on from the end of another the batch closes the corner between them."""
+    assert got.shape == want.shape
+    off = np.abs(got - want).max(axis=1)
+    assert (off < 0.005).mean() > 0.96
+    assert off.max() < 1.0
+
+
 @pytest.mark.parametrize("kind", ["linear", "log", "stairs", "shaded"])
 @pytest.mark.parametrize("scale", [1.0, 1.25])
 def test_the_gpu_vertices_are_the_per_point_renderers(monkeypatch, kind, scale):
     from emtk.quad_painter import QuadPainter
 
     vec, ref = _both(monkeypatch, kind, lambda: QuadPainter(scale=scale))
-    assert np.array_equal(vec.vertices(), ref.vertices())
+    _same_strokes(vec.vertices(), ref.vertices())
 
 
 @pytest.mark.parametrize("colour", [(255, 40, 40, 255), (40, 200, 255, 120), (3, 3, 3, 0)])
@@ -340,9 +354,9 @@ def test_a_trace_broken_into_many_runs_is_one_vertex_block():
             super().__init__(**kw)
             self.single = self.batched = 0
 
-        def polyline(self, *a, **k):
-            self.single += 1
-            return super().polyline(*a, **k)
+        def polyline(self, points, *a, **k):
+            self.single += len(points) > 2  # a line of the frame has two
+            return super().polyline(points, *a, **k)
 
         def polylines(self, runs, *a, **k):
             self.batched += 1
@@ -355,4 +369,4 @@ def test_a_trace_broken_into_many_runs_is_one_vertex_block():
         polylines = None
 
     per_run = _draw(gui, PerRun())
-    assert np.array_equal(batched.vertices(), per_run.vertices())
+    _same_strokes(batched.vertices(), per_run.vertices())

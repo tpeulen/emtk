@@ -12,6 +12,7 @@ implementation; the other three are one or two
 """
 from __future__ import annotations
 
+from ..painter import fill_convex
 from ..painter import line as _painter_line
 from ..style import disc as _disc
 
@@ -29,8 +30,7 @@ def _square(p, cx: float, cy: float, r: float, colour) -> None:
 def _diamond(p, cx: float, cy: float, r: float, colour) -> None:
     top, bottom = (cx, cy - r), (cx, cy + r)
     left, right = (cx - r, cy), (cx + r, cy)
-    p.fill_triangle(top, right, bottom, colour)
-    p.fill_triangle(top, bottom, left, colour)
+    fill_convex(p, (top, right, bottom, left), colour)
 
 
 def _cross(p, cx: float, cy: float, r: float, colour) -> None:

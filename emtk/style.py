@@ -461,9 +461,10 @@ def with_alpha(colour: Colour, alpha: int) -> tuple[int, int, int, int]:
 
 
 def disc(p, cx: float, cy: float, radius: float, colour: Colour) -> None:
-    """Draw a filled circle as a stack of horizontal bands.
+    """Draw a filled circle.
 
-    The painter has no circle operation, so the disc is scan-converted: each
+    As a polygon on a painter that fills those with a smooth rim. Any other painter
+    has no circle operation, so the disc is scan-converted into horizontal bands: each
     band spans ``2 * sqrt(r^2 - dy^2)``, measured at the band's *middle*. The
     obvious alternative -- measuring at the edge nearest the centre, so the
     silhouette never cuts inside the true circle -- makes the polar bands far
@@ -488,6 +489,11 @@ def disc(p, cx: float, cy: float, radius: float, colour: Colour) -> None:
         Fill colour.
     """
     if radius <= 0.0:
+        return
+    if callable(getattr(p, "fill_convex", None)):  # a painter with smooth edges of its own
+        from .painter import fill_circle  # noqa: PLC0415 - painter imports this module
+
+        fill_circle(p, cx, cy, radius, colour, max(24, min(96, int(radius * 6.0))))
         return
     bands = int(clamp(round(radius), 3, _MAX_BANDS))
     step = 2.0 * radius / bands
