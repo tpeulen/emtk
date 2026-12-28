@@ -34,7 +34,7 @@ from .flags import MouseCursor, SliderFlags
 from .im_core import (BackendFlags, ButtonFlags, Col, ConfigFlags,
                       ItemFlags, _intersect_rects, _mouse_only, get_current_context, hold_open)
 from . import style as _style
-from .painter import Colour, colour_bytes, ALIGN_LEFT, ALIGN_VCENTER
+from .painter import Colour, colour_bytes
 from .script_text import join_units, line_width, split_units, split_words
 from .i18n import mark, tr
 
