@@ -582,6 +582,14 @@ class TableModel:
         """
         return None
 
+    def sorted_rows(self, indices: Sequence[int], key: str, descending: bool) -> Optional[Sequence[int]]:
+        """The row *indices* ordered by column *key*, or ``None`` for the table's own order.
+
+        For a model whose order is not that of the shown values: folders before files, ``run2``
+        before ``run10``, a size shown as text.
+        """
+        return None
+
     def __len__(self) -> int:
         return self.row_count()
 
@@ -891,7 +899,12 @@ class DataTable:
                 continue
             texts = self._column_text(column, count)
             indices = [i for i in indices if needle_c in texts[i]]
-        if self.sort_key_name is not None:
+        own = None
+        if self.sort_key_name is not None and self.model is not None:
+            own = self.model.sorted_rows(indices, self.sort_key_name, self.descending)
+        if own is not None:
+            indices = list(own)
+        elif self.sort_key_name is not None:
             name = self.sort_key_name
             keyed = [(_sort_key(self.value(i, name)), i) for i in indices]
             present = [item for item in keyed if item[0][0] != 2]

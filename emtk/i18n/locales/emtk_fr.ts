@@ -11,10 +11,10 @@
         <message>
             <location filename="emtk/file_dialog.py" line="600" />
             <source>(nothing selected)</source>
-            <translation>(aucune sélection)</translation>
+            <translation type="obsolete">(aucune sélection)</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="301" />
+            <location filename="emtk/widgets/chat.py" line="375" />
             <source>... Thinking...</source>
             <translation>... Réflexion...</translation>
         </message>
@@ -26,15 +26,15 @@
         <message>
             <location filename="emtk/file_dialog.py" line="578" />
             <source>&lt; prev</source>
-            <translation>&lt; préc.</translation>
+            <translation type="obsolete">&lt; préc.</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="217" />
+            <location filename="emtk/widgets/chat.py" line="290" />
             <source>&gt; You</source>
             <translation>&gt; Vous</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2062" />
+            <location filename="emtk/implot.py" line="2085" />
             <source>Align</source>
             <translation>Aligner</translation>
         </message>
@@ -44,35 +44,34 @@
             <translation>Tout</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="93" />
-            <location filename="emtk/file_dialog.py" line="167" />
-            <location filename="emtk/file_dialog.py" line="178" />
+            <location filename="emtk/file_dialog.py" line="128" />
+            <location filename="emtk/file_dialog.py" line="351" />
+            <location filename="emtk/file_dialog.py" line="362" />
             <source>All files</source>
             <translation>Tous les fichiers</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="290" />
+            <location filename="emtk/widgets/chat.py" line="364" />
             <source>Arguments:</source>
             <translation>Arguments :</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="219" />
+            <location filename="emtk/widgets/chat.py" line="292" />
             <source>Assistant</source>
             <translation>Assistant</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="1992" />
+            <location filename="emtk/implot.py" line="2013" />
             <source>Auto-Fit</source>
             <translation>Ajustement auto</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2493" />
+            <location filename="emtk/implot.py" line="2516" />
             <source>Box Select</source>
             <translation>Sélection rectangulaire</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="530" />
-            <location filename="emtk/file_dialog.py" line="617" />
+            <location filename="emtk/file_dialog.py" line="1253" />
             <location filename="emtk/message_dialog.py" line="271" />
             <location filename="emtk/wizard.py" line="48" />
             <source>Cancel</source>
@@ -81,35 +80,35 @@
         <message>
             <location filename="emtk/file_dialog.py" line="533" />
             <source>Cancel saving; leave the existing file unchanged.</source>
-            <translation>Annuler l’enregistrement ; le fichier existant reste inchangé.</translation>
+            <translation type="obsolete">Annuler l’enregistrement ; le fichier existant reste inchangé.</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="202" />
+            <location filename="emtk/widgets/chat.py" line="210" />
             <source>ChiSurf AI Assistant</source>
             <translation>Assistant IA ChiSurf</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="186" />
+            <location filename="emtk/file_dialog.py" line="370" />
             <source>Choose</source>
             <translation>Choisir</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="526" />
+            <location filename="emtk/file_dialog.py" line="1282" />
             <source>Choose another name</source>
             <translation>Choisir un autre nom</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="606" />
+            <location filename="emtk/file_dialog.py" line="1186" />
             <source>Choose which file formats to list or save.</source>
             <translation>Choisir les formats de fichier à afficher ou à enregistrer.</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="433" />
+            <location filename="emtk/widgets/chat.py" line="508" />
             <source>Clear</source>
             <translation>Effacer</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="436" />
+            <location filename="emtk/widgets/chat.py" line="511" />
             <source>Clear the conversation history.</source>
             <translation>Effacer l’historique de la conversation.</translation>
         </message>
@@ -134,7 +133,7 @@
             <translation>Fermer le panneau</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="619" />
+            <location filename="emtk/file_dialog.py" line="1255" />
             <source>Close the file chooser without selecting a path.</source>
             <translation>Fermer le sélecteur de fichiers sans choisir de chemin.</translation>
         </message>
@@ -144,12 +143,12 @@
             <translation>Fermer la visite guidée et revenir à l’outil.</translation>
         </message>
         <message>
-            <location filename="emtk/im_widgets.py" line="6255" />
+            <location filename="emtk/im_widgets.py" line="6272" />
             <source>Interface font size (pt)</source>
             <translation>Taille de police de l’interface (pt)</translation>
         </message>
         <message>
-            <location filename="emtk/im_widgets.py" line="6258" />
+            <location filename="emtk/im_widgets.py" line="6275" />
             <source>Size of all interface text; headings and captions keep their steps above and below it.</source>
             <translation>Taille de tout le texte de l’interface ; titres et légendes gardent leurs paliers au-dessus et en dessous.</translation>
         </message>
@@ -164,13 +163,13 @@
             <translation>Fermer ce panneau ; le rouvrir depuis le menu contextuel d’un en-tête de dock.</translation>
         </message>
         <message>
-            <location filename="emtk/dialog_window.py" line="227" />
+            <location filename="emtk/dialog_window.py" line="229" />
             <source>Close this window (Escape).</source>
             <translation>Fermer cette fenêtre (Échap).</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="244" />
-            <location filename="emtk/widgets/markdown.py" line="1013" />
+            <location filename="emtk/widgets/chat.py" line="317" />
+            <location filename="emtk/widgets/markdown.py" line="1042" />
             <source>Code</source>
             <translation>Code</translation>
         </message>
@@ -180,35 +179,35 @@
             <translation>Réduire ou développer ce panneau.</translation>
         </message>
         <message>
-            <location filename="emtk/im_widgets.py" line="2725" />
-            <location filename="emtk/im_widgets.py" line="2730" />
+            <location filename="emtk/im_widgets.py" line="2742" />
+            <location filename="emtk/im_widgets.py" line="2747" />
             <source>Color</source>
             <translation>Couleur</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/data_table.py" line="2368" />
+            <location filename="emtk/widgets/data_table.py" line="2661" />
             <source>Columns</source>
             <translation>Colonnes</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="246" />
+            <location filename="emtk/widgets/chat.py" line="319" />
             <location filename="emtk/widgets/markdown.py" line="896" />
-            <location filename="emtk/widgets/markdown.py" line="1015" />
+            <location filename="emtk/widgets/markdown.py" line="1044" />
             <source>Copy</source>
             <translation>Copier</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="252" />
+            <location filename="emtk/widgets/chat.py" line="326" />
             <source>Copy this code block to the clipboard.</source>
             <translation>Copier ce bloc de code dans le presse-papiers.</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2496" />
+            <location filename="emtk/implot.py" line="2519" />
             <source>Crosshairs</source>
             <translation>Réticule</translation>
         </message>
         <message>
-            <location filename="emtk/im_widgets.py" line="2147" />
+            <location filename="emtk/im_widgets.py" line="2164" />
             <source>Decrease the value by {step}; hold the primary modifier for the larger step.</source>
             <translation>Diminuer la valeur de {step} ; maintenir la touche de modification principale pour le pas plus grand.</translation>
         </message>
@@ -223,22 +222,22 @@
             <translation>Glisser pour déplacer ce panneau ; clic droit pour les actions du panneau.</translation>
         </message>
         <message>
-            <location filename="emtk/view_form.py" line="1697" />
+            <location filename="emtk/view_form.py" line="1763" />
             <source>Drag to share the height between the tables above and below.</source>
             <translation>Faire glisser pour répartir la hauteur entre les tableaux du dessus et du dessous.</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="337" />
+            <location filename="emtk/file_dialog.py" line="610" />
             <source>Enter a file name.</source>
             <translation>Saisir un nom de fichier.</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="595" />
+            <location filename="emtk/file_dialog.py" line="1170" />
             <source>Enter the output file name; the selected format supplies its extension.</source>
             <translation>Saisir le nom du fichier de sortie ; le format choisi fournit l’extension.</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2493" />
+            <location filename="emtk/implot.py" line="2516" />
             <source>Equal</source>
             <translation>Échelle égale</translation>
         </message>
@@ -248,7 +247,7 @@
             <translation type="obsolete">Agrandir le panneau</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/markdown.py" line="1001" />
+            <location filename="emtk/widgets/markdown.py" line="1030" />
             <source>Figure: {caption}</source>
             <translation>Figure : {caption}</translation>
         </message>
@@ -278,12 +277,12 @@
             <translation>Revenir à l’étape précédente de la visite.</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2004" />
+            <location filename="emtk/implot.py" line="2027" />
             <source>Grid Lines</source>
             <translation>Lignes de grille</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2023" />
+            <location filename="emtk/implot.py" line="2046" />
             <source>H</source>
             <translation>H</translation>
         </message>
@@ -293,74 +292,74 @@
             <translation>Aide et référence</translation>
         </message>
         <message>
-            <location filename="emtk/im_widgets.py" line="2152" />
+            <location filename="emtk/im_widgets.py" line="2169" />
             <source>Increase the value by {step}; hold the primary modifier for the larger step.</source>
             <translation>Augmenter la valeur de {step} ; maintenir la touche de modification principale pour le pas plus grand.</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="255" />
+            <location filename="emtk/widgets/chat.py" line="329" />
             <source>Insert</source>
             <translation>Insérer</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="257" />
+            <location filename="emtk/widgets/chat.py" line="331" />
             <source>Insert this code at the active editor cursor.</source>
             <translation>Insérer ce code au curseur de l’éditeur actif.</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="1994" />
+            <location filename="emtk/implot.py" line="2015" />
             <source>Invert</source>
             <translation>Inverser</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2001" />
+            <location filename="emtk/implot.py" line="2024" />
             <source>Label</source>
             <translation>Étiquette</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="1930" />
-            <location filename="emtk/implot.py" line="1935" />
-            <location filename="emtk/implot.py" line="2482" />
+            <location filename="emtk/implot.py" line="1949" />
+            <location filename="emtk/implot.py" line="1954" />
+            <location filename="emtk/implot.py" line="2505" />
             <source>Legend</source>
             <translation>Légende</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2052" />
+            <location filename="emtk/implot.py" line="2075" />
             <source>Link All X</source>
             <translation>Lier tous les X</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2052" />
+            <location filename="emtk/implot.py" line="2075" />
             <source>Link All Y</source>
             <translation>Lier tous les Y</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2051" />
+            <location filename="emtk/implot.py" line="2074" />
             <source>Link Cols</source>
             <translation>Lier les colonnes</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2051" />
+            <location filename="emtk/implot.py" line="2074" />
             <source>Link Rows</source>
             <translation>Lier les lignes</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2050" />
+            <location filename="emtk/implot.py" line="2073" />
             <source>Linking</source>
             <translation>Liaison</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="1972" />
+            <location filename="emtk/implot.py" line="1991" />
             <source>Max</source>
             <translation>Max</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="1972" />
+            <location filename="emtk/implot.py" line="1991" />
             <source>Min</source>
             <translation>Min</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2495" />
+            <location filename="emtk/implot.py" line="2518" />
             <source>Mouse Position</source>
             <translation>Position de la souris</translation>
         </message>
@@ -376,43 +375,44 @@
             <translation>Aucune documentation disponible.</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="341" />
+            <location filename="emtk/file_dialog.py" line="614" />
             <source>No such file.</source>
             <translation>Fichier introuvable.</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="344" />
+            <location filename="emtk/file_dialog.py" line="617" />
+            <location filename="emtk/file_dialog.py" line="620" />
             <source>No such folder.</source>
             <translation>Dossier introuvable.</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="166" />
-            <location filename="emtk/file_dialog.py" line="187" />
+            <location filename="emtk/file_dialog.py" line="350" />
+            <location filename="emtk/file_dialog.py" line="371" />
             <source>Open</source>
             <translation>Ouvrir</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="615" />
+            <location filename="emtk/file_dialog.py" line="1251" />
             <source>Open the selected files.</source>
             <translation>Ouvrir les fichiers sélectionnés.</translation>
         </message>
         <message>
             <location filename="emtk/file_dialog.py" line="572" />
             <source>Open this folder.</source>
-            <translation>Ouvrir ce dossier.</translation>
+            <translation type="obsolete">Ouvrir ce dossier.</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="1995" />
+            <location filename="emtk/implot.py" line="2016" />
             <source>Opposite</source>
             <translation>Côté opposé</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="294" />
+            <location filename="emtk/widgets/chat.py" line="368" />
             <source>Output:</source>
             <translation>Sortie :</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2020" />
+            <location filename="emtk/implot.py" line="2043" />
             <source>Outside</source>
             <translation>À l’extérieur</translation>
         </message>
@@ -423,37 +423,37 @@
             <translation>Préc.</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="204" />
+            <location filename="emtk/widgets/chat.py" line="212" />
             <source>Ready to assist with scripting, burst analysis,</source>
             <translation>Prêt à aider pour les scripts, l’analyse de bursts</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="260" />
+            <location filename="emtk/widgets/chat.py" line="334" />
             <source>Replace</source>
             <translation>Remplacer</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="520" />
+            <location filename="emtk/file_dialog.py" line="1282" />
             <source>Replace existing file</source>
             <translation>Remplacer le fichier existant</translation>
         </message>
         <message>
             <location filename="emtk/file_dialog.py" line="518" />
             <source>Replace the existing file?</source>
-            <translation>Remplacer le fichier existant ?</translation>
+            <translation type="obsolete">Remplacer le fichier existant ?</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="262" />
+            <location filename="emtk/widgets/chat.py" line="336" />
             <source>Replace the selected editor text with this code.</source>
             <translation>Remplacer le texte sélectionné de l’éditeur par ce code.</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="525" />
+            <location filename="emtk/file_dialog.py" line="1293" />
             <source>Replace this existing file with the new output.</source>
             <translation>Remplacer ce fichier existant par la nouvelle sortie.</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2060" />
+            <location filename="emtk/implot.py" line="2083" />
             <source>Resizable</source>
             <translation>Redimensionnable</translation>
         </message>
@@ -463,54 +463,54 @@
             <translation>Rétablir la disposition par défaut</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="528" />
+            <location filename="emtk/file_dialog.py" line="1299" />
             <source>Return to the file chooser without replacing the file.</source>
             <translation>Revenir au sélecteur de fichiers sans remplacer le fichier.</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="185" />
-            <location filename="emtk/implot.py" line="2374" />
+            <location filename="emtk/file_dialog.py" line="369" />
+            <location filename="emtk/implot.py" line="2397" />
             <source>Save</source>
             <translation>Enregistrer</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="613" />
+            <location filename="emtk/file_dialog.py" line="1249" />
             <source>Save to the chosen output file.</source>
             <translation>Enregistrer dans le fichier de sortie choisi.</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="338" />
+            <location filename="emtk/file_dialog.py" line="611" />
             <source>Select a file first.</source>
             <translation>Sélectionner d’abord un fichier.</translation>
         </message>
         <message>
             <location filename="emtk/file_dialog.py" line="573" />
             <source>Select this file.</source>
-            <translation>Sélectionner ce fichier.</translation>
+            <translation type="obsolete">Sélectionner ce fichier.</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="419" />
+            <location filename="emtk/widgets/chat.py" line="494" />
             <source>Send</source>
             <translation>Envoyer</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="427" />
+            <location filename="emtk/widgets/chat.py" line="502" />
             <source>Send this message to the assistant.</source>
             <translation>Envoyer ce message à l’assistant.</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2056" />
-            <location filename="emtk/implot.py" line="2492" />
+            <location filename="emtk/implot.py" line="2079" />
+            <location filename="emtk/implot.py" line="2515" />
             <source>Settings</source>
             <translation>Réglages</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2064" />
+            <location filename="emtk/implot.py" line="2087" />
             <source>Share Items</source>
             <translation>Partager les éléments</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2017" />
+            <location filename="emtk/implot.py" line="2040" />
             <source>Show</source>
             <translation>Afficher</translation>
         </message>
@@ -527,12 +527,12 @@
         <message>
             <location filename="emtk/file_dialog.py" line="587" />
             <source>Show the next page of files.</source>
-            <translation>Afficher la page de fichiers suivante.</translation>
+            <translation type="obsolete">Afficher la page de fichiers suivante.</translation>
         </message>
         <message>
             <location filename="emtk/file_dialog.py" line="580" />
             <source>Show the previous page of files.</source>
-            <translation>Afficher la page de fichiers précédente.</translation>
+            <translation type="obsolete">Afficher la page de fichiers précédente.</translation>
         </message>
         <message>
             <location filename="emtk/help_guide.py" line="238" />
@@ -555,17 +555,17 @@
             <translation>Étape {index} sur {count} : {title}</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="412" />
+            <location filename="emtk/widgets/chat.py" line="487" />
             <source>Stop</source>
             <translation>Arrêter</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="415" />
+            <location filename="emtk/widgets/chat.py" line="490" />
             <source>Stop the current assistant response.</source>
             <translation>Arrêter la réponse en cours de l’assistant.</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2506" />
+            <location filename="emtk/implot.py" line="2529" />
             <source>Subplots</source>
             <translation>Sous-graphiques</translation>
         </message>
@@ -580,28 +580,28 @@
             <translation>Ceci est la première étape de la visite.</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2008" />
+            <location filename="emtk/implot.py" line="2031" />
             <source>Tick Labels</source>
             <translation>Étiquettes des graduations</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2006" />
+            <location filename="emtk/implot.py" line="2029" />
             <source>Tick Marks</source>
             <translation>Graduations</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2057" />
-            <location filename="emtk/implot.py" line="2494" />
+            <location filename="emtk/implot.py" line="2080" />
+            <location filename="emtk/implot.py" line="2517" />
             <source>Title</source>
             <translation>Titre</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="278" />
+            <location filename="emtk/widgets/chat.py" line="352" />
             <source>Tool: {name}</source>
             <translation>Outil : {name}</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="207" />
+            <location filename="emtk/widgets/chat.py" line="215" />
             <source>Type a message below and click Send.</source>
             <translation>Saisir un message ci-dessous et cliquer sur Envoyer.</translation>
         </message>
@@ -616,12 +616,12 @@
             <translation>Utiliser la commande mise en évidence pour continuer.</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="614" />
+            <location filename="emtk/file_dialog.py" line="1250" />
             <source>Use the selected folder.</source>
             <translation>Utiliser le dossier sélectionné.</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2027" />
+            <location filename="emtk/implot.py" line="2050" />
             <source>V</source>
             <translation>V</translation>
         </message>
@@ -631,7 +631,7 @@
             <translation>Parcourir pas à pas les commandes et le déroulement de l’outil.</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="429" />
+            <location filename="emtk/widgets/chat.py" line="504" />
             <source>Write a message before sending.</source>
             <translation>Écrire un message avant de l’envoyer.</translation>
         </message>
@@ -641,29 +641,29 @@
             <translation type="obsolete">Écrire un message pour l’assistant.</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2434" />
+            <location filename="emtk/implot.py" line="2457" />
             <location filename="emtk/implot3d.py" line="2474" />
             <source>X-Axis</source>
             <translation>Axe X</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2443" />
+            <location filename="emtk/implot.py" line="2466" />
             <location filename="emtk/implot3d.py" line="2474" />
             <source>Y-Axis</source>
             <translation>Axe Y</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="223" />
+            <location filename="emtk/widgets/chat.py" line="296" />
             <source>[Error]</source>
             <translation>[Erreur]</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="221" />
+            <location filename="emtk/widgets/chat.py" line="294" />
             <source>[Tool]</source>
             <translation>[Outil]</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="205" />
+            <location filename="emtk/widgets/chat.py" line="213" />
             <source>and ChiSurf algorithms.</source>
             <translation>et les algorithmes ChiSurf.</translation>
         </message>
@@ -673,7 +673,7 @@
             <translation>glisser ici pour déplacer</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="593" />
+            <location filename="emtk/file_dialog.py" line="1168" />
             <source>file name</source>
             <translation>nom de fichier</translation>
         </message>
@@ -685,30 +685,30 @@
         <message>
             <location filename="emtk/file_dialog.py" line="585" />
             <source>next &gt;</source>
-            <translation>suiv. &gt;</translation>
+            <translation type="obsolete">suiv. &gt;</translation>
         </message>
         <message>
             <location filename="emtk/file_dialog.py" line="582" />
             <source>page {page} / {pages}</source>
-            <translation>page {page} / {pages}</translation>
+            <translation type="obsolete">page {page} / {pages}</translation>
         </message>
         <message>
-            <location filename="emtk/im_widgets.py" line="2729" />
+            <location filename="emtk/im_widgets.py" line="2746" />
             <source>{name} preview</source>
             <translation>Aperçu : {name}</translation>
         </message>
         <message>
-            <location filename="emtk/im_widgets.py" line="2724" />
+            <location filename="emtk/im_widgets.py" line="2741" />
             <source>{name}: {channel} channel (0–255)</source>
             <translation>{name} : canal {channel} (0–255)</translation>
         </message>
         <message>
-            <location filename="emtk/im_widgets.py" line="5512" />
+            <location filename="emtk/im_widgets.py" line="5529" />
             <source>Fonts</source>
             <translation>Polices</translation>
         </message>
         <message>
-            <location filename="emtk/im_widgets.py" line="6234" />
+            <location filename="emtk/im_widgets.py" line="6251" />
             <source>Style</source>
             <translation>Style</translation>
         </message>
@@ -755,19 +755,19 @@
         </message>
         <message>
             <location filename="emtk/ribbon.py" line="80" />
-            <location filename="emtk/ribbon.py" line="439" />
+            <location filename="emtk/ribbon.py" line="478" />
             <source>Fold the ribbon: show only its tabs.</source>
             <translation>Replier le ruban : n’afficher que ses onglets.</translation>
         </message>
         <message>
             <location filename="emtk/ribbon.py" line="84" />
-            <location filename="emtk/ribbon.py" line="669" />
+            <location filename="emtk/ribbon.py" line="708" />
             <source>More</source>
             <translation>Plus</translation>
         </message>
         <message>
             <location filename="emtk/ribbon.py" line="85" />
-            <location filename="emtk/ribbon.py" line="394" />
+            <location filename="emtk/ribbon.py" line="433" />
             <source>No tool matches the search.</source>
             <translation>Aucun outil ne correspond à la recherche.</translation>
         </message>
@@ -779,25 +779,25 @@
         </message>
         <message>
             <location filename="emtk/ribbon.py" line="79" />
-            <location filename="emtk/ribbon.py" line="485" />
+            <location filename="emtk/ribbon.py" line="524" />
             <source>Search…</source>
             <translation>Rechercher…</translation>
         </message>
         <message>
             <location filename="emtk/ribbon.py" line="83" />
-            <location filename="emtk/ribbon.py" line="460" />
+            <location filename="emtk/ribbon.py" line="499" />
             <source>Pin the ribbon: it stays as you leave it, also at the next start.</source>
             <translation>Épingler le ruban : il reste tel que vous le laissez, y compris au prochain démarrage.</translation>
         </message>
         <message>
             <location filename="emtk/ribbon.py" line="81" />
-            <location filename="emtk/ribbon.py" line="440" />
+            <location filename="emtk/ribbon.py" line="479" />
             <source>Unfold the ribbon: show its buttons again.</source>
             <translation>Déplier le ruban : afficher à nouveau ses boutons.</translation>
         </message>
         <message>
             <location filename="emtk/ribbon.py" line="82" />
-            <location filename="emtk/ribbon.py" line="458" />
+            <location filename="emtk/ribbon.py" line="497" />
             <source>Unpin the ribbon: it folds away after each command (auto-fold).</source>
             <translation>Désépingler le ruban : il se replie après chaque commande (repli automatique).</translation>
         </message>
@@ -812,17 +812,17 @@
             <translation>Fermer les autres panneaux</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/data_table.py" line="957" />
+            <location filename="emtk/widgets/data_table.py" line="1147" />
             <source>linked to {name}</source>
             <translation>lié à {name}</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/data_table.py" line="1091" />
+            <location filename="emtk/widgets/data_table.py" line="1280" />
             <source>on</source>
             <translation>activé</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/data_table.py" line="1091" />
+            <location filename="emtk/widgets/data_table.py" line="1280" />
             <source>off</source>
             <translation>désactivé</translation>
         </message>
@@ -923,112 +923,112 @@
             <translation>Amener cette fenêtre au premier plan.</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2418" />
+            <location filename="emtk/implot.py" line="2441" />
             <source>View All</source>
             <translation>Tout afficher</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2451" />
+            <location filename="emtk/implot.py" line="2474" />
             <source>Transforms</source>
             <translation>Transformations</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2456" />
+            <location filename="emtk/implot.py" line="2479" />
             <source>Log X</source>
             <translation>Log X</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2459" />
+            <location filename="emtk/implot.py" line="2482" />
             <source>Log Y</source>
             <translation>Log Y</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2462" />
+            <location filename="emtk/implot.py" line="2485" />
             <source>Equal Aspect</source>
             <translation>Proportions égales</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2468" />
+            <location filename="emtk/implot.py" line="2491" />
             <source>Mouse Mode</source>
             <translation>Mode souris</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2470" />
+            <location filename="emtk/implot.py" line="2493" />
             <source>Pan / 3-Button</source>
             <translation>Panoramique / 3 boutons</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2473" />
+            <location filename="emtk/implot.py" line="2496" />
             <source>Box Select / 1-Button</source>
             <translation>Sélection rectangulaire / 1 bouton</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="1997" />
+            <location filename="emtk/implot.py" line="2018" />
             <source>Log Scale</source>
             <translation>Échelle logarithmique</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2043" />
+            <location filename="emtk/implot.py" line="2066" />
             <source>Reset Position</source>
             <translation>Réinitialiser la position</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2513" />
+            <location filename="emtk/implot.py" line="2536" />
             <source>Save / Export</source>
             <translation>Enregistrer / Exporter</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2514" />
+            <location filename="emtk/implot.py" line="2537" />
             <source>Save Image (PNG)...</source>
             <translation>Enregistrer l'image (PNG)...</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2517" />
+            <location filename="emtk/implot.py" line="2540" />
             <source>Save Vector (SVG)...</source>
             <translation>Enregistrer le vecteur (SVG)...</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2520" />
+            <location filename="emtk/implot.py" line="2543" />
             <source>Save Data (CSV)...</source>
             <translation>Enregistrer les données (CSV)...</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2347" />
+            <location filename="emtk/implot.py" line="2370" />
             <source>Save Image (PNG)</source>
             <translation>Enregistrer l'image (PNG)</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2348" />
+            <location filename="emtk/implot.py" line="2371" />
             <source>Save Vector (SVG)</source>
             <translation>Enregistrer le vectoriel (SVG)</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2349" />
+            <location filename="emtk/implot.py" line="2372" />
             <source>Save Data (CSV)</source>
             <translation>Enregistrer les données (CSV)</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2347" />
+            <location filename="emtk/implot.py" line="2370" />
             <source>PNG image</source>
             <translation>Image PNG</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2348" />
+            <location filename="emtk/implot.py" line="2371" />
             <source>SVG image</source>
             <translation>Image SVG</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2349" />
+            <location filename="emtk/implot.py" line="2372" />
             <source>CSV data</source>
             <translation>Données CSV</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2524" />
+            <location filename="emtk/implot.py" line="2547" />
             <source>Copy Image to Clipboard</source>
             <translation>Copier l'image dans le presse-papiers</translation>
         </message>
         <message>
-            <location filename="emtk/implot.py" line="2527" />
+            <location filename="emtk/implot.py" line="2550" />
             <source>Copy Data to Clipboard</source>
             <translation>Copier les données dans le presse-papiers</translation>
         </message>
@@ -1179,19 +1179,19 @@
             <translation>Aucun</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="503" />
+            <location filename="emtk/file_dialog.py" line="971" />
             <source>Choose a file on this computer; it is copied into the page and selected here.</source>
             <translation>Choisir un fichier sur cet ordinateur ; il est copié dans la page et sélectionné ici.</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="411" />
+            <location filename="emtk/file_dialog.py" line="288" />
             <source>Copy path</source>
             <translation>Copier le chemin</translation>
         </message>
         <message>
             <location filename="emtk/file_dialog.py" line="414" />
             <source>Copy the chosen path to the clipboard -- the folder being shown when nothing is chosen.</source>
-            <translation>Copier le chemin choisi dans le presse-papiers -- sans choix, le dossier affiché.</translation>
+            <translation type="obsolete">Copier le chemin choisi dans le presse-papiers -- sans choix, le dossier affiché.</translation>
         </message>
         <message>
             <location filename="emtk/widgets/markdown.py" line="894" />
@@ -1199,44 +1199,45 @@
             <translation>Diagramme</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="119" />
+            <location filename="emtk/file_dialog.py" line="156" />
             <source>Drop files onto the window (or use the Mount folder button) and they appear here.</source>
             <translation>Déposez des fichiers sur la fenêtre (ou utilisez le bouton Monter le dossier) -- ils apparaissent ici.</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="496" />
+            <location filename="emtk/file_dialog.py" line="964" />
+            <location filename="emtk/file_dialog.py" line="1240" />
             <source>Load from computer…</source>
             <translation>Charger depuis l'ordinateur …</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="380" />
+            <location filename="emtk/file_dialog.py" line="676" />
             <source>No such file or folder:</source>
             <translation>Fichier ou dossier introuvable :</translation>
         </message>
         <message>
             <location filename="emtk/file_dialog.py" line="407" />
             <source>The folder being shown. Paste or type a path and press Return: a folder is shown, a file is selected in its folder.</source>
-            <translation>Le dossier affiché. Collez ou saisissez un chemin et appuyez sur Entrée : un dossier est affiché, un fichier est sélectionné dans son dossier.</translation>
+            <translation type="obsolete">Le dossier affiché. Collez ou saisissez un chemin et appuyez sur Entrée : un dossier est affiché, un fichier est sélectionné dans son dossier.</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="501" />
+            <location filename="emtk/file_dialog.py" line="969" />
             <source>This page cannot open the browser's file picker.</source>
             <translation>Cette page ne peut pas ouvrir le sélecteur de fichiers du navigateur.</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="480" />
+            <location filename="emtk/file_dialog.py" line="948" />
             <source>choose files in the browser's dialog…</source>
             <translation>choisir des fichiers dans la boîte de dialogue du navigateur …</translation>
         </message>
         <message>
-            <location filename="emtk/file_dialog.py" line="402" />
+            <location filename="emtk/file_dialog.py" line="713" />
             <source>path -- paste or type, then Return</source>
             <translation>chemin -- coller ou saisir, puis Entrée</translation>
         </message>
         <message>
             <location filename="emtk/file_dialog.py" line="419" />
             <source>path copied.</source>
-            <translation>chemin copié.</translation>
+            <translation type="obsolete">chemin copié.</translation>
         </message>
         <message>
             <location filename="emtk/docking.py" line="2451" />
@@ -1254,9 +1255,221 @@
             <translation>Double-cliquer pour faire revenir les autres panneaux.</translation>
         </message>
         <message>
-            <location filename="emtk/widgets/chat.py" line="387" />
+            <location filename="emtk/widgets/chat.py" line="462" />
             <source>Write a message for the assistant. Enter sends, Shift+Enter starts a new line.</source>
             <translation>Écrire un message à l’assistant. Entrée envoie, Maj+Entrée commence une nouvelle ligne.</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1022" />
+            <source>Back to the folder seen before (Alt+Left).</source>
+            <translation>Retour au dossier précédent (Alt+Gauche).</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="756" />
+            <location filename="emtk/file_dialog.py" line="762" />
+            <source>Click to type a path (Ctrl+L).</source>
+            <translation>Cliquer pour saisir un chemin (Ctrl+L).</translation>
+        </message>
+        <message>
+            <location filename="emtk/places.py" line="202" />
+            <source>Desktop</source>
+            <translation>Bureau</translation>
+        </message>
+        <message>
+            <location filename="emtk/places.py" line="202" />
+            <source>Documents</source>
+            <translation>Documents</translation>
+        </message>
+        <message>
+            <location filename="emtk/places.py" line="203" />
+            <source>Downloads</source>
+            <translation>Téléchargements</translation>
+        </message>
+        <message>
+            <location filename="emtk/places.py" line="221" />
+            <source>Drives</source>
+            <translation>Lecteurs</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="630" />
+            <source>Enter a folder name without / or \.</source>
+            <translation>Saisir un nom de dossier sans / ni \.</translation>
+        </message>
+        <message>
+            <location filename="emtk/places.py" line="218" />
+            <source>Favourites</source>
+            <translation>Favoris</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1276" />
+            <source>Files: {files}, folders: {folders}</source>
+            <translation>Fichiers : {files}, dossiers : {folders}</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1275" />
+            <source>Folders: {folders}</source>
+            <translation>Dossiers : {folders}</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1024" />
+            <source>Forward again (Alt+Right).</source>
+            <translation>Avancer de nouveau (Alt+Droite).</translation>
+        </message>
+        <message>
+            <location filename="emtk/places.py" line="201" />
+            <source>Home</source>
+            <translation>Dossier personnel</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1041" />
+            <source>Keep this folder under Favourites.</source>
+            <translation>Garder ce dossier dans les favoris.</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1055" />
+            <source>Lists only names with this text; * and ? stand for any letters (Ctrl+F).</source>
+            <translation>N'affiche que les noms contenant ce texte ; * et ? remplacent des caractères quelconques (Ctrl+F).</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1047" />
+            <source>Make a new folder here.</source>
+            <translation>Créer un nouveau dossier ici.</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1213" />
+            <source>Make folder</source>
+            <translation>Créer</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="284" />
+            <source>Modified</source>
+            <translation>Modifié</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="281" />
+            <source>Name</source>
+            <translation>Nom</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1218" />
+            <source>Never mind</source>
+            <translation>Annuler</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1106" />
+            <source>No files of this format in here.</source>
+            <translation>Aucun fichier de ce format ici.</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1103" />
+            <source>No folders in here.</source>
+            <translation>Aucun dossier ici.</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1101" />
+            <source>No name contains “{text}”.</source>
+            <translation>Aucun nom ne contient « {text} ».</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1195" />
+            <source>Nothing selected</source>
+            <translation>Aucune sélection</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="715" />
+            <source>Paste or type a path and press Return: a folder is shown, a file is selected in its folder.</source>
+            <translation>Coller ou saisir un chemin puis Entrée : un dossier est affiché, un fichier est sélectionné dans son dossier.</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1272" />
+            <source>Path copied.</source>
+            <translation>Chemin copié.</translation>
+        </message>
+        <message>
+            <location filename="emtk/places.py" line="219" />
+            <source>Places</source>
+            <translation>Emplacements</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="290" />
+            <source>Read again</source>
+            <translation>Relire</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1097" />
+            <location filename="emtk/file_dialog.py" line="1270" />
+            <source>Reading …</source>
+            <translation>Lecture …</translation>
+        </message>
+        <message>
+            <location filename="emtk/places.py" line="220" />
+            <source>Recent</source>
+            <translation>Récents</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1054" />
+            <source>Search this folder</source>
+            <translation>Rechercher dans ce dossier</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="289" />
+            <source>Show hidden files</source>
+            <translation>Afficher les fichiers cachés</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="757" />
+            <source>Show this folder.</source>
+            <translation>Afficher ce dossier.</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="282" />
+            <source>Size</source>
+            <translation>Taille</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1123" />
+            <source>Take off this list</source>
+            <translation>Retirer de cette liste</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1040" />
+            <source>Take this folder off the favourites.</source>
+            <translation>Retirer ce dossier des favoris.</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1026" />
+            <source>The folder above (Backspace).</source>
+            <translation>Le dossier parent (Retour arrière).</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1099" />
+            <source>This folder cannot be read.</source>
+            <translation>Ce dossier ne peut pas être lu.</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="466" />
+            <source>This folder cannot be read:</source>
+            <translation>Ce dossier ne peut pas être lu :</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1108" />
+            <source>This folder is empty.</source>
+            <translation>Ce dossier est vide.</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1211" />
+            <source>name of the new folder</source>
+            <translation>nom du nouveau dossier</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1200" />
+            <source>{count} files, {size}</source>
+            <translation>{count} fichiers, {size}</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="1284" />
+            <source>“{name}” exists already.</source>
+            <translation>« {name} » existe déjà.</translation>
         </message>
     </context>
 </TS>

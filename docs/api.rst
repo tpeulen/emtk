@@ -259,6 +259,9 @@ File dialog: ``emtk.file_dialog``
 .. automodule:: emtk.file_dialog
    :noindex:
 
+.. automodule:: emtk.places
+   :noindex:
+
 Widget families
 ----------------
 

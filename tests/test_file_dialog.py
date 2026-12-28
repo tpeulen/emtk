@@ -10,8 +10,33 @@ import os
 import pytest
 
 import emtk
-from emtk.file_dialog import FileDialog, parse_filters
+from emtk import places
+from emtk.events import ALT_MODIFIER, CONTROL_MODIFIER, META_MODIFIER
+from emtk.file_dialog import FileDialog, natural_key, parse_filters, size_text
+from emtk.keys import (
+    KEY_BACKSPACE,
+    KEY_DOWN,
+    KEY_F5,
+    KEY_LEFT,
+    KEY_RETURN,
+    KEY_RIGHT,
+    mac_behaviors,
+)
 from emtk.testing import RecordingPainter
+
+COMMAND = META_MODIFIER if mac_behaviors() else CONTROL_MODIFIER
+
+
+@pytest.fixture(autouse=True)
+def _own_places(tmp_path_factory, monkeypatch):
+    """No test sees or changes the favourites, the home folder or the drives of this computer."""
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setattr(places, "drives", list)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    places.clear()
+    yield home
+    places.clear()
 
 
 @pytest.fixture
@@ -47,10 +72,21 @@ class _Driver:
                 return (x + 3.0, y + h / 2.0)
         raise AssertionError(f"{string!r} was not drawn: {self.painter.strings}")
 
-    def click(self, string, double=False):
+    def key(self, key, text="", mods=0):
+        """One key press, then the frame that shows what it did."""
+        self.io.key_events.append((key, text, mods))
+        self.frame()
+        result = self.result
+        self.io.key_events.clear()
+        self.io.key, self.io.text = 0, ""
+        self.frame()
+        return result
+
+    def click(self, string, double=False, mods=0):
         self.frame()
         pos = self.where(string)
         io = self.io
+        io.key_ctrl, io.key_super = bool(mods & CONTROL_MODIFIER), bool(mods & META_MODIFIER)
         io.mouse_pos = io.mouse_clicked_pos[0] = pos
         io.mouse_down[0] = io.mouse_clicked[0] = True
         io.mouse_double_clicked[0] = double
@@ -93,7 +129,7 @@ def test_the_listing_is_filtered_case_insensitively_and_hides_dotfiles(folder):
 def test_clicking_a_file_and_open_returns_its_path(folder):
     dialog = FileDialog(filters=[("Raw (.dat)", ["*.dat"])], directory=str(folder))
     drive = _Driver(dialog)
-    drive.click("a.dat")
+    drive.click("📄 a.dat")
     assert dialog.selection == ["a.dat"]
     assert drive.click("Open") == [os.path.join(str(folder), "a.dat")]
 
@@ -102,10 +138,11 @@ def test_multiselect_toggles_and_returns_every_selected_path(folder):
     dialog = FileDialog(filters=[("Raw (.dat)", ["*.dat"])], directory=str(folder),
                         multiselect=True)
     drive = _Driver(dialog)
-    drive.click("a.dat")
-    drive.click("b.DAT")
-    drive.click("a.dat")
-    drive.click("a.dat")
+    drive.click("📄 a.dat")
+    drive.click("📄 b.DAT", mods=COMMAND)
+    drive.click("📄 a.dat", mods=COMMAND)
+    assert dialog.selection == ["b.DAT"]
+    drive.click("📄 a.dat", mods=COMMAND)
     assert sorted(drive.click("Open")) == sorted(
         [os.path.join(str(folder), "a.dat"), os.path.join(str(folder), "b.DAT")])
 
@@ -125,9 +162,11 @@ def test_cancel_returns_false(folder):
 def test_folders_are_entered_and_left(folder):
     dialog = FileDialog(directory=str(folder))
     drive = _Driver(dialog)
-    drive.click("[sub]")
+    drive.click("📁 sub")
+    assert dialog.directory == str(folder), "one click selects a folder, as in a file manager"
+    drive.click("📁 sub", double=True)
     assert dialog.directory == str(folder / "sub")
-    drive.click("[..]")
+    drive.click(folder.name)                      # the folder above, in the path
     assert dialog.directory == str(folder)
 
 
@@ -145,24 +184,25 @@ def test_a_double_click_takes_the_file(folder):
     dialog = FileDialog(filters=[("Session (.mat)", ["*.mat"])], directory=str(folder))
     drive = _Driver(dialog)
     drive.frame()
-    pos = drive.where("d.mat")
+    pos = drive.where("📄 d.mat")
     drive.io.mouse_pos = drive.io.mouse_clicked_pos[0] = pos
     drive.io.mouse_down[0] = drive.io.mouse_clicked[0] = True
     drive.io.mouse_double_clicked[0] = True
     assert drive.frame() == [os.path.join(str(folder), "d.mat")]
 
 
-def test_long_listings_page(tmp_path):
-    for i in range(30):
+def test_a_long_listing_scrolls(tmp_path):
+    for i in range(80):
         (tmp_path / f"f{i:02d}.dat").write_text("x")
-    dialog = FileDialog(directory=str(tmp_path), rows=10)
+    dialog = FileDialog(directory=str(tmp_path))
     drive = _Driver(dialog)
     drive.frame()
-    assert "f00.dat" in drive.painter.strings and "f20.dat" not in drive.painter.strings
-    drive.click("next >")
-    drive.click("next >")
-    drive.frame()      # the button fires on release, after that frame's listing
-    assert "f20.dat" in drive.painter.strings
+    assert "📄 f00.dat" in drive.painter.strings and "📄 f79.dat" not in drive.painter.strings
+    drive.io.mouse_pos = drive.where("📄 f03.dat")
+    for _ in range(30):
+        drive.io.mouse_wheel = -1.0
+        drive.frame()
+    assert "📄 f79.dat" in drive.painter.strings and "📄 f00.dat" not in drive.painter.strings
 
 
 def test_folder_mode_lists_folders_and_takes_the_one_selected(folder):
@@ -170,9 +210,9 @@ def test_folder_mode_lists_folders_and_takes_the_one_selected(folder):
     dialog = FileDialog("Burst analysis folder", mode="folder", directory=str(folder))
     driver = _Driver(dialog)
     driver.frame()
-    assert "a.dat" not in driver.painter.strings
-    assert "[sub]" in driver.painter.strings and "Choose" in driver.painter.strings
-    driver.click("[sub]")
+    assert "📄 a.dat" not in driver.painter.strings
+    assert "📁 sub" in driver.painter.strings and "Choose" in driver.painter.strings
+    driver.click("📁 sub")
     assert dialog.selection == ["sub"]
     assert driver.click("Choose") == [str(folder / "sub")]
 
@@ -180,7 +220,7 @@ def test_folder_mode_lists_folders_and_takes_the_one_selected(folder):
 def test_folder_mode_takes_the_folder_shown_when_none_is_selected(folder):
     dialog = FileDialog("Working path", mode="folder", directory=str(folder))
     driver = _Driver(dialog)
-    driver.click("[sub]", double=True)                  # a double click enters
+    driver.click("📁 sub", double=True)                  # a double click enters
     assert dialog.directory == str(folder / "sub")
     assert driver.click("Choose") == [str(folder / "sub")]
 
@@ -195,9 +235,9 @@ def test_a_click_that_navigates_away_does_not_hold_the_pointer(folder):
     """The entered folder's entry is gone on the release; the next click works."""
     dialog = FileDialog("Open", directory=str(folder))
     driver = _Driver(dialog)
-    driver.click("[sub]")
+    driver.click("📁 sub", double=True)
     assert dialog.directory == str(folder / "sub")
-    driver.click("[..]")
+    driver.click(folder.name)
     assert dialog.directory == str(folder)
 
 
@@ -211,7 +251,7 @@ def test_the_save_name_field_is_drawn_across_the_dialog(folder):
     calls = driver.painter.calls
     at = next(i for i, call in enumerate(calls) if "shot.png" in call)
     clip = next(call for call in reversed(calls[:at]) if call[0] == "push_clip")
-    assert clip[3] > 400.0, clip
+    assert clip[3] > 350.0, clip      # of 600: the file format is beside it
 
 
 def test_a_negative_row_width_is_measured_from_the_right_edge():
@@ -339,91 +379,261 @@ def test_a_cancelled_pick_keeps_the_dialog_as_it_was(folder, monkeypatch):
     assert result is None  # the dialog stays open, unharmed
 
 
-def test_the_address_bar_jumps_to_a_pasted_path(folder, monkeypatch):
-    """Return in the address bar goes where the pasted path says.
-
-    The dialog drew its folder as text a user could neither copy from nor
-    paste into; a path from anywhere else -- a shell, a mail, a note -- had to
-    be clicked together folder by folder. The field takes it, and Return
-    shows the folder or selects the file.
-    """
-    from emtk import file_dialog
-
+def test_a_typed_path_is_gone_to(folder):
+    """Ctrl+L types a path; Return shows the folder, or selects the file in its folder."""
     target = folder / "bursts" / "set.csv"
     target.parent.mkdir()
     target.write_text("x\n")
-
-    dialog = file_dialog.FileDialog(directory=str(folder))
+    dialog = FileDialog(directory=str(folder))
     driver = _Driver(dialog)
-
-    # a file path: Return selects the file in its folder
-    monkeypatch.setattr(file_dialog._w, "input_text",
-                        lambda *a, **k: (True, str(target)))
     driver.frame()
-    assert dialog.directory == str(target.parent)
-    assert dialog.selection == ["set.csv"]
-    assert dialog.error == ""
 
-    # a relative name resolves against the folder being shown
-    monkeypatch.setattr(file_dialog._w, "input_text", lambda *a, **k: (True, "bursts"))
-    driver.frame()
+    def type_path(text):
+        driver.key(ord("L"), "l", COMMAND)
+        assert dialog._path_edit == dialog.directory, "the field starts with the folder shown"
+        dialog._path_edit = text
+        driver.key(KEY_RETURN, "\r")
+
+    type_path(f'"{target}"')                        # quoted, as "Copy as path" gives it
+    assert (dialog.directory, dialog.selection, dialog.error) == (str(target.parent), ["set.csv"], "")
+    type_path(str(folder))
+    assert dialog.directory == str(folder)
+    type_path("bursts")                             # relative to the folder shown
     assert dialog.directory == str(folder / "bursts")
-
-    # a path that is nothing is said, not silently ignored
-    monkeypatch.setattr(file_dialog._w, "input_text",
-                        lambda *a, **k: (True, str(folder / "nope.csv")))
-    driver.frame()
-    assert "nope.csv" in dialog.error
-    assert dialog.directory == str(folder / "bursts")  # untouched
+    type_path(str(folder / "nope.csv"))
+    assert "nope.csv" in dialog.error and dialog.directory == str(folder / "bursts")
 
 
-def test_the_address_bar_shows_the_folder_and_the_field_keeps_the_edit(folder):
-    """The field carries the shown folder, and an edit is not stamped over.
-
-    The user types half a path; the frame redraws for a blink elsewhere. The
-    buffer is theirs until the shown folder actually moves.
-    """
-    from emtk import file_dialog
-
-    sub = folder / "sub"
-    sub.mkdir(exist_ok=True)
-    dialog = file_dialog.FileDialog(directory=str(folder))
+def test_a_click_on_the_end_of_the_path_types_it(folder):
+    dialog = FileDialog(directory=str(folder))
     driver = _Driver(dialog)
-    driver.frame()
+    driver.click(folder.name)
     assert dialog._path_edit == str(folder)
-    dialog._path_edit = "/a/path/half-typed"
-    driver.frame()  # a redraw with the folder unchanged
-    assert dialog._path_edit == "/a/path/half-typed"
-    dialog._jump_to(str(sub))
-    driver.frame()  # the folder moved: the field follows it again
-    assert dialog._path_edit == str(sub)
 
 
-def test_copy_path_puts_the_chosen_path_on_the_clipboard(folder, monkeypatch):
-    """The button copies what is chosen -- the folder when nothing is."""
+def test_copy_puts_the_chosen_path_on_the_clipboard(folder, monkeypatch):
+    """Ctrl+C copies what is chosen -- the folder when nothing is -- and says so."""
     from emtk import file_dialog
 
-    (folder / "a.dat").write_text("x")
-    dialog = file_dialog.FileDialog(directory=str(folder))
-    driver = _Driver(dialog)
     captured = []
     monkeypatch.setattr(file_dialog._w, "set_clipboard_text", captured.append)
+    dialog = FileDialog(directory=str(folder))
+    driver = _Driver(dialog)
     driver.frame()
-    driver.click("Copy path")
-    assert captured == [str(folder)]
-    driver.click("a.dat")
-    driver.click("Copy path")
+    driver.key(ord("C"), "c", COMMAND)
+    assert captured == [str(folder)] and "Path copied." in driver.painter.strings
+    driver.click("📄 a.dat")
+    driver.key(ord("C"), "c", COMMAND)
     assert captured[-1] == str(folder / "a.dat")
-    dialog.mode = "save"
-    dialog.filename = "out"
-    monkeypatch.setattr(file_dialog._w, "input_text", lambda *a, **k: (False, "out"))
+    dialog.mode, dialog.filename = "save", "out"
+    assert dialog._copy_target() == str(folder / "out")
+
+
+def test_names_count_and_sizes_read_well():
+    names = ["run10.ptu", "Run2.ptu", "run1.ptu", "a", "10", "9"]
+    assert sorted(names, key=natural_key) == ["9", "10", "a", "run1.ptu", "Run2.ptu", "run10.ptu"]
+    assert [size_text(n) for n in (0, 999, 1000, 99_400, 100_000, 1_234_567, 5_000_000_000, None)] == [
+        "0 B", "999 B", "1.0 kB", "99.4 kB", "100 kB", "1.2 MB", "5.0 GB", ""]
+
+
+def _shown(dialog):
+    return [dialog._rows.entries[i].name for i in dialog._table.control.order()]
+
+
+def test_a_heading_sorts_and_folders_stay_first(tmp_path):
+    for name, size, age in (("run10.dat", 5, 3), ("run2.dat", 50, 1), ("run1.dat", 500, 2)):
+        (tmp_path / name).write_bytes(b"x" * size)
+        os.utime(tmp_path / name, (1e9 - age, 1e9 - age))
+    (tmp_path / "zz").mkdir()
+    dialog = FileDialog(directory=str(tmp_path))
+    driver = _Driver(dialog)
     driver.frame()
-    driver.click("Copy path")
-    assert captured[-1] == str(folder / "out")
-    # the note that it copied is drawn, not only felt
-    dialog._copied_frames = 2
+    assert _shown(dialog) == ["zz", "run1.dat", "run2.dat", "run10.dat"]
+    driver.click("Size")
+    assert _shown(dialog) == ["zz", "run10.dat", "run2.dat", "run1.dat"]
+    driver.click("Modified")
+    assert _shown(dialog) == ["zz", "run10.dat", "run1.dat", "run2.dat"]
+    driver.click("▴ Modified")     # again: newest first
+    assert _shown(dialog) == ["zz", "run2.dat", "run1.dat", "run10.dat"]
+
+
+def test_the_keyboard_alone_opens_a_file(folder):
+    (folder / "sub" / "deep.dat").write_text("x")
+    dialog = FileDialog(directory=str(folder))
+    driver = _Driver(dialog)
     driver.frame()
-    assert "path copied." in driver.painter.strings
+    driver.key(KEY_DOWN)                            # the first row is the folder
+    driver.key(KEY_RETURN, "\r")
+    assert dialog.directory == str(folder / "sub")
+    driver.key(KEY_BACKSPACE)
+    assert dialog.directory == str(folder)
+    assert dialog._table.control.selected_key == "sub", "back where one came from"
+    driver.key(KEY_LEFT, "", ALT_MODIFIER)
+    assert dialog.directory == str(folder / "sub")
+    driver.key(KEY_RIGHT, "", ALT_MODIFIER)
+    assert dialog.directory == str(folder)
+    driver.key(ord("N"), "n")                       # typing goes to the name
+    assert dialog.selection == ["notes.txt"]
+    assert driver.key(KEY_RETURN, "\r") == [str(folder / "notes.txt")]
+
+
+def test_ctrl_a_takes_every_file_and_no_folder(folder):
+    dialog = FileDialog(directory=str(folder), multiselect=True)
+    driver = _Driver(dialog)
+    driver.frame()
+    driver.key(ord("A"), "a", COMMAND)
+    assert sorted(driver.click("Open")) == sorted(
+        str(folder / n) for n in ("a.dat", "b.DAT", "c.json.gz", "d.mat", "notes.txt"))
+    single = FileDialog(directory=str(folder))
+    driver = _Driver(single)
+    driver.frame()
+    driver.key(ord("A"), "a", COMMAND)
+    assert single.selection == []
+
+
+def test_the_search_narrows_and_its_letters_do_not_move_the_listing(folder):
+    dialog = FileDialog(directory=str(folder))
+    driver = _Driver(dialog)
+    driver.frame()
+    driver.key(ord("F"), "f", COMMAND)
+    driver.key(ord("n"), "n")
+    assert dialog.search == "n" and dialog.files == ["c.json.gz", "notes.txt"]
+    dialog.search = "*.dat"
+    driver.frame()
+    assert dialog.files == ["a.dat", "b.DAT"] and dialog.folders == []
+    dialog.search = "zzz"
+    driver.frame()
+    assert "No name contains “zzz”." in driver.painter.strings
+
+
+def test_return_in_the_search_goes_on_in_the_results(folder):
+    dialog = FileDialog(directory=str(folder))
+    driver = _Driver(dialog)
+    driver.frame()
+    driver.key(ord("F"), "f", COMMAND)
+    for letter in "note":
+        driver.key(ord(letter), letter)
+    assert dialog.search == "note" and dialog.directory == str(folder)
+    assert driver.key(KEY_RETURN, "\r") is None and dialog.selection == ["notes.txt"]
+    assert driver.key(KEY_RETURN, "\r") == [str(folder / "notes.txt")]
+
+
+def test_hidden_files_and_reading_again(folder):
+    dialog = FileDialog(directory=str(folder))
+    driver = _Driver(dialog)
+    driver.frame()
+    assert ".hidden.dat" not in dialog.files
+    driver.key(ord("H"), "h", COMMAND)
+    assert ".hidden.dat" in dialog.files
+    (folder / "new.dat").write_text("x")
+    driver.frame()
+    assert "new.dat" not in dialog.files
+    driver.key(KEY_F5)
+    assert "new.dat" in dialog.files
+
+
+def test_a_dialog_opened_again_reads_the_folder_again(folder):
+    dialog = FileDialog(directory=str(folder))
+    dialog.refresh()
+    (folder / "measured meanwhile.ptu").write_text("x")
+    dialog.open()
+    dialog.refresh()
+    assert "measured meanwhile.ptu" in dialog.files
+
+
+def test_a_slow_folder_does_not_hold_the_frame(folder, monkeypatch):
+    """A share that answers late: the window says it is reading, Cancel works, then the files come."""
+    import threading
+    import time
+
+    from emtk import file_dialog
+
+    answer, real = threading.Event(), os.scandir
+    monkeypatch.setattr(file_dialog.os, "scandir", lambda path: (answer.wait(20), real(path))[1])
+    dialog = FileDialog(directory=str(folder))
+    driver = _Driver(dialog)
+    began = time.monotonic()
+    driver.frame()
+    assert time.monotonic() - began < 5.0
+    assert dialog.reading and "Reading …" in driver.painter.strings
+    assert driver.click("Cancel") is False
+    answer.set()
+    dialog.refresh()
+    driver.frame()
+    assert "📄 a.dat" in driver.painter.strings and not dialog.reading
+
+
+def test_a_folder_that_cannot_be_read_says_why_and_back_works(folder):
+    dialog = FileDialog(directory=str(folder))
+    driver = _Driver(dialog)
+    driver.frame()
+    dialog.go(str(folder / "not there"))
+    driver.frame()
+    assert dialog.error.startswith("This folder cannot be read:") and dialog.files == []
+    dialog.back()
+    driver.frame()
+    assert dialog.error == "" and "a.dat" in dialog.files
+
+
+def test_favourites_and_recent_folders_are_offered_and_kept(folder, tmp_path_factory):
+    store = tmp_path_factory.mktemp("settings") / "places.json"
+    places.configure(store)
+    places.add("Project", lambda: folder / "sub")
+    dialog = FileDialog(directory=str(folder))
+    driver = _Driver(dialog)
+    driver.click("☆")
+    assert places.favourites() == [str(folder)]
+    driver.click("📄 a.dat")
+    assert driver.click("Open")
+    assert places.recent() == [str(folder)]
+    driver.click("Project")
+    assert dialog.directory == str(folder / "sub")
+    places.configure(None)
+    assert places.favourites() == []
+    places.configure(store)                         # the next start of the program
+    assert (places.favourites(), places.recent()) == ([str(folder)], [str(folder)])
+    assert FileDialog().directory == str(folder), "without a folder: where one was last"
+    store.write_text("not json", encoding="utf-8")
+    places.configure(None)
+    places.configure(store)
+    assert places.favourites() == []
+
+
+def test_two_favourites_of_one_name_are_told_apart(tmp_path):
+    for parent in ("a", "b"):
+        (tmp_path / parent / "IRF").mkdir(parents=True)
+        places.toggle_favourite(tmp_path / parent / "IRF")
+    heading, listed = places.groups()[0]
+    assert (heading, [p.label for p in listed]) == ("Favourites", ["IRF (a)", "IRF (b)"])
+
+
+def test_a_new_folder_is_made_and_entered(folder):
+    dialog = FileDialog("Save", mode="save", directory=str(folder), filename="x.txt")
+    driver = _Driver(dialog)
+    driver.click("+")
+    dialog._new_folder = "Results"
+    driver.click("Make folder")
+    assert dialog.directory == str(folder / "Results") and dialog._new_folder is None
+    assert not dialog.make_folder("a/b") and "without" in dialog.error
+    assert "+" not in _strings(FileDialog(directory=str(folder)))
+
+
+def _strings(dialog):
+    driver = _Driver(dialog)
+    driver.frame()
+    return driver.painter.strings
+
+
+def test_the_places_give_way_in_a_narrow_window(folder):
+    dialog = FileDialog(directory=str(folder))
+    painter = RecordingPainter()
+    with emtk.frame(painter, (0.0, 0.0, 300.0, 300.0), io=emtk.IO(), storage={}):
+        emtk.begin("dialog", (0.0, 0.0, 300.0, 300.0))
+        dialog.draw()
+        emtk.end()
+    assert "Places" not in painter.strings and "📄 a.dat" in painter.strings
+    assert "Places" in _strings(dialog)
+
 
 
 def _in_browser(monkeypatch, on: bool = True):
@@ -439,7 +649,7 @@ class TestAutoPick:
     @pytest.fixture
     def pick_calls(self, monkeypatch):
         calls = []
-        import emtk.web.page as page
+        from emtk.web import page
 
         monkeypatch.setattr(page, "start_local_pick",
                             lambda accept=None: calls.append(accept) or True)
