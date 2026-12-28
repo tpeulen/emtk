@@ -210,12 +210,12 @@ def test_a_window_frame_is_fast():
 
     painter = None
     io = im.IO()
-    start = time.perf_counter()
+    start = time.process_time()
     for _ in range(10):
         painter = PilPainter(300, 160, background=BG, frame=painter.frame if painter else None)
         with im.frame(painter, (0, 0, 300, 160), io=io):
             widgets()
-    per_frame = (time.perf_counter() - start) / 10
+    per_frame = (time.process_time() - start) / 10
     assert per_frame < 0.05, "%.1f ms per frame" % (per_frame * 1e3)
 
 

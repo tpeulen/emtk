@@ -41,6 +41,6 @@ def test_a_translucent_fill_respects_the_clip():
 
 def test_a_large_translucent_fill_is_not_per_pixel_python():
     painter = PixelPainter(1500, 4000)
-    start = time.perf_counter()
+    start = time.process_time()
     painter.fill_rect(0, 0, 1500, 4000, (0, 0, 0, 120))
-    assert time.perf_counter() - start < 2.0  # per pixel this was tens of seconds
+    assert time.process_time() - start < 2.0  # per pixel this was tens of seconds

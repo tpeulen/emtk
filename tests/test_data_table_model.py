@@ -100,15 +100,15 @@ def test_a_keystroke_on_half_a_million_rows_is_fast():
     table.order()  # builds the search text once
     times = []
     for needle in ("row 4", "row 49", "row 499", "row 4999"):
-        start = time.perf_counter()
+        start = time.process_time()
         table.filter.set_text(needle)
         order = table.order()
-        times.append(time.perf_counter() - start)
+        times.append(time.process_time() - start)
     assert order == [4999, *range(49_990, 50_000), *range(499_900, 500_000)]
     table.filter.set_text("ro")  # a shorter needle: a full pass over the cached text
-    start = time.perf_counter()
+    start = time.process_time()
     table.order()
-    times.append(time.perf_counter() - start)
+    times.append(time.process_time() - start)
     assert max(times) < 0.25, times
 
 

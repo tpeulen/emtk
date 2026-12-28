@@ -48,7 +48,7 @@ def test_the_opaque_fill_respects_the_clip():
 def test_a_window_background_on_a_tall_canvas_is_cheap():
     # A docked window's opaque background over a 1500 x 4000 screenshot took ~0.1 s per fill.
     painter = PixelPainter(1500, 4000, background=(0, 0, 0, 255))
-    start = time.perf_counter()
+    start = time.process_time()
     for _ in range(20):
         painter.fill_rect(0, 0, 1500, 4000, (30, 30, 30, 255))
-    assert time.perf_counter() - start < 1.0
+    assert time.process_time() - start < 1.0

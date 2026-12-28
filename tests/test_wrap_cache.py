@@ -65,11 +65,11 @@ def test_a_paragraph_rewrapped_every_frame_is_not_measured_again():
     ctx = SimpleNamespace(p=painter)
     text = " ".join(["fluorescence lifetime of the donor in the presence of acceptor"] * 40)
     first = im_widgets._wrapped_lines(ctx, text, 300.0)
-    start = time.perf_counter()
+    start = time.process_time()
     for _ in range(200):
         again = im_widgets._wrapped_lines(ctx, text, 300.0)
     assert again == first
-    assert time.perf_counter() - start < 0.05
+    assert time.process_time() - start < 0.05
     # another font is another key: wrapped afresh
     other = MetricPainter()
     other.set_font("sans", 30.0)

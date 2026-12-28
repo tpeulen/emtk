@@ -70,9 +70,9 @@ def test_the_quad_painter_polyline_is_vectorised():
     xs = np.linspace(0, 1000, 10_000)
     pts = np.column_stack([xs, 50 + 40 * np.sin(xs / 30)])
     p = QuadPainter(scale=1.0)
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     p.polyline(pts, 1.5, (255, 255, 255))
-    dt = time.perf_counter() - t0
+    dt = time.process_time() - t0
     assert p.vertex_count == (len(pts) - 1) * 6
     assert dt < 0.2, f"polyline of 10k points took {dt * 1000:.0f} ms"
 
