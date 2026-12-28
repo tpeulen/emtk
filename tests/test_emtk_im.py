@@ -36,8 +36,8 @@ def test_polyline_falls_back_to_thin_quads_on_a_plain_painter():
 
 
 def test_the_quad_painter_polyline_matches_the_fallback_geometry():
-    """Same triangles, one numpy pass, for a path without a slope; a sloping one has smooth
-    edges (tests/test_soft_edges.py) about the same centre line."""
+    """One numpy pass. Level and upright segments cover the fallback's box, moved on to whole
+    pixels; a sloping one has smooth edges (tests/test_soft_edges.py) about the same centre line."""
     slope = QuadPainter(scale=1.0)
     slope.polyline([(1.0, 2.0), (-4.0, 30.0)], 3.0, (10, 20, 30, 255))
     ends = slope.vertices()[:, :2]
@@ -54,7 +54,11 @@ def test_the_quad_painter_polyline_matches_the_fallback_geometry():
     got = fast.vertices()
     assert got.shape == (len(slow.triangles) * 3, FLOATS_PER_VERTEX)
     want = np.array([c for tri in slow.triangles for c in tri[:3]], dtype=np.float32)
-    assert np.allclose(got[:, :2], want, atol=1e-4)
+    for segment in range(len(pts) - 1):
+        mine, theirs = (corners[6 * segment:6 * segment + 6] for corners in (got[:, :2], want))
+        assert np.array_equal(mine, np.round(mine)), "a level line lies between two rows of pixels"
+        assert np.allclose(mine.min(axis=0), theirs.min(axis=0), atol=0.51)
+        assert np.allclose(mine.max(axis=0), theirs.max(axis=0), atol=0.51)
     # colour is 0..1 in the vertex stream
     assert np.allclose(got[0, 4:8], (10 / 255, 20 / 255, 30 / 255, 1.0), atol=1e-6)
 
