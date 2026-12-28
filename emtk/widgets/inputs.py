@@ -257,7 +257,10 @@ def apply_from_text(
     match = pattern.match(body)
     if match is None:
         return current
-    return int(match.group(0)) if integer else float(match.group(0))
+    try:
+        return int(match.group(0)) if integer else float(match.group(0))
+    except ValueError:      # more digits than Python reads into a whole number
+        return current
 
 
 # --------------------------------------------------------------------------

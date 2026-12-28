@@ -1381,6 +1381,8 @@ def _slider_text_edit(ctx, track, item_id, value: float, v_lo: float, v_hi: floa
     except ValueError:
         return (False, value, False)    # unparseable text: keep the old value
     if integral:
+        if not _math.isfinite(new):
+            return (False, value, False)    # no whole number: likewise
         new = int(round(new))
     if always_clamp:
         new = max(v_lo, min(v_hi, new))
@@ -1600,6 +1602,8 @@ def _drag_typing(ctx, typ, item_id, box, shown, value, v_min, v_max, integral: b
             try:
                 parsed = float(field.text.strip().replace(",", "."))
             except ValueError:
+                parsed = None
+            if integral and parsed is not None and not _math.isfinite(parsed):
                 parsed = None
             if parsed is not None:
                 if integral:
@@ -2307,6 +2311,8 @@ def input_int(label: str, v: int, step: int = 1, step_fast: int = 100,
     fast step is a hundred times the slow one, taken with Ctrl held."""
     changed, value = input_float(label, float(v), float(step),
                                  float(step_fast), fmt="%.0f", flags=flags)
+    if not _math.isfinite(value):       # "1e999" is no whole number: the value stays
+        return (False, v)
     return (changed, int(round(value)))
 
 
@@ -4792,6 +4798,8 @@ def drag_int_range2(label, v_min, v_max, speed=1.0, low=None, high=None,
     """
     changed, a, b = drag_float_range2(label, float(v_min), float(v_max), speed,
                                       low, high, fmt)
+    if not (_math.isfinite(a) and _math.isfinite(b)):       # as in input_int
+        return (False, v_min, v_max)
     return (changed, int(round(a)), int(round(b)))
 
 
