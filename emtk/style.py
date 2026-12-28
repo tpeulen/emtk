@@ -764,6 +764,12 @@ def composite(over: Colour, under: Colour) -> tuple[int, int, int, int]:
     return (*(int(round(over[i] * a + under[i] * (1.0 - a))) for i in range(3)), 255)
 
 
+def window_colour() -> tuple[int, int, int, int]:
+    """The window background as it looks over the host's background (opaque)."""
+    alpha = WINDOW_BG[3] / 255.0 if len(WINDOW_BG) > 3 else 1.0
+    return lerp_colour(HOST_BG, (*WINDOW_BG[:3], 255), alpha)
+
+
 def is_dark(colour: Colour) -> bool:
     """Whether *colour* is a dark background (light text reads better on it than dark text)."""
     return contrast_ratio(colour, (255, 255, 255)) >= contrast_ratio(colour, (0, 0, 0))

@@ -1734,11 +1734,15 @@ def end_plot() -> None:
         _apply_fits(plot)
         if plot.setup_dirty or _axes_moved(plot):
             _layout(plot, first_pass=False)
-        _render_background(plot)
-        _choose_legend_corner(plot)
-        plot.outlines = []
-        _replay_queue(plot)
-        _end_plot_render(plot, ctx, io, style, dl)
+        then, plot.when_drawn = plot.when_drawn, None
+        if then is not None:
+            _record(plot, ctx, io, style, dl, then)
+        else:
+            _render_background(plot)
+            _choose_legend_corner(plot)
+            plot.outlines = []
+            _replay_queue(plot)
+            _end_plot_render(plot, ctx, io, style, dl)
         _render_auto_range(plot)
         _submit_save_dialog(plot)
     finally:
@@ -1756,6 +1760,41 @@ def end_plot() -> None:
         if subplot is not None:
             ctx.pop_id()
             _subplot_next_cell()
+
+
+def capture_plot(then, plot=None) -> None:
+    """Call ``then(drawing)`` with the plot as it is drawn: the one being built, between
+    :func:`begin_plot` and :func:`end_plot`, or *plot* in the next frame.
+
+    *drawing* is a :class:`emtk.drawing.Drawing` of the whole plot -- title, axes, series, legend, as
+    on the screen, without the crosshairs and the numbers at the pointer. ``drawing.svg()`` and
+    ``drawing.png()`` write it.
+    """
+    if plot is None:
+        plot = _require_plot("capture_plot")
+    plot.when_drawn = then
+    _core.get_current_context().request_frame()
+
+
+def _record(plot, ctx, io, style, dl, then) -> None:
+    """Draw the plot as always, and hand the drawing to *then*."""
+    from . import style as _style  # noqa: PLC0415
+    from .drawing import Drawing, Recorder  # noqa: PLC0415
+
+    painter, hovered = dl.p, plot.hovered
+    recorder = Recorder(painter)
+    dl.p = ctx.p = recorder
+    plot.hovered = False                    # no crosshairs and no numbers of the pointer
+    try:
+        _render_background(plot)
+        _choose_legend_corner(plot)
+        plot.outlines = []
+        _replay_queue(plot)
+        _end_plot_render(plot, ctx, io, style, dl)
+    finally:
+        dl.p = ctx.p = painter
+        plot.hovered = hovered
+    then(Drawing(recorder.calls, plot.frame_rect, _style.window_colour()))
 
 
 def _end_plot_render(plot, ctx, io, style, dl) -> None:
@@ -2266,7 +2305,13 @@ def copy_plot_data(plot) -> bool:
 
 
 def export_plot_svg(plot) -> str:
-    """Generate an SVG vector document string representing the plot."""
+    """A simplified SVG of the plot, from its data as last drawn: lines, points, axes and legend.
+
+    It needs no frame. What the plot's menu saves is the plot itself, with its bars, error bars,
+    maps and further axes: :func:`capture_plot`.
+    """
+    from xml.sax.saxutils import escape  # noqa: PLC0415
+
     fr = plot.frame_rect
     pr = plot.plot_rect
     w = max(400.0, float(fr[2] - fr[0]) if fr[2] > fr[0] else 600.0)
@@ -2286,6 +2331,17 @@ def export_plot_svg(plot) -> str:
     y_min, y_max = float(y_ax.range_min), float(y_ax.range_max)
     dx = (x_max - x_min) if x_max != x_min else 1.0
     dy = (y_max - y_min) if y_max != y_min else 1.0
+
+    # The axes know their scale (a logarithm, a time); the plain ratio is for a plot never drawn.
+    drawn = pr[2] > pr[0] and pr[3] > pr[1]
+
+    def at_x(value: float) -> float:
+        return px + (x_ax.plot_to_pixels(value) - pr[0] if drawn else (value - x_min) / dx * pw)
+
+    def at_y(value: float) -> float:
+        if drawn:
+            return py + y_ax.plot_to_pixels(value) - pr[1]
+        return py + (y_max - value if not y_ax.is_inverted() else value - y_min) / dy * ph
 
     clip_id = f"plot_clip_{abs(id(plot))}"
     svg_parts = [
@@ -2307,13 +2363,13 @@ def export_plot_svg(plot) -> str:
         for t in x_ax.ticker.ticks:
             val = t.plot_pos
             if x_min <= val <= x_max:
-                gx = px + (val - x_min) / dx * pw
+                gx = at_x(val)
                 svg_parts.append(f'<line x1="{gx:.1f}" y1="{py:.1f}" x2="{gx:.1f}" y2="{py + ph:.1f}" stroke="#2a2a2a" stroke-width="1" />')
     if y_ax.has_grid_lines() and hasattr(y_ax, "ticker") and y_ax.ticker.ticks:
         for t in y_ax.ticker.ticks:
             val = t.plot_pos
             if y_min <= val <= y_max:
-                gy = py + ph - (val - y_min) / dy * ph if not y_ax.is_inverted() else py + (val - y_min) / dy * ph
+                gy = at_y(val)
                 svg_parts.append(f'<line x1="{px:.1f}" y1="{gy:.1f}" x2="{px + pw:.1f}" y2="{gy:.1f}" stroke="#2a2a2a" stroke-width="1" />')
 
     # Data series
@@ -2337,9 +2393,9 @@ def export_plot_svg(plot) -> str:
         for x, y in pts:
             if not (math.isfinite(x) and math.isfinite(y)):
                 continue
-            sx = px + (x - x_min) / dx * pw
-            sy = py + ph - (y - y_min) / dy * ph if not y_ax.is_inverted() else py + (y - y_min) / dy * ph
-            screen_pts.append((sx, sy))
+            sx, sy = at_x(x), at_y(y)
+            if math.isfinite(sx) and math.isfinite(sy):     # zero has no place on a log axis
+                screen_pts.append((sx, sy))
 
         if kind == "line" and screen_pts:
             pts_str = " ".join(f"{sx:.1f},{sy:.1f}" for sx, sy in screen_pts)
@@ -2358,29 +2414,29 @@ def export_plot_svg(plot) -> str:
         for t in x_ax.ticker.ticks:
             val = t.plot_pos
             if x_min <= val <= x_max:
-                gx = px + (val - x_min) / dx * pw
+                gx = at_x(val)
                 svg_parts.append(f'<line x1="{gx:.1f}" y1="{py + ph:.1f}" x2="{gx:.1f}" y2="{py + ph + 4:.1f}" stroke="#888" stroke-width="1" />')
-                lbl = getattr(t, "label", None) or f"{val:.4g}"
+                lbl = escape(t.text or "") if t.show_label else ""
                 svg_parts.append(f'<text x="{gx:.1f}" y="{py + ph + 16:.1f}" fill="#aaa" font-size="11" text-anchor="middle">{lbl}</text>')
 
     if y_ax.has_tick_labels() and hasattr(y_ax, "ticker") and y_ax.ticker.ticks:
         for t in y_ax.ticker.ticks:
             val = t.plot_pos
             if y_min <= val <= y_max:
-                gy = py + ph - (val - y_min) / dy * ph if not y_ax.is_inverted() else py + (val - y_min) / dy * ph
+                gy = at_y(val)
                 svg_parts.append(f'<line x1="{px - 4:.1f}" y1="{gy:.1f}" x2="{px:.1f}" y2="{gy:.1f}" stroke="#888" stroke-width="1" />')
-                lbl = getattr(t, "label", None) or f"{val:.4g}"
+                lbl = escape(t.text or "") if t.show_label else ""
                 svg_parts.append(f'<text x="{px - 6:.1f}" y="{gy + 4:.1f}" fill="#aaa" font-size="11" text-anchor="end">{lbl}</text>')
 
     # Axis Labels
     if x_ax.has_label() and x_ax.label:
-        svg_parts.append(f'<text x="{px + pw / 2.0:.1f}" y="{h - 5:.1f}" fill="#ccc" font-size="12" text-anchor="middle">{x_ax.label}</text>')
+        svg_parts.append(f'<text x="{px + pw / 2.0:.1f}" y="{h - 5:.1f}" fill="#ccc" font-size="12" text-anchor="middle">{escape(I.split_label(x_ax.label))}</text>')
     if y_ax.has_label() and y_ax.label:
-        svg_parts.append(f'<text x="14" y="{py + ph / 2.0:.1f}" fill="#ccc" font-size="12" text-anchor="middle" transform="rotate(-90 14 {py + ph / 2.0:.1f})">{y_ax.label}</text>')
+        svg_parts.append(f'<text x="14" y="{py + ph / 2.0:.1f}" fill="#ccc" font-size="12" text-anchor="middle" transform="rotate(-90 14 {py + ph / 2.0:.1f})">{escape(I.split_label(y_ax.label))}</text>')
 
     # Title
     if plot.has_title() and plot.title:
-        svg_parts.append(f'<text x="{px + pw / 2.0:.1f}" y="{max(16.0, py - 8.0):.1f}" fill="#eee" font-size="14" font-weight="bold" text-anchor="middle">{plot.title}</text>')
+        svg_parts.append(f'<text x="{px + pw / 2.0:.1f}" y="{max(16.0, py - 8.0):.1f}" fill="#eee" font-size="14" font-weight="bold" text-anchor="middle">{escape(plot.title)}</text>')
 
     # Legend
     legend = plot.items.legend
@@ -2394,7 +2450,7 @@ def export_plot_svg(plot) -> str:
             svg_parts.append(f'<rect x="{lx:.1f}" y="{ly:.1f}" width="{lw:.1f}" height="{lh:.1f}" fill="#252525" stroke="#555" stroke-width="1" rx="3" />')
             for i in range(plot.items.get_legend_count()):
                 item = plot.items.get_legend_item(i)
-                label = plot.items.get_legend_label(i).split("##")[0]
+                label = escape(plot.items.get_legend_label(i).split("##")[0])
                 col = item.color
                 c_hex = f"#{int(col[0]):02x}{int(col[1]):02x}{int(col[2]):02x}" if len(col) >= 3 else "#fff"
                 iy = ly + 14.0 + i * 16.0
@@ -2435,6 +2491,12 @@ def export_plot_png(plot) -> bytes:
 
     from .svg import svg_to_png
     return svg_to_png(export_plot_svg(plot))
+
+
+def _copy_drawing(drawing) -> None:
+    from . import clipboard  # noqa: PLC0415
+
+    clipboard.copy_image(drawing.png())
 
 
 def copy_plot_image(plot) -> bool:
@@ -2495,11 +2557,11 @@ def plot_export_name(plot, extension: str) -> str:
     return f"{stem}.{extension}"
 
 
-#: The plot menu's save entries: extension -> (dialog title, filter label, writer).
+#: The plot menu's save entries: extension -> (dialog title, filter label).
 _SAVE_FORMATS = {
-    "png": (mark("Save Image (PNG)", domain="emtk"), mark("PNG image", domain="emtk"), save_plot_png),
-    "svg": (mark("Save Vector (SVG)", domain="emtk"), mark("SVG image", domain="emtk"), save_plot_svg),
-    "csv": (mark("Save Data (CSV)", domain="emtk"), mark("CSV data", domain="emtk"), save_plot_csv),
+    "png": (mark("Save Image (PNG)", domain="emtk"), mark("PNG image", domain="emtk")),
+    "svg": (mark("Save Vector (SVG)", domain="emtk"), mark("SVG image", domain="emtk")),
+    "csv": (mark("Save Data (CSV)", domain="emtk"), mark("CSV data", domain="emtk")),
 }
 
 
@@ -2521,7 +2583,7 @@ def open_plot_save_dialog(plot, extension: str, directory: str | None = None):
     from .dialog_window import DialogWindow  # noqa: PLC0415
     from .file_dialog import FileDialog  # noqa: PLC0415
 
-    title, label, _writer = _SAVE_FORMATS[extension]
+    title, label = _SAVE_FORMATS[extension]
     dialog = FileDialog(title, mode="save", filters=[(label, [f"*.{extension}"])],
                         directory=directory, filename=plot_export_name(plot, extension),
                         action=mark("Save", domain="emtk"))
@@ -2530,6 +2592,29 @@ def open_plot_save_dialog(plot, extension: str, directory: str | None = None):
     window.show()
     plot.save_dialog = {"extension": extension, "dialog": dialog, "window": window}
     return dialog
+
+
+def _write_plot(plot, pending: dict, path: str) -> None:
+    """Write the file the *pending* dialog asked for and close the dialog; it stays open, with the
+    reason, when that fails. A picture is taken from the next frame (:func:`capture_plot`)."""
+    import pathlib  # noqa: PLC0415
+
+    def write(make) -> None:
+        try:
+            target = pathlib.Path(path)
+            target.write_bytes(make())
+        except OSError as error:
+            pending["dialog"].error = str(error)
+            return
+        plot.last_exported_file = str(target.resolve())
+        plot.save_dialog = None
+
+    if pending["extension"] == "csv":
+        write(lambda: export_plot_csv(plot).encode("utf-8"))
+    elif pending["extension"] == "svg":
+        capture_plot(lambda drawing: write(lambda: drawing.svg().encode("utf-8")), plot)
+    else:
+        capture_plot(lambda drawing: write(drawing.png), plot)
 
 
 def _submit_save_dialog(plot) -> None:
@@ -2549,15 +2634,8 @@ def _submit_save_dialog(plot) -> None:
             plot.save_dialog = None
             return False
         if result:
-            writer = _SAVE_FORMATS[pending["extension"]][2]
-            try:
-                writer(plot, result[0])
-            except OSError as exc:
-                dialog.error = str(exc)
-                return True
-            plot.save_dialog = None
-            return False
-        return True
+            _write_plot(plot, pending, result[0])
+        return getattr(plot, "save_dialog", None) is pending
 
     _ctx().add_overlay(("implot-save", id(plot)), draw)
 
@@ -2675,7 +2753,7 @@ def show_plot_context_menu(plot, subplot=None) -> bool:
             close = True
         _w.separator()
         if _w.menu_item(mark("Copy Image to Clipboard", domain="emtk")):
-            copy_plot_image(plot)
+            capture_plot(_copy_drawing, plot)
             close = True
         if _w.menu_item(mark("Copy Data to Clipboard", domain="emtk")):
             copy_plot_data(plot)
@@ -4121,7 +4199,7 @@ __all__ += [
     "show_axis_context_menu", "show_legend_context_menu", "show_subplots_context_menu",
     "export_plot_csv", "export_plot_svg", "export_plot_png", "copy_plot_data",
     "open_plot_save_dialog", "plot_export_name",
-    "copy_plot_image", "save_plot_png", "save_plot_svg", "save_plot_csv",
+    "capture_plot", "copy_plot_image", "save_plot_png", "save_plot_svg", "save_plot_csv",
 ]
 
 # the time utilities a custom plotter reaches for (``ImPlot::RoundTime`` ...)

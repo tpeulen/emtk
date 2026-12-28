@@ -44,13 +44,6 @@ _HEAD_H = 20.0
 _GAP = 6.0
 
 
-def _window_colour() -> tuple:
-    """The window background as it looks over the host background (opaque)."""
-    bg = _style.WINDOW_BG
-    alpha = bg[3] / 255.0 if len(bg) > 3 else 1.0
-    return _style.lerp_colour(_style.HOST_BG, (*bg[:3], 255), alpha)
-
-
 # --------------------------------------------------------------------------- #
 # The widgets of the state pages
 # --------------------------------------------------------------------------- #
@@ -759,7 +752,7 @@ def draw_page(painter, page: Page, io=None, storage: dict | None = None,
               margin: float = 8.0) -> None:
     """One frame of *page* on *painter*, on the theme's window colour, *margin* px in."""
     w, h = page.size
-    painter.fill_rect(0.0, 0.0, w + 2 * margin, h + 2 * margin, _window_colour())
+    painter.fill_rect(0.0, 0.0, w + 2 * margin, h + 2 * margin, _style.window_colour())
     with im.frame(painter, (margin, margin, w, h), io=io, storage=storage):
         page.draw((margin, margin, w, h))
 

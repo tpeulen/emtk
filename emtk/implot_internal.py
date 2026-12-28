@@ -2098,6 +2098,7 @@ class Plot:
     def __init__(self) -> None:
         self.id: Any = None
         self.last_frame = 0             #: the frame that drew it last
+        self.when_drawn: Optional[Callable] = None      #: asked for the next drawing (capture_plot)
         self.flags = FLAGS_NONE
         self.previous_flags = FLAGS_NONE
         self.mouse_text_location = LOCATION_SOUTH | LOCATION_EAST
