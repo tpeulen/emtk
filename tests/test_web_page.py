@@ -317,11 +317,15 @@ def test_a_failing_frame_never_raises_from_the_mirroring(page, monkeypatch):
         web.draw()
 
 
-def test_a_failing_frame_posts_its_traceback_to_the_server(page, monkeypatch):
+@pytest.mark.parametrize("asked", [True, None])
+def test_a_failing_frame_is_posted_only_where_the_development_server_asks(page, monkeypatch, asked):
+    """A traceback can name the user's files: a public page sends nothing."""
     web, surface = page
     posts = []
 
     class _Window:
+        emtkReportErrors = asked
+
         @staticmethod
         def fetch(url, options):
             posts.append((url, options))
@@ -343,6 +347,9 @@ def test_a_failing_frame_posts_its_traceback_to_the_server(page, monkeypatch):
     with pytest.raises(RuntimeError, match="posted up"):
         web.draw()
 
+    if not asked:
+        assert not posts
+        return
     assert posts and posts[0][0] == "/emtk-frame-error"
     assert "RuntimeError" in posts[0][1]["body"] and "posted up" in posts[0][1]["body"]
 

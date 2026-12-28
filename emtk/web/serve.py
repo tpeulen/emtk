@@ -154,6 +154,10 @@ class Bundle:
     ready_message : str
         The status line once the first frame is drawn -- what a browser test
         waits for.
+    report_errors : bool
+        Whether the page posts the traceback of a failed frame to
+        ``/emtk-frame-error``. Off: a page sends nothing. :func:`serve`, the
+        development server on this computer, turns it on for its own page.
     """
 
     app: str
@@ -175,6 +179,7 @@ class Bundle:
     drop: bool = True
     drop_by_reference_above: int = 0
     ready_message: str = "ready"
+    report_errors: bool = False
 
     def __post_init__(self) -> None:
         module, sep, attribute = str(self.app).partition(":")
@@ -316,6 +321,7 @@ def _config(bundle: Bundle, wheels: Sequence[str], archive: str = ARCHIVE_NAME) 
         "drop": bool(bundle.drop),
         "drop_by_reference_above": int(bundle.drop_by_reference_above or 0),
         "ready_message": str(bundle.ready_message),
+        "report_errors": bool(bundle.report_errors),
     }
 
 
@@ -468,7 +474,7 @@ def serve(bundle: Bundle, port: int = DEFAULT_PORT, out_dir=None,
 
             webbrowser.open(url)
         return
-    site = build(bundle, out_dir, pyodide=pyodide)
+    site = build(dataclasses.replace(bundle, report_errors=True), out_dir, pyodide=pyodide)
     size = (site / ARCHIVE_NAME).stat().st_size / 1024
     print(f"built {site} ({ARCHIVE_NAME}: {size:.0f} KB)")
     handler = functools.partial(type("Handler", (Handler,), {"isolate": bool(isolate)}),

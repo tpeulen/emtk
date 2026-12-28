@@ -185,6 +185,9 @@ def download(name: str, data: bytes, mime: str = "application/octet-stream", js=
         js.document.body.removeChild(anchor)
     finally:
         js.URL.revokeObjectURL(url)
+    from .outbox import outbox  # noqa: PLC0415
+
+    outbox.forget(str(name))          # the app did it itself: not a second time
 
 
 class WebPage:
@@ -319,9 +322,10 @@ class WebPage:
     def _mirror_frame_error(self, record) -> None:
         """Put *record*'s text on the page; never raises over the error.
 
-        Also posts it once per record to the serving page's
-        ``/emtk-frame-error`` -- the server logs it -- so a blank page on the
-        user's machine can be read from the server's log. Fire and forget.
+        On a page served by :func:`emtk.web.serve.serve`, the development server, it is also
+        posted to ``/emtk-frame-error``, and the server logs it. A page built for anywhere else
+        sends nothing (:attr:`emtk.web.serve.Bundle.report_errors`): a traceback can name the
+        user's files, and what leaves the page is the user's decision.
         """
         text = str(getattr(record, "text", record) or "")
         try:
@@ -333,6 +337,8 @@ class WebPage:
         try:
             from js import window  # noqa: PLC0415 - only exists on the page
 
+            if getattr(window, "emtkReportErrors", None) is not True:
+                return
             from pyodide.ffi import to_js  # noqa: PLC0415
 
             window.fetch(
@@ -364,6 +370,22 @@ class WebPage:
         from ..app import mouse_cursor  # noqa: PLC0415
 
         return mouse_cursor(self.app)
+
+    def hand_over(self) -> str:
+        """Hand files the app saved to the browser (:mod:`emtk.web.outbox`): the status line that says
+        which, and which could not be; ``""`` when there was nothing.
+
+        ``boot.js`` asks twice a second while Python is idle.
+        """
+        from .outbox import outbox  # noqa: PLC0415
+
+        try:
+            names = outbox.look()
+        except Exception as exc:  # noqa: BLE001 - said in the status line; the page goes on
+            return f"saved files could not be looked for: {exc}"
+        said = [f"saved: {names} (in the browser's downloads)"] if names else []
+        said += [f"NOT in the browser's downloads: {name} ({exc})" for name, exc in outbox.failed]
+        return "; ".join(said)
 
     def animating(self) -> bool:
         """Whether ``boot.js`` should keep a frame loop going."""

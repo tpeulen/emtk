@@ -10,6 +10,7 @@ import json
 import logging
 import math
 import os
+import sys
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
@@ -19,6 +20,9 @@ from .font_cmap import codepoints
 from .grapheme import display
 
 logger = logging.getLogger(__name__)
+#: No installed face is a problem on a desktop and the normal state of a page, whose status line
+#: shows warnings.
+_NO_FACE_LEVEL = logging.DEBUG if sys.platform == "emscripten" else logging.WARNING
 
 
 @dataclass(frozen=True)
@@ -219,7 +223,8 @@ def _face(spec: FontSpec) -> Face:
         # available``, caught by the dock as "failed to draw". Draw in the
         # default family and say so.
         family = _fallback_family()
-        logger.warning(
+        logger.log(
+            _NO_FACE_LEVEL if not _faces() else logging.WARNING,
             "font family %r is not available; drawing %r in %r",
             spec.family, spec, family,
         )
@@ -252,7 +257,8 @@ def _face(spec: FontSpec) -> Face:
         # Nothing is installed at all (the web page: ``_faces()`` is empty and
         # the baked atlas is the only face there is) -- the baked face answers,
         # keeping the requested cut as bookkeeping for the painter.
-        logger.warning(
+        logger.log(
+            _NO_FACE_LEVEL,
             "no installed font faces; drawing %r with the baked atlas face", spec
         )
         found = Face(path=":baked-atlas:", index=0, bold=spec.bold,

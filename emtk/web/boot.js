@@ -17,6 +17,9 @@
 
 const config = JSON.parse(document.getElementById("emtk-config").textContent);
 
+// Only emtk's development server sets this: a page anywhere else reports nothing.
+globalThis.emtkReportErrors = config.report_errors === true;
+
 const status = (message) => {
   const el = document.getElementById("status");
   if (el) el.textContent = message;
@@ -264,7 +267,7 @@ mount(_emtk_canvas, _emtk_app_spec)
       draw: page.draw, title: page.title, cursor: page.cursor, animating: page.animating, wake_in: page.wake_in,
       press: page.press, release: page.release, move: page.move, wheel: page.wheel,
       resize: page.resize, key: page.key, key_up: page.key_up, clear_keys: page.clear_keys,
-      copy: page.copy, paste: page.paste, open_path: page.open_path,
+      copy: page.copy, paste: page.paste, open_path: page.open_path, hand_over: page.hand_over,
     },
     dropDir: page.DROP_DIR,
     mountDir: page.MOUNT_DIR,
@@ -328,6 +331,12 @@ mount(_emtk_canvas, _emtk_app_spec)
     if (!disposed && !busy() && frame === null && call(methods.animating)) redraw();
   }, 250);
   globalThis.emtkRedraw = redraw;
+  // Files the app saved leave the page as downloads (emtk/web/outbox.py).
+  const outboxTimer = setInterval(() => {
+    if (disposed || busy()) return;
+    const said = call(methods.hand_over);
+    if (said) status(said);
+  }, 500);
 
   // CSS pixels: the app lays out and hit-tests in them.
   const at = (event) => {
@@ -505,6 +514,7 @@ mount(_emtk_canvas, _emtk_app_spec)
     if (frame !== null) cancelAnimationFrame(frame);
     if (wake !== null) clearTimeout(wake);
     clearInterval(animationTimer);
+    clearInterval(outboxTimer);
     if (observer) observer.disconnect();
     if (runtime && runtime.close) {
       Promise.resolve(runtime.close(page)).then(() => {

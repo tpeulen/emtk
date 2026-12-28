@@ -1199,6 +1199,21 @@
             <translation>Diagramme</translation>
         </message>
         <message>
+            <location filename="emtk/file_dialog.py" />
+            <source>Download</source>
+            <translation>Télécharger</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" />
+            <source>What is saved here also goes to the browser's downloads.</source>
+            <translation>Ce qui est enregistré ici va aussi dans les téléchargements du navigateur.</translation>
+        </message>
+        <message>
+            <location filename="emtk/web/outbox.py" />
+            <source>a folder of more than {count} files is too much for one download</source>
+            <translation>un dossier de plus de {count} fichiers est trop volumineux pour un seul téléchargement</translation>
+        </message>
+        <message>
             <location filename="emtk/file_dialog.py" line="156" />
             <source>Drop files onto the window (or use the Mount folder button) and they appear here.</source>
             <translation>Déposez des fichiers sur la fenêtre (ou utilisez le bouton Monter le dossier) -- ils apparaissent ici.</translation>

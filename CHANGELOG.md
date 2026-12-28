@@ -1,0 +1,50 @@
+# Changes
+
+What a program that uses emtk gains or has to know, newest version first.
+
+## 0.1.62
+
+### Repaired
+
+- **Files saved in a browser page were lost.** An app in a page writes into the page's own memory, which the
+  user cannot open and which is gone when the tab closes; "Save" ended without a download. What is
+  saved to a path chosen in the file dialog now goes to the browser's downloads, a chosen folder as one
+  `.zip`. The listing's menu can download a file or folder. Files in a mounted folder are on the disk
+  already and are left alone. An app that saves again to the same path calls `emtk.web.outbox.expect(path)`.
+- **Subscripts could not be read.** Unicode has no subscript D, b or c and no capitals; look-alikes stood in for
+  them, and `I_{DD}` appeared as two small rho or as empty boxes. Such letters are now drawn as they
+  are, smaller and lower, in labels, text, Markdown, plots and turned axis names.
+- **Formulas shown as text were wrong in places:** `\tfrac32` read 32 instead of 3/2, `\sqrt{n^2-\mathrm{NA}^2}`
+  put NA² outside the root, and only the first letter of `\lambda_\text{bg}` was a subscript.
+- A tooltip set after `implot.end_plot()` showed over the legend only. The plot is the last item now, for
+  `is_item_hovered()` and `get_item_rect()` too; the same after `end_subplots()`.
+- `1e999` or a number of thousands of digits in a whole-number field raised an `OverflowError`. The field
+  keeps its value.
+
+### Changed
+
+- A page no longer sends the traceback of a failed frame to its server; it can name the user's files. Only
+  `emtk.web.serve.serve()`, the development server, asks for it (`Bundle.report_errors`).
+- A page no longer warns that it has no installed fonts.
+
+### New
+
+- `latex_to_unicode(formula, markup=True)` keeps scripts that Unicode lacks as `_{…}`, which every text of emtk
+  draws. `script_text.draw_line` and `line_width` draw and measure one line with its scripts.
+- `Context.last_item()` and `set_last_item()`.
+
+## 0.1.61
+
+- Tables scroll inside their own height while the header row stays (`SCROLL_Y`, `table_setup_scroll_freeze`), and
+  draw only the rows in view. The header row of a `begin_table` table looks like that of every other table.
+- The end of an edit can be told: `is_item_deactivated_after_edit`, `is_item_edited`, `is_item_toggled_open`;
+  `is_item_active` is true while someone types.
+- An empty table can say why (`placeholder`).
+- Every text of a form is translated: information, suffixes, units and the descriptions in a menu bar.
+- Aligned labels leave numbers the room for their digits.
+- Plots of many points are drawn much faster, and dense areas show all their samples.
+- A long error message can be read in full inside its window.
+- Without a graphics device, or with a painter that has no glyphs, the message says what helps.
+- A double click opens a number for typing also where frames take long; raised digits in a time field no longer
+  end the program.
+- The manual shows every widget, and every public function is described.

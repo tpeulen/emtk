@@ -145,17 +145,30 @@ def _default_start_directory() -> str:
     return user_files_dir(start)
 
 
-def _local_files_hint() -> str | None:
-    """One line telling a page user how files get into the dialog."""
+def _local_files_hint(mode: str = "open", directory: str = "") -> str | None:
+    """One line telling a page user how files get into the dialog, or from *directory* out of the page."""
     try:
-        from emtk.web.page import running_on_page
+        from emtk.web import page
     except ImportError:
         return None
-    if not running_on_page():
+    if not page.running_on_page():
         return None
+    if mode != "open":
+        if (directory + "/").startswith(page.MOUNT_DIR + "/"):      # on the user's disk already
+            return None
+        return mark("What is saved here also goes to the browser's downloads.", domain="emtk")
     return mark(
         "Drop files onto the window (or use the Mount folder button) "
         "and they appear here.", domain="emtk")
+
+
+def _expect(path: str) -> bool:
+    """On a page, hand what the app writes to *path* to the browser (:mod:`emtk.web.outbox`)."""
+    try:
+        from emtk.web.outbox import expect
+    except ImportError:  # the page modules are absent
+        return False
+    return expect(path)
 
 
 def natural_key(name: str) -> list:
@@ -301,6 +314,15 @@ _LISTING = {
 }
 
 
+def _listing() -> dict:
+    """:data:`_LISTING`; on a page its menu also hands a file to the browser."""
+    if _local_files_hint() is None:
+        return _LISTING
+    options = _LISTING["options"]
+    menu = [*options["context_menu"], {"label": mark("Download", domain="emtk"), "call": "_menu_download"}]
+    return {**_LISTING, "options": {**options, "context_menu": menu}}
+
+
 class FileDialog:
     """A file chooser drawn by emtk.
 
@@ -393,7 +415,7 @@ class FileDialog:
         self._rows = _Rows()
         #: What the listing was last built from.
         self._built: tuple = ()
-        self._table = TableBinding(_LISTING, self)
+        self._table = TableBinding(_listing(), self)
         control = self._table.control
         control.single_select = not self.multiselect
         control.on_activate = self._on_activate
@@ -629,6 +651,8 @@ class FileDialog:
             return None
         self.error = ""
         _places.remember(paths[0] if self.mode == "folder" else os.path.dirname(paths[0]))
+        if self.mode != "open":
+            _expect(paths[0])
         return paths
 
     def make_folder(self, name: str) -> bool:
@@ -890,6 +914,17 @@ class FileDialog:
     def _menu_reload(self, _index=None) -> None:
         self.reload()
 
+    def _menu_download(self, record=None) -> None:
+        """On a page: hand the file to the browser, a folder as one ``.zip``."""
+        from emtk.web.outbox import download_path
+
+        entry = self._rows.entries[record] if isinstance(record, int) else record
+        name = entry.get("name") if isinstance(entry, dict) else getattr(entry, "name", None)
+        try:
+            download_path(os.path.join(self.directory, str(name)) if name else self.directory)
+        except OSError as exc:
+            self.error = f"{name}: {exc.strerror or exc}"
+
     # -- a page's "Load from computer…" -------------------------------------- #
 
     def _pick_accept(self) -> str | None:
@@ -1069,7 +1104,7 @@ class FileDialog:
         """The places and the listing, in the height the rows below them leave."""
         style = _core.get_style()
         line, gap = _core.get_frame_height(), style.item_spacing[1]
-        below = 2 + (self._new_folder is not None) + bool(_local_files_hint())
+        below = 2 + (self._new_folder is not None) + bool(_local_files_hint(self.mode, self.directory))
         avail_w, avail_h = _w.get_content_region_avail()[:2]
         height = max(avail_h - below * (line + gap) - gap,
                      ctx.p.line_height() * 1.25 * (self.rows + 1))
@@ -1242,7 +1277,7 @@ class FileDialog:
         gap = _core.get_style().item_spacing[0]
         caption = tr(self.action, domain="emtk")
         action_w = max(90.0, _w.calc_text_size(caption)[0] + 24.0)
-        hint = _local_files_hint()
+        hint = _local_files_hint(self.mode, self.directory)
         room = _w.get_content_region_avail()[0] - action_w - 90.0 - 2.0 * gap
         if hint and self.mode == "open":         # a page: room for its button
             room -= _w.calc_text_size(tr("Load from computer…", domain="emtk"))[0] + 3.0 * gap

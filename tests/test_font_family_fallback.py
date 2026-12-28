@@ -70,6 +70,16 @@ def test_with_no_installed_faces_the_baked_atlas_face_answers(empty_face_world, 
     assert 0 < w < 500
 
 
+def test_a_page_does_not_warn_that_it_has_no_fonts(empty_face_world, caplog, monkeypatch):
+    """A page never has any: the warning stood in the status line of the app at every start."""
+    from emtk import font_render
+
+    monkeypatch.setattr(font_render, "_NO_FACE_LEVEL", logging.DEBUG)  # as under emscripten
+    with caplog.at_level(logging.INFO, logger="emtk.font_render"):
+        assert font_render._face(FontSpec(family="sans-serif", italic=True)).path == ":baked-atlas:"
+    assert not caplog.records
+
+
 def test_a_family_without_the_requested_cut_falls_back_to_regular(caplog):
     # find a family with a regular face but no bold one, if any exists
     import pytest

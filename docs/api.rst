@@ -217,6 +217,9 @@ Browser host: ``emtk.web``
 .. automodule:: emtk.web.page
    :noindex:
 
+.. automodule:: emtk.web.outbox
+   :noindex:
+
 ImPlot shape: ``emtk.implot``
 --------------------------------
 

@@ -4080,6 +4080,21 @@
    "spin_step": "def(value, section)"
   },
   "emtk.web": {},
+  "emtk.web.outbox": {
+   "Outbox": {
+    "bases": [],
+    "decorators": [],
+    "members": {
+     "__init__": "def(self, send=None)",
+     "expect": "def(self, path)",
+     "forget": "def(self, name)",
+     "look": "def(self)"
+    }
+   },
+   "download_path": "def(path, files=None, send=None)",
+   "expect": "def(path)",
+   "outbox": "value"
+  },
   "emtk.web.page": {
    "DROP_DIR": "value",
    "MOUNT_DIR": "value",
@@ -4097,6 +4112,7 @@
      "copy": "def(self, cut=False)",
      "cursor": "def(self)",
      "draw": "def(self)",
+     "hand_over": "def(self)",
      "key": "def(self, name, text='', ctrl=False, shift=False, alt=False, meta=False)",
      "key_up": "def(self, name, ctrl=False, shift=False, alt=False, meta=False)",
      "move": "def(self, x, y, buttons=0, ctrl=False, shift=False, alt=False, meta=False)",
@@ -4139,6 +4155,7 @@
      "pyodide_packages": "field=",
      "pyodide_url": "field=",
      "ready_message": "field=",
+     "report_errors": "field=",
      "title": "field=",
      "wheels": "field="
     }
@@ -6575,6 +6592,6 @@
    }
   }
  },
- "sha256": "c9d46d06ca6a5aeb37f67384f99ffde9ced67ded3522bc179244ca47a90f639c",
- "version": "0.1.61"
+ "sha256": "2a510bd5beb1fe9ddef43f4c2bf50342d7d6a0888e3d1ed6706c4231a44e9da2",
+ "version": "0.1.62"
 }
