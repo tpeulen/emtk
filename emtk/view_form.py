@@ -53,6 +53,9 @@ as wide as its labels), none narrower than ``min_width`` pixels or
 give every control its minimum **wraps** -- at a leaf marked ``wrap_before``
 if it has one -- and a button row too narrow for its labels wraps its
 buttons, so a narrow window shows every control whole instead of clipping.
+In a wide window its buttons stop growing at :data:`BUTTON_MAX_CHARS`; ``"stretch": true``
+fills the row. A button and every other control can say ``enabled_when``: the name of an
+attribute or method of the model, or a condition as ``hidden_when`` takes it.
 A wrapped line starts under the first control, past its label, unless the
 container says ``"wrap_indent": false`` (a toolbar). A ``value`` with ``elide: "start"`` shows the end of a long text (a path). A ``custom`` section whose ``key`` the host registered in
 :attr:`FormState.custom` is drawn by the host's callback, full width, in its
@@ -96,8 +99,10 @@ is typed. The host draws and routes nothing for it.
 from __future__ import annotations
 
 import itertools
+import logging
 import math
 from collections.abc import Callable, Sequence
+from functools import lru_cache
 from typing import Any
 
 from . import im_core as _core
@@ -121,7 +126,7 @@ _CONTAINERS = frozenset({"panel", "group", "box", "tab", "tabs", "row", "column"
 #: type-specific keys scoped so misspellings do not become universally valid.
 COMMON_KEYS = frozenset({
     "type", "_comment", "attr", "target", "key", "label", "title", "description",
-    "visible", "hidden_when", "width", "weight", "min_width", "min_chars",
+    "visible", "hidden_when", "enabled_when", "width", "weight", "min_width", "min_chars",
     "wrap_before", "wrap_indent", "elide", "tooltip_source",
 })
 _CONTAINER_KEYS = frozenset({"sections", "n_col", "collapsible", "collapsed"})
@@ -438,8 +443,11 @@ def _hidden(section: dict, model: Any) -> bool:
     if section.get("visible") is False:
         return True
     cond = section.get("hidden_when")
-    if not cond:
-        return False
+    return bool(cond) and _holds(cond, model)
+
+
+def _holds(cond: dict, model: Any) -> bool:
+    """Whether the condition ``{"target", "attr", "equals" | "not_equals"}`` is true now."""
     try:
         owner = getattr(model, cond["target"]) if cond.get("target") else model
         value = getattr(owner, cond["attr"])
@@ -452,7 +460,28 @@ def _hidden(section: dict, model: Any) -> bool:
     return False
 
 
-def _enabled(model: Any, name: str) -> bool:
+@lru_cache(maxsize=256)
+def _say_once(message: str) -> None:
+    """A mistake in a spec, once: a form is drawn sixty times a second."""
+    logging.getLogger("emtk").warning(message)
+
+
+def _enabled(model: Any, name: str, spec: dict | None = None) -> bool:
+    """Whether the control *name* may be used: the model's ``enabled(name)``, and the
+    ``enabled_when`` of its entry in the *spec*, both when both are there.
+
+    ``enabled_when`` is what a table menu takes too, the name of an attribute or a method of the
+    model, or the condition of ``hidden_when``: ``{"attr": "mode", "equals": "auto"}``.
+    """
+    gate = spec.get("enabled_when") if spec else None
+    if gate:
+        try:
+            value = _holds(gate, model) if isinstance(gate, dict) else getattr(model, str(gate))
+            if not (value() if callable(value) else value):
+                return False
+        except Exception as exc:  # noqa: BLE001 - a bad condition must not blank the form
+            _say_once(f"{type(model).__name__}: enabled_when {gate!r} of {name!r} cannot be read ({exc!r}); "
+                      "the control stays usable")
     hook = getattr(model, "enabled", None)
     if callable(hook) and name:
         try:
@@ -1184,7 +1213,7 @@ def _draw_buttons(section: dict, model: Any, state: FormState, width: float) -> 
             if k:
                 _w.same_line(0.0, spacing)
             action = str(item.get("action", ""))
-            _w.begin_disabled(not _enabled(model, action))
+            _w.begin_disabled(not _enabled(model, action, item))
             pressed = _w.button(_id(labels[i], action), (button_w, 0.0),
                                 role=_button_role(item, model))
             _remember(state, action)
@@ -1646,7 +1675,7 @@ def _draw_grid(leaves: list, model: Any, state: FormState, n_col: int,
                     continue
                 section = row[c]
                 name = section_name(section)
-                _w.begin_disabled(not (_enabled(model, name) if name else True))
+                _w.begin_disabled(not _enabled(model, name, section))
                 if not first:
                     _w.same_line(column_x[c])
                 elif column_x[c]:
@@ -1979,7 +2008,7 @@ def _draw_code_editor(section: dict, model: Any, state: FormState) -> None:
         box = ctx.layout.row(height=height, width=float(avail_w))
     state.rects[name] = tuple(box)
     editor, text_now = draw_editor(name, text, box=box, editor=editor,
-                                   read_only=read_only, enabled=_enabled(model, name))
+                                   read_only=read_only, enabled=_enabled(model, name, section))
     # the description tooltip reads the item hover draw_editor's item_add registered
     _tooltip(section)
     # the keyboard owner mirrors into the form state (one name at most, as before):
