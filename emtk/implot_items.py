@@ -28,6 +28,7 @@ except ImportError:  # pragma: no cover - the per-point loop below
 from . import implot_internal as I
 from . import im_core as _core
 from .implot_internal import gp, has_flag
+from .painter import _dashed_paths, _dashed_segment
 from .painter import fill_convex as _fill_convex
 from .painter import fill_rects as _fill_rects
 from .painter import fill_triangles as _fill_triangles
@@ -604,19 +605,13 @@ def _render_line_strip(pts, col, colors, weight: float, skip_nan: bool, dash=Non
             for k, (pa, pb) in enumerate(zip(seg_a, seg_b)):
                 _line(p, pa[0], pa[1], pb[0], pb[1], w, colors[first + k])
         return
-    if dash:  # the phase runs on across runs, as the scalar renderer's does
-        phase = 0.0
-        for first, last in runs:
-            seg_a = a[first:last + 1].tolist()
-            seg_b = b[first:last + 1].tolist()
-            for pa, pb in zip(seg_a, seg_b):
-                phase = _dashed_segment(p, tuple(pa), tuple(pb), w, col, dash, phase)
-        return
     if skip_nan:
         strokes = [np.concatenate((a[first:first + 1], b[first:last + 1])) for first, last in runs]
     else:
         strokes = [P[first:last + 2] for first, last in runs]
     strokes = [_thin_out(run) for run in strokes]
+    if dash and _dashed_paths(p, strokes, w, col, dash, _cull_rect()):
+        return
     batch = getattr(p, "polylines", None)
     if callable(batch) and len(strokes) > 1:   # one call for a trace broken into many runs
         batch(strokes, w, col)
@@ -704,7 +699,7 @@ def _render_line_strip_scalar(pts, col, colors, weight: float, skip_nan: bool, d
         if len(run) >= 2:
             if dash:
                 for a, b in zip(run, run[1:]):
-                    phase[0] = _dashed_segment(p, a, b, w, col, dash, phase[0])
+                    phase[0] = _dashed_segment(p, a, b, w, col, dash, phase[0], cull)
             else:
                 _polyline(p, run, w, col)
         run.clear()
@@ -728,29 +723,6 @@ def _render_line_strip_scalar(pts, col, colors, weight: float, skip_nan: bool, d
         if not (skip_nan and nan2):
             p1 = p2
     flush()
-
-
-def _dashed_segment(p, a, b, width, colour, dash, phase) -> float:
-    """emtk's dashed line: ``a -> b`` as dashes, returning the phase at ``b``
-    so the pattern runs on across vertices rather than restarting at each."""
-    on, off = max(float(dash[0]), 0.5), max(float(dash[1]), 0.0)
-    period = on + off
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    length = math.hypot(dx, dy)
-    if length <= 0.0 or not math.isfinite(length):
-        return phase
-    ux, uy = dx / length, dy / length
-    s = 0.0
-    while s < length:
-        pos = (phase + s) % period
-        if pos < on:
-            run = min(max(on - pos, 1e-6), length - s)
-            _line(p, a[0] + ux * s, a[1] + uy * s, a[0] + ux * (s + run), a[1] + uy * (s + run),
-                  width, colour)
-        else:
-            run = min(max(period - pos, 1e-6), length - s)
-        s += run
-    return (phase + length) % period
 
 
 def _render_line_segments1(pts, col, colors, weight) -> None:

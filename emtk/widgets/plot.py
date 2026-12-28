@@ -19,10 +19,10 @@ draw against and every item must be known before the range is.
 """
 from __future__ import annotations
 
-import math
 from collections.abc import Sequence
 
 from ..painter import ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER
+from ..painter import _dashed_paths, _dashed_segment
 from ..painter import line as _painter_line
 from ..painter import polyline as _painter_polyline
 from .. import style as _style
@@ -311,51 +311,35 @@ class Plot:
                 px, py = self._x_axis.to_pixels(xs[0]), self._y_axis.to_pixels(ys[0])
                 draw_marker(p, "circle", px, py, width, colour)
             return
-        dash = series.get("dash")
-        if not dash:
-            # Complete finite runs go to the painter's batch seam, mapped to
-            # pixels in one array operation. A missing sample breaks a run
-            # instead of inventing a connecting line.
-            import numpy as np  # noqa: PLC0415
+        # Complete finite runs go to the painter's batch seam, mapped to
+        # pixels in one array operation. A missing sample breaks a run
+        # instead of inventing a connecting line.
+        import numpy as np  # noqa: PLC0415
 
-            px = self._x_axis.to_pixels_array(np.asarray(xs[:n], dtype=float))
-            py = self._y_axis.to_pixels_array(np.asarray(ys[:n], dtype=float))
-            keep = np.flatnonzero(np.isfinite(px) & np.isfinite(py))
-            if keep.size < 2:
-                return
-            # A run is a stretch without a missing sample; a trace on a log axis
-            # that touches zero (a prompt's background) breaks into many.
-            run_id = np.concatenate(([0], np.cumsum(np.diff(keep) != 1)))
-            chosen = column_extremes_index(px[keep], py[keep], run_id)
-            keep, run_id = keep[chosen], run_id[chosen]
-            runs = [np.column_stack((px[part], py[part]))
-                    for part in np.split(keep, np.flatnonzero(np.diff(run_id)) + 1)
-                    if part.size > 1]
-            batch = getattr(p, "polylines", None)
-            if callable(batch):
-                batch(runs, width, colour)
-            else:
-                for points in runs:
-                    _painter_polyline(p, points, width, colour)
+        px = self._x_axis.to_pixels_array(np.asarray(xs[:n], dtype=float))
+        py = self._y_axis.to_pixels_array(np.asarray(ys[:n], dtype=float))
+        keep = np.flatnonzero(np.isfinite(px) & np.isfinite(py))
+        if keep.size < 2:
             return
-        # The dash phase carries across vertices, so a pattern reads as one
-        # pattern along the curve rather than restarting at every sample --
+        # A run is a stretch without a missing sample; a trace on a log axis
+        # that touches zero (a prompt's background) breaks into many.
+        run_id = np.concatenate(([0], np.cumsum(np.diff(keep) != 1)))
+        chosen = column_extremes_index(px[keep], py[keep], run_id)
+        keep, run_id = keep[chosen], run_id[chosen]
+        runs = [np.column_stack((px[part], py[part]))
+                for part in np.split(keep, np.flatnonzero(np.diff(run_id)) + 1)
+                if part.size > 1]
+        # The dashes run on along the curve rather than restarting at every sample,
         # which on a densely sampled curve would draw it solid.
-        phase = 0.0
-        # A non-finite sample is a gap: the segments either side of it are not
-        # drawn, rather than joining its neighbours across data that is not there.
-        prev = None
-        for i in range(n):
-            if not (math.isfinite(xs[i]) and math.isfinite(ys[i])):
-                prev = None
-                continue
-            cur = (self._x_axis.to_pixels(xs[i]), self._y_axis.to_pixels(ys[i]))
-            if prev is not None:
-                if dash:
-                    phase = _dashed_segment(p, prev, cur, width, colour, dash, phase)
-                else:
-                    _painter_line(p, prev[0], prev[1], cur[0], cur[1], width, colour)
-            prev = cur
+        box = (self.x, self.y, self.x + self.w, self.y + self.h)
+        if series.get("dash") and runs and _dashed_paths(p, runs, width, colour, series["dash"], box):
+            return
+        batch = getattr(p, "polylines", None)
+        if callable(batch):
+            batch(runs, width, colour)
+        else:
+            for points in runs:
+                _painter_polyline(p, points, width, colour)
 
     def _draw_scatter(self, p, series: dict) -> None:
         xs, ys = series["xs"], series["ys"]
@@ -408,7 +392,7 @@ class Plot:
                     fit = swatch / 2.0 / (on + off)  # at least two periods show
                     if fit < 1.0:
                         on, off = on * fit, off * fit
-                    _dashed_segment(p, (sx, sy), (sx + swatch, sy), line_w, colour, (on, off), 0.0)
+                    _dashed_segment(p, (sx, sy), (sx + swatch, sy), line_w, colour, (on, off))
                 else:
                     _painter_line(p, sx, sy, sx + swatch, sy, line_w, colour)
             p.text(lx + pad * 2.0 + swatch, row_y, width - swatch - pad * 3.0, row_h,
@@ -422,49 +406,6 @@ class Plot:
     def __exit__(self, exc_type, exc, tb) -> None:
         if exc_type is None:
             self.draw(self._painter)
-
-
-def _dashed_segment(p, a, b, width, colour, dash, phase) -> float:
-    """Draw ``a -> b`` as dashes and return the pattern phase at ``b``.
-
-    Parameters
-    ----------
-    p : Painter
-        Target.
-    a, b : tuple of float
-        Segment end points, in pixels.
-    width : float
-        Line width.
-    colour : tuple
-        RGBA.
-    dash : tuple of float
-        ``(on, off)`` lengths in pixels.
-    phase : float
-        Distance already travelled into the pattern at ``a``.
-
-    Returns
-    -------
-    float
-        The phase at ``b``, to continue the pattern on the next segment.
-    """
-    on, off = max(float(dash[0]), 0.5), max(float(dash[1]), 0.0)
-    period = on + off
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    length = math.hypot(dx, dy)
-    if length <= 0.0:
-        return phase
-    ux, uy = dx / length, dy / length
-    t = 0.0
-    while t < length:
-        pos = (phase + t) % period
-        if pos < on:
-            run = min(max(on - pos, 1e-6), length - t)
-            _painter_line(p, a[0] + ux * t, a[1] + uy * t,
-                          a[0] + ux * (t + run), a[1] + uy * (t + run), width, colour)
-        else:
-            run = min(max(period - pos, 1e-6), length - t)
-        t += run
-    return (phase + length) % period
 
 
 def begin_plot(

@@ -29,6 +29,9 @@ def _clean():
     implot._cur.pending_popups = []
 
 
+DASHED = (146, 117, 102, 255)
+
+
 def _signal(n=400, seed=3):
     rng = np.random.default_rng(seed)
     x = np.linspace(-1.0, 11.0, n)
@@ -64,7 +67,7 @@ def _scene(kind):
             implot.plot_line("skip", x, gaps + 1.0, flags=implot.LINE_FLAGS_SKIP_NAN)
             implot.plot_line("loop", x[:40], y[:40] - 2.0, flags=implot.LINE_FLAGS_LOOP)
             implot.plot_line("segments", x, y - 1.0, flags=implot.LINE_FLAGS_SEGMENTS)
-            implot.plot_line("dashed", x, y + 2.0, dash=(6.0, 3.0))
+            implot.plot_line("dashed", x, y + 2.0, dash=(6.0, 3.0), line_color=DASHED)
             implot.plot_line("colours", x[:60], y[:60],
                              line_colors=[(k * 4, 255 - k * 4, 90, 255) for k in range(60)])
             implot.plot_line("translucent", x, y + 0.5, line_color=(255, 200, 0, 120),
@@ -295,7 +298,15 @@ def test_the_gpu_vertices_are_the_per_point_renderers(monkeypatch, kind, scale):
     from emtk.quad_painter import QuadPainter
 
     vec, ref = _both(monkeypatch, kind, lambda: QuadPainter(scale=scale))
-    _same_strokes(vec.vertices(), ref.vertices())
+    got, want = vec.vertices(), ref.vertices()
+    dashed = np.zeros(len(want), dtype=bool)
+    if kind in ("linear", "log"):
+        dashed = (np.abs(want[:, 4:8] - np.array(DASHED) / 255.0) < 0.003).all(axis=1)
+        assert dashed.sum() > 1000
+        # a dash that goes round a bend of the curve is one stroke with a closed corner
+        off = np.abs(got[dashed, :2] - want[dashed, :2]).max(axis=1)
+        assert (off < 0.005).mean() > 0.65 and off.max() < 3.0
+    _same_strokes(got[~dashed], want[~dashed])
 
 
 @pytest.mark.parametrize("colour", [(255, 40, 40, 255), (40, 200, 255, 120), (3, 3, 3, 0)])

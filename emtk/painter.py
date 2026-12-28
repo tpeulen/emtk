@@ -47,6 +47,7 @@ because that is what the chrome's palette constants already are.
 """
 from __future__ import annotations
 
+import math
 from contextlib import contextmanager
 
 from collections.abc import Sequence
@@ -520,6 +521,95 @@ def segments(p: "Painter", a, b, width: float, colour: Colour) -> None:
         return
     for (x0, y0), (x1, y1) in zip(a.tolist(), b.tolist()):
         line(p, x0, y0, x1, y1, width, colour)
+
+
+#: A curve of more dashes, or pieces of dashes, than this is drawn solid: a plot has no room to show
+#: them apart, and each costs time in every frame.
+_MOST_DASHES = 200_000
+#: A dash shorter than this, in pixels, is only rounding at a bend of the curve.
+_LEAST_DASH = 1e-6
+
+
+def _dashed_segment(p: "Painter", a, b, width: float, colour: Colour, dash, start: float = 0.0,
+                    box=None) -> float:
+    """Draw ``a -> b`` in dashes of ``dash = (on, off)`` pixels, only inside *box* ``(x0, y0, x1, y1)``.
+
+    *start* is the length of the line up to *a*; returned is the length up to *b*, so that the
+    pattern runs on from one segment of a curve to the next. What is outside the box costs nothing:
+    zoomed in, a segment can be a million pixels long.
+    """
+    on, off = max(float(dash[0]), 0.5), max(float(dash[1]), 0.0)
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = math.sqrt(dx * dx + dy * dy)
+    if not 0.0 < length < math.inf:
+        return start
+    t0, t1 = 0.0, 1.0
+    if box is not None:
+        for at, d, low, high in ((a[0], dx, box[0] - width, box[2] + width),
+                                 (a[1], dy, box[1] - width, box[3] + width)):
+            if d == 0.0:
+                if not low <= at <= high:
+                    return start + length
+                continue
+            u, v = (low - at) / d, (high - at) / d
+            t0, t1 = max(t0, min(u, v)), min(t1, max(u, v))
+        if not t0 < t1:
+            return start + length
+    inside = (t1 - t0) * length
+    phase = (start + t0 * length) % (on + off)
+    for k in range(int((inside + phase) // (on + off)) + 1):
+        u = max(k * (on + off) - phase, 0.0)
+        v = min(k * (on + off) - phase + on, inside)
+        if v - u > _LEAST_DASH:
+            u, v = t0 + u / length, t0 + v / length
+            line(p, a[0] + dx * u, a[1] + dy * u, a[0] + dx * v, a[1] + dy * v, width, colour)
+    return start + length
+
+
+def _dashed_paths(p: "Painter", paths, width: float, colour: Colour, dash, box) -> bool:
+    """:func:`_dashed_segment` along every segment of *paths* (``(n, 2)`` arrays), in one numpy pass.
+
+    ``False``, with nothing drawn, when the dashes are too many to be told apart: draw it solid.
+    """
+    import numpy as np  # noqa: PLC0415
+
+    on, off = max(float(dash[0]), 0.5), max(float(dash[1]), 0.0)
+    a = np.concatenate([path[:-1] for path in paths])
+    b = np.concatenate([path[1:] for path in paths])
+    with np.errstate(all="ignore"):
+        d = b - a
+        length = np.sqrt(d[:, 0] * d[:, 0] + d[:, 1] * d[:, 1])
+        good = (length > 0.0) & (length < np.inf)
+        a, d, length = a[good], d[good], length[good]
+        start = np.concatenate(((0.0,), np.cumsum(length)))[:-1]
+        low = np.array((box[0] - width, box[1] - width))
+        high = np.array((box[2] + width, box[3] + width))
+        u, v = (low - a) / d, (high - a) / d
+        enter, leave = np.minimum(u, v), np.maximum(u, v)
+        still, within = d == 0.0, (low <= a) & (a <= high)
+        enter[still] = np.where(within, -np.inf, np.inf)[still]
+        leave[still] = np.where(within, np.inf, -np.inf)[still]
+        t0 = np.maximum(enter.max(axis=1, initial=-np.inf), 0.0)
+        t1 = np.minimum(leave.min(axis=1, initial=np.inf), 1.0)
+        seen = t0 < t1
+        a, d, length, start, t0, t1 = (part[seen] for part in (a, d, length, start, t0, t1))
+        inside = (t1 - t0) * length
+        phase = (start + t0 * length) % (on + off)
+        count = (inside + phase) // (on + off) + 1.0
+    total = float(count.sum())
+    if not total <= _MOST_DASHES:
+        return False
+    count = count.astype(np.int64)
+    at = np.repeat(np.arange(len(count)), count)
+    k = np.arange(len(at)) - np.repeat(np.cumsum(count) - count, count)
+    u = np.maximum(k * (on + off) - phase[at], 0.0)
+    v = np.minimum(k * (on + off) - phase[at] + on, inside[at])
+    drawn = v - u > _LEAST_DASH
+    at, u, v = at[drawn], u[drawn], v[drawn]
+    if len(at):
+        u, v = t0[at] + u / length[at], t0[at] + v / length[at]
+        segments(p, a[at] + d[at] * u[:, None], a[at] + d[at] * v[:, None], width, colour)
+    return True
 
 
 def fill_triangles(p: "Painter", triangles, colour: Colour) -> None:

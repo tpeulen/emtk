@@ -1276,8 +1276,7 @@ def _legend_icon(item, bb, col) -> None:
                     max(1.5, min(item.icon_marker_size, (x1 - x0) * 0.5)), col)
         return
     if kind == "line" and col is not None and col[3] > 0:
-        from .implot_items import _dashed_segment  # noqa: PLC0415
-        from .painter import line as _painter_line  # noqa: PLC0415
+        from .painter import _dashed_segment, line as _painter_line  # noqa: PLC0415
 
         width = min(max(1.0, float(item.icon_weight)), 3.0)
         cy = (y0 + y1) * 0.5
@@ -1291,7 +1290,7 @@ def _legend_icon(item, bb, col) -> None:
             fit = (x1 - x0) / 2.0 / (on + off)
             if fit < 1.0:
                 on, off = on * fit, off * fit
-            _dashed_segment(p, a, b, width, col, (on, off), 0.0)
+            _dashed_segment(p, a, b, width, col, (on, off))
         else:
             _painter_line(p, a[0], a[1], b[0], b[1], width, col)
         if item.icon_marker >= 0:
