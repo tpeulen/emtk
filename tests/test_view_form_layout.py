@@ -161,11 +161,18 @@ def test_aligning_leaves_a_number_the_room_for_its_digits(style, bounds, longest
     assert aligned > 20, "in a wide window the fields still start at the same place"
 
 
-def test_the_narrowest_number_field_shows_its_digits_beside_the_arrows():
-    pair = _panel("Two to a line", ("tau", "τ"), ("offset", "Δ"), n_col=2)
-    narrowest = min(_draw([pair], width=float(w))[1].rects["tau"][2] for w in range(90, 420, 5))
-    padding = 2.0 * emtk.Style().frame_padding[0]
-    assert narrowest >= view_form.MIN_CHARS["value"] * 7.0 + padding - 0.5
+def test_a_switch_beside_a_number_stays_on_its_line():
+    """A column that holds switches and a number needs the room of one of them, not of both."""
+    def number(name, label):
+        return {"type": "value", "kind": "float", "decimals": 3, "attr": name, "label": label}
+
+    fit = {"type": "panel", "title": "Fit", "n_col": 2, "sections": [
+        number("tau", "τ (ns)"), {"type": "toggle", "attr": "fix_tau", "label": "fix τ"},
+        number("l1", "l1"), number("l2", "l2"),
+        {"type": "toggle", "attr": "sum", "label": "2I* (P+2S)"},
+        {"type": "toggle", "attr": "scatter", "label": "BIFL scatter"}]}
+    rects = _draw([fit], width=350.0)[1].rects
+    assert rects["tau"][1] == rects["fix_tau"][1] and rects["l1"][1] == rects["l2"][1]
 
 
 def test_aligning_never_wraps_a_line_or_leaves_the_window():
