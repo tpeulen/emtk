@@ -207,6 +207,8 @@ class FormState:
         #: The id scope of this form's widgets (see :func:`draw_sections`).
         self.scope = next(_FORM_SCOPES)
         self._depth = 0
+        #: The label widths the panels being drawn have in common (:func:`_label_columns`).
+        self._columns: dict = {}
         self.tables: dict[str, Any] = {}
         #: A splitter section's share of the first table (``between`` names -> 0..1), when its
         #: spec keeps none on the model.
@@ -1220,6 +1222,7 @@ def _draw_buttons(section: dict, model: Any, state: FormState, width: float) -> 
             # Extra room is shared evenly, so equal labels make equal buttons.
             button_w = max(natural[i] + (room - need) / len(line), BUTTON_MIN_WIDTH) \
                 if need <= room else room
+            button_w = min(button_w, max(natural[i], most))
             if k:
                 _w.same_line(0.0, spacing)
             action = str(item.get("action", ""))
@@ -1611,6 +1614,46 @@ def _share(run: list, label_w: list, fixed_w: list, min_w: list, weight: list,
     return widths
 
 
+#: A label wider than this part of the form keeps its own column, or one long label would push
+#: the fields of all panels to the right.
+SHARED_LABEL_SHARE = 0.4
+
+
+def _label_columns(sections: Sequence, model: Any, avail: float, n_col: int = 1,
+                   shared: dict | None = None) -> dict:
+    """The label widths the stacked panels of a form have in common, by ``(n_col, column)``.
+
+    Each panel is a grid of its own, and the fields of two panels one above the other began at
+    different places. The first column is one for all of them. Only forms are aligned, one or two
+    fields to a line; a toolbar is not, and a panel in tabs has its own stack. A folded panel
+    counts, so that opening it moves nothing.
+    """
+    shared = {} if shared is None else shared
+    spacing = _core.get_style().item_spacing[0]
+    column = 0
+    for section in sections or ():
+        if not isinstance(section, dict) or _hidden(section, model):
+            continue
+        kind = str(section.get("type", "")).lower()
+        if _is_table(section) or kind in ("custom", "tabs"):
+            column = 0
+            continue
+        if kind in _CONTAINERS or isinstance(section.get("sections"), list):
+            column = 0
+            if section.get("wrap_indent", True):
+                _label_columns(section.get("sections") or [], model, avail,
+                               int(section.get("n_col") or 1), shared)
+            continue
+        text = _label_of(section)
+        if text and n_col <= 2:
+            width = _w.calc_text_size(text)[0] + spacing
+            if width <= SHARED_LABEL_SHARE * avail:
+                key = (n_col, column) if column else 0
+                shared[key] = max(shared.get(key, 0.0), width)
+        column = (column + 1) % max(n_col, 1)
+    return shared
+
+
 def _draw_grid(leaves: list, model: Any, state: FormState, n_col: int,
                indent_wraps: bool = True) -> None:
     """Lay leaf sections out ``n_col`` to a line, **aligned in columns**.
@@ -1651,6 +1694,14 @@ def _draw_grid(leaves: list, model: Any, state: FormState, n_col: int,
     avail = _w.get_content_region_avail()[0]
     need_w = [fixed_w[c] + (min_w[c] if weight[c] > 0 else 0.0) for c in range(n_col)]
     runs = _segments(label_w, need_w, avail, spacing, frozenset(breaks))
+    if n_col <= 2 and indent_wraps and state._columns:
+        # the same label columns as the panels above and below, where that wraps nothing
+        common = [max(own, state._columns.get((n_col, c) if c else 0, 0.0)) if own else 0.0
+                  for c, own in enumerate(label_w)]
+        wide = _segments(common, need_w, avail, spacing, frozenset(breaks))
+        if wide == runs and all(sum(common[c] + need_w[c] for c in run) + spacing * (len(run) - 1)
+                                <= avail + 0.5 for run in runs):
+            label_w = common
     layout = []
     for k, run in enumerate(runs):
         # A continuation whose first column has no label starts under the
@@ -1857,7 +1908,7 @@ def _draw_tabs(section: dict, model: Any, state: FormState, path: tuple,
         try:
             draw_sections(child.get("sections") or [], model, state,
                           int(child.get("n_col") or 1), titles,
-                          bool(child.get("wrap_indent", True)), path + (index,))
+                          bool(child.get("wrap_indent", True)), path + (index,), _stack=True)
         finally:
             ctx.pop_id()
         state._tab_rects[identity] = {target: box for target, box in state.rects.items()
@@ -1868,7 +1919,7 @@ def _draw_tabs(section: dict, model: Any, state: FormState, path: tuple,
 
 def draw_sections(sections: Sequence, model: Any, state: FormState, n_col: int = 1,
                   titles: bool = True, indent_wraps: bool = True,
-                  _path: tuple = ()) -> None:
+                  _path: tuple = (), _stack: bool = False) -> None:
     """Draw a list of sections into the current window.
 
     Parameters
@@ -1888,9 +1939,13 @@ def draw_sections(sections: Sequence, model: Any, state: FormState, n_col: int =
         edge (:func:`_draw_grid`); a container's ``wrap_indent`` sets it.
     _path : tuple
         Internal section path distinguishing nested tab bars.
+    _stack : bool
+        Internal: a tab's body, whose panels align with each other and with nothing else.
 
     Notes
     -----
+    The fields of panels one above the other start at the same place (:func:`_label_columns`).
+
     A form's widgets are identified inside the form's own id scope
     (:attr:`FormState.scope`). Without it two forms that name an action or a field
     alike -- a toolbar's ``import_file`` and a panel's ``import_file`` -- shared one
@@ -1899,11 +1954,16 @@ def draw_sections(sections: Sequence, model: Any, state: FormState, n_col: int =
     outermost = state._depth == 0
     if outermost:
         _core.get_current_context().push_id(("form", state.scope))
+    before = state._columns
+    if outermost or _stack:
+        state._columns = _label_columns(sections, model, _w.get_content_region_avail()[0], n_col) \
+            if indent_wraps else {}
     state._depth += 1
     try:
         _draw_sections(sections, model, state, n_col, titles, indent_wraps, _path)
     finally:
         state._depth -= 1
+        state._columns = before
         if outermost:
             _core.get_current_context().pop_id()
 
