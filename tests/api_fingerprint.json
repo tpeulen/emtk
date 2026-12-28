@@ -727,19 +727,29 @@
     "bases": [],
     "decorators": [],
     "members": {
-     "__init__": "def(self, title=mark('Open', domain='emtk'), mode='open', filters=((mark('All files', domain='emtk'), ('*',)),), directory=None, filename='', multiselect=False, action=None, rows=12, auto_pick=None)",
+     "PLACES_FROM": "attribute",
+     "PLACES_W": "attribute",
+     "__init__": "def(self, title=mark('Open', domain='emtk'), mode='open', filters=((mark('All files', domain='emtk'), ('*',)),), directory=None, filename='', multiselect=False, action=None, rows=6, auto_pick=None)",
+     "back": "def(self)",
      "choose": "def(self)",
      "chosen": "def(self)",
      "draw": "def(self)",
      "enter": "def(self, folder)",
+     "forward": "def(self)",
+     "go": "def(self, folder)",
+     "make_folder": "def(self, name)",
      "matches": "def(self, name)",
      "open": "def(self)",
-     "refresh": "def(self)",
+     "reading": "@property def(self)",
+     "refresh": "def(self, wait=None)",
+     "reload": "def(self)",
      "select": "def(self, name)",
      "should_auto_pick": "def(self)"
     }
    },
-   "parse_filters": "def(spec)"
+   "natural_key": "def(name)",
+   "parse_filters": "def(spec)",
+   "size_text": "def(size)"
   },
   "emtk.filtered_list": {
    "begin_filtered_list": "def(str_id, value, hint='', *, height=None, stretch=False, min_height=40.0, tooltip='')",
@@ -912,6 +922,40 @@
    "draw_error_panel": "def(painter, x, y, w, h, record)",
    "remove_frame_error_handler": "def(handler)",
    "report_frame_error": "def(error)"
+  },
+  "emtk.gallery": {
+   "Page": {
+    "bases": [],
+    "decorators": [],
+    "members": {
+     "__init__": "def(self, title, size, draw, clicks=(), hover=None)"
+    }
+   },
+   "Pages": {
+    "bases": [],
+    "decorators": [],
+    "members": {
+     "__init__": "def(self)",
+     "dates": "def(self, box)",
+     "dialog": "def(self, box)",
+     "docks": "def(self, box)",
+     "form": "def(self, box)",
+     "menus": "def(self, box)",
+     "page": "def(self, title)",
+     "plots": "def(self, box)",
+     "question": "def(self, box)",
+     "ribbon": "def(self, box)",
+     "small_plots": "def(self, box)",
+     "tables": "def(self, box)",
+     "text": "def(self, box)"
+    }
+   },
+   "STATES": "value",
+   "WIDGETS": "value",
+   "draw_page": "def(painter, page, io=None, storage=None, margin=8.0)",
+   "make_app": "def()",
+   "state_boxes": "def(title, x=8.0, y=8.0)",
+   "states_page": "def(painter, box, title, cells)"
   },
   "emtk.gpu": {
    "backend_name": "from .api import backend_name",
@@ -1853,7 +1897,7 @@
    "setup_axis_ticks": "def(axis, values, n_ticks=None, labels=None, keep_default=False, *more)",
    "setup_axis_zoom_constraints": "def(axis, z_min, z_max)",
    "setup_finish": "def()",
-   "setup_legend": "def(location=I.LOCATION_NORTH_WEST, flags=0)",
+   "setup_legend": "def(location=I.LOCATION_BEST, flags=0)",
    "setup_lock": "def()",
    "setup_mouse_text": "def(location, flags=0)",
    "show_alt_legend": "def(title_id, vertical=True, size=(0.0, 0.0), interactable=True)",
@@ -2005,6 +2049,8 @@
      "set_max": "def(self, _max, force=False)",
      "set_min": "def(self, _min, force=False)",
      "set_range": "def(self, v1, v2)",
+     "shows_label": "def(self)",
+     "shows_tick_labels": "def(self)",
      "update_transform_cache": "def(self)",
      "will_render": "def(self)"
     }
@@ -2021,6 +2067,7 @@
    "BIN_STURGES": "value",
    "BUBBLES_FLAGS_NONE": "value",
    "COLORMAP_BRBG": "value",
+   "COLORMAP_CLEAR": "value",
    "COLORMAP_COOL": "value",
    "COLORMAP_DARK": "value",
    "COLORMAP_DEEP": "value",
@@ -2179,12 +2226,14 @@
    "LEGEND_FLAGS_OUTSIDE": "value",
    "LEGEND_FLAGS_REVERSE": "value",
    "LEGEND_FLAGS_SORT": "value",
+   "LEGEND_ICON_GAP": "value",
    "LINE_FLAGS_LOOP": "value",
    "LINE_FLAGS_NONE": "value",
    "LINE_FLAGS_NO_CLIP": "value",
    "LINE_FLAGS_SEGMENTS": "value",
    "LINE_FLAGS_SHADED": "value",
    "LINE_FLAGS_SKIP_NAN": "value",
+   "LOCATION_BEST": "value",
    "LOCATION_CENTER": "value",
    "LOCATION_EAST": "value",
    "LOCATION_NORTH": "value",
@@ -2335,6 +2384,7 @@
    "SCALE_TIME": "value",
    "SCATTER_FLAGS_NONE": "value",
    "SCATTER_FLAGS_NO_CLIP": "value",
+   "SERIES_COLOURS": "value",
    "SHADED_FLAGS_NONE": "value",
    "STAIRS_FLAGS_NONE": "value",
    "STAIRS_FLAGS_PRE_STEP": "value",
@@ -2437,7 +2487,7 @@
    "as_spec": "def(spec)",
    "calc_bins": "def(values, count, meth, rng)",
    "calc_hover_color": "def(col)",
-   "calc_legend_size": "def(items, pad, spacing, vertical)",
+   "calc_legend_size": "def(items, pad, spacing, vertical, labels=None)",
    "calc_logarithmic_exponents": "def(rng, pix, vertical)",
    "calc_symlog_pixel": "def(plt, rng, pixels)",
    "calc_text_color": "def(bg)",
@@ -2450,6 +2500,7 @@
    "constrain_inf": "def(v)",
    "constrain_nan": "def(v)",
    "constrain_time": "def(v)",
+   "exponent_text": "def(text)",
    "floor_time": "def(t, unit)",
    "format_date": "def(t, fmt, use_iso_8601)",
    "format_date_time": "def(t, fmt)",
@@ -2488,6 +2539,7 @@
    "order_of_magnitude": "def(val)",
    "order_to_precision": "def(order)",
    "pools": "def()",
+   "power_text": "def(mantissa, exponent)",
    "precision": "def(val)",
    "rect_center": "def(r)",
    "rect_contains": "def(r, p)",
@@ -2504,6 +2556,7 @@
    "sample_colormap_u32": "def(t, cmap=IMPLOT_AUTO)",
    "split_label": "def(label)",
    "text_line_height": "def()",
+   "tidy_labels": "def(ticks, log=False)",
    "time_label_same": "def(l1, l2)",
    "transform_forward_log10": "def(v, _data=None)",
    "transform_forward_logit": "def(v, _data=None)",
@@ -3054,6 +3107,31 @@
     }
    }
   },
+  "emtk.places": {
+   "Place": {
+    "bases": [
+     "NamedTuple"
+    ],
+    "decorators": [],
+    "members": {
+     "icon": "field=",
+     "label": "field",
+     "path": "field",
+     "removable": "field="
+    }
+   },
+   "add": "def(label, path, icon='\ud83d\udcc1')",
+   "clear": "def()",
+   "configure": "def(store)",
+   "favourites": "def()",
+   "forget": "def(path)",
+   "groups": "def()",
+   "is_favourite": "def(path)",
+   "recent": "def()",
+   "remember": "def(path)",
+   "remove": "def(label)",
+   "toggle_favourite": "def(path)"
+  },
   "emtk.qt_host": {
    "ControlHost": "def(control, **kwargs)",
    "DEFAULT_WINDOW_SIZE": "value",
@@ -3110,12 +3188,14 @@
      "image": "def(self, x, y, w, h, handle, uv0=(0.0, 0.0), uv1=(1.0, 1.0), tint=(255, 255, 255, 255))",
      "image_triangle": "def(self, p0, p1, p2, handle, uv0=(0.0, 0.0), uv1=(1.0, 0.0), uv2=(1.0, 1.0), tint=(255, 255, 255, 255))",
      "line_height": "def(self)",
+     "markers": "def(self, points, marker, fill_shape, line_shape, fill, outline, radius, weight)",
      "polyline": "def(self, points, width, colour, closed=False)",
      "polylines": "def(self, runs, width, colour)",
      "pop_clip": "def(self)",
      "push_clip": "def(self, x, y, w, h)",
      "set_font": "def(self, value=None, size=0.0)",
      "set_font_scale": "def(self, scale)",
+     "smooth_discs": "attribute",
      "stroke_rect": "def(self, x, y, w, h, edge, fill=None, *, width=1.0)",
      "text": "def(self, x, y, w, h, align, string, colour, bold=False)",
      "text_rotated": "def(self, x, y, w, h, align, string, colour, degrees=0.0)",
@@ -3324,6 +3404,18 @@
    "script_runs": "def(text)",
    "script_width": "def(p, text)"
   },
+  "emtk.soft_edges": {
+   "FEATHER": "value",
+   "axis_aligned": "def(a, b)",
+   "convex": "def(points, snap=True)",
+   "coverage": "def(u, v, radius=None)",
+   "disc_quads": "def(centres, radius, ring=0.0)",
+   "disc_uv": "def(radius, ring=0.0)",
+   "marker_quads": "def(centres, fill_shape, line_shape, filled, outlined, radius, weight, same=False)",
+   "segments_of": "def(points, closed=False)",
+   "snap_box": "def(points, inset=0.0)",
+   "stroke_quads": "def(a, b, half_width)"
+  },
   "emtk.style": {
    "Accent": {
     "bases": [],
@@ -3465,10 +3557,13 @@
    "WORKSPACE_BG": "value",
    "ambient_colours": "@contextmanager def(colours)",
    "button_role": "def(role, background)",
+   "check_mark": "def(p, x, y, side, colour)",
    "clamp": "def(value, low, high)",
+   "composite": "def(over, under)",
    "contrast_ratio": "def(a, b)",
    "current_ambient": "def()",
    "disc": "def(p, cx, cy, radius, colour)",
+   "elide": "def(measure, text, room, start=None)",
    "fit_text": "def(p, label, room)",
    "format_value": "def(fmt, value)",
    "hit": "def(x, y, box_x, box_y, box_w, box_h)",
@@ -3604,6 +3699,7 @@
      "push_clip": "def(self, x, y, w, h)",
      "set_font": "def(self, value=None, size=0.0)",
      "set_font_scale": "def(self, scale)",
+     "smooth_discs": "attribute",
      "stroke_rect": "def(self, x, y, w, h, edge, fill=None, *, width=1.0)",
      "text": "def(self, x, y, w, h, align, string, colour, bold=False)",
      "text_rotated": "def(self, x, y, w, h, align, string, colour, degrees=0.0)",
@@ -3652,6 +3748,7 @@
     "members": {
      "__init__": "def(self, real)",
      "clear": "def(self)",
+     "fill_convex": "def(self, points, colour)",
      "fill_rect": "def(self, x, y, w, h, colour)",
      "fill_rects": "def(self, rects, colour)",
      "fill_triangle": "def(self, p0, p1, p2, colour)",
@@ -4649,6 +4746,7 @@
      "COLLAPSE_SLACK": "attribute",
      "DRAG_THRESHOLD": "attribute",
      "FLEX_MIN": "attribute",
+     "ICON_SLOT": "attribute",
      "TREE_INDENT": "attribute",
      "WHEEL_ROWS": "attribute",
      "__init__": "def(self, columns=(), *, on_select=None, on_activate=None, filter_box=False, tooltip_key='', row_key='', row_scale=1.25, on_edit=None, on_delete=None, on_context=None, min_column_width=0.0, cell_editable=None, muted=None, status=False, column_picker=False, tree_key='', linked=None, on_button=None)",
@@ -4729,6 +4827,7 @@
      "filter_choices": "field=",
      "fmt": "field=",
      "from_spec": "@classmethod def(cls, spec, editable=False)",
+     "icon_key": "field=",
      "key": "field",
      "min_width": "field=",
      "range": "field=",
@@ -4751,6 +4850,7 @@
      "keys": "def(self)",
      "revision": "field=",
      "row_count": "def(self)",
+     "sorted_rows": "def(self, indices, key, descending)",
      "value": "def(self, index, key)"
     }
    },
@@ -5151,6 +5251,7 @@
      "arg": "field=",
      "items": "field=",
      "kind": "field",
+     "level": "field=",
      "text": "field="
     }
    },
@@ -5358,6 +5459,7 @@
      "scatter": "def(self, label, xs, ys, colour=None, marker='circle', radius=2.5)"
     }
    },
+   "SERIES_PALETTE": "value",
    "begin_plot": "def(p, x, y, w, h, x_range=None, y_range=None, show_ticks=False)"
   },
   "emtk.widgets.progress": {
@@ -6396,6 +6498,6 @@
    }
   }
  },
- "sha256": "6105cc3a0eacd9fd5646360cb36c3fd1239c1c32963f8022b896002207c63a38",
- "version": "0.1.58"
+ "sha256": "1c02067f937f7fc0ef99a70b479d51ff416fcedd7936dcb328e32dda140bb9aa",
+ "version": "0.1.59"
 }

@@ -611,11 +611,34 @@ widget cursor in Qt and Tk, ``canvas.style.cursor`` on a page
 File dialog
 -----------
 
-``file_dialog.FileDialog`` chooses files to open or a file to save, drawn by
-emtk inside any window: filters (the chosen one comes back as
-``filter_index``), multi-selection, a save-mode name field that appends the
-filter's extension, and paging. Dear ImGui has none, a browser host has no
-native one, and a test cannot press a native dialog's buttons.
+``file_dialog.FileDialog`` chooses files to open, a file to save or a folder, drawn by
+emtk inside any window. Dear ImGui has none, a browser host has no native one, and a test
+cannot press a native dialog's buttons.
+
+.. image:: _screenshots/file_dialog.png
+   :alt: The file dialog: places at the left, the folder's files with size and date at the right
+
+* The folder is a row of names, each a click away; back, forward and up are beside it.
+* At the left are the places: favourites (the star keeps a folder), the usual folders, recent
+  ones and drives.
+* A click on a heading sorts by name, size or date. Folders come first, and ``run2`` stands
+  before ``run10``.
+* The search field narrows the listing; the format chosen comes back as ``filter_index``.
+* Everything works from the keyboard: the arrows, Return and Backspace, typed letters, Ctrl+L
+  to type a path, Ctrl+F to search, Ctrl+A, F5 and Ctrl+H for hidden files.
+* A folder is read in the background, so a slow network share does not stop the window.
+* When a file is saved, the filter's extension is appended, a new folder can be made, and an
+  existing file is replaced only after a question.
+
+Favourites and recent folders are kept between two starts once the application names a file
+for them, and it can add places of its own:
+
+.. code-block:: python
+
+    from emtk import places
+
+    places.configure(settings_folder / "file_places.json")
+    places.add("Project", lambda: project.folder)
 
 ::
 

@@ -18,6 +18,7 @@ before.
 """
 from __future__ import annotations
 
+import os
 import pathlib
 import re
 import subprocess
@@ -205,6 +206,12 @@ def _readme_python_blocks(section: str) -> list[str]:
     return re.findall(r"```python\n(.*?)```", text[start:end], re.S)
 
 
+def _this_emtk() -> dict[str, str]:
+    """The environment in which a new Python imports the emtk under test, not an installed one."""
+    here = str(pathlib.Path(emtk.__file__).resolve().parents[1])
+    return dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, [here, os.environ.get("PYTHONPATH", "")])))
+
+
 def test_the_readme_quick_start_runs(tmp_path):
     """The first program a new user meets actually runs, as written.
 
@@ -217,7 +224,7 @@ def test_the_readme_quick_start_runs(tmp_path):
     assert blocks, "the README quick start has no python blocks"
     script = tmp_path / "first_frame.py"
     script.write_text(blocks[0], encoding="utf-8")
-    result = subprocess.run([sys.executable, str(script)], cwd=tmp_path,
+    result = subprocess.run([sys.executable, str(script)], cwd=tmp_path, env=_this_emtk(),
                             capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, (
         f"README quick start failed:\n{result.stdout}\n{result.stderr}")
@@ -235,7 +242,7 @@ def test_the_readme_quick_start_draws_the_screenshot_beside_it(tmp_path):
     blocks = _readme_python_blocks("Quick start")
     script = tmp_path / "first_frame.py"
     script.write_text(blocks[0], encoding="utf-8")
-    subprocess.run([sys.executable, str(script)], cwd=tmp_path, check=True,
+    subprocess.run([sys.executable, str(script)], cwd=tmp_path, env=_this_emtk(), check=True,
                    capture_output=True, timeout=120)
     committed = DOCS_DIR / "_screenshots" / "first_frame.png"
     assert committed.exists(), (

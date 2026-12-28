@@ -370,6 +370,53 @@ def readme_first_frame() -> pathlib.Path:
     return path
 
 
+def file_dialog() -> pathlib.Path:
+    """The file dialog on a made-up folder; nothing of this computer is in the picture."""
+    import os
+    import tempfile
+
+    from emtk import places
+    from emtk.dialog_window import DialogWindow
+    from emtk.file_dialog import FileDialog
+
+    with tempfile.TemporaryDirectory() as made:
+        root = pathlib.Path(made).resolve() / "Measurements" / "DNA ruler"
+        for name in ("Analysis", "Calibration", "IRF"):
+            (root / name).mkdir(parents=True)
+            os.utime(root / name, (1.79e9, 1.79e9))
+        for i in range(1, 15):
+            path = root / f"run{i}.ptu"
+            path.write_bytes(b"\0" * (i * 37000))
+            os.utime(path, (1.79e9 + i * 1000.0,) * 2)
+        usual, drives, crumbs = places._usual, places.drives, FileDialog._crumbs
+        places._usual = lambda: [places.Place("Home", "/home", "👤"),
+                                 places.Place("Documents", "/home/Documents", "📄")]
+        places.drives = lambda: [places.Place("Lab share", "/mnt/lab", "💾")]
+        FileDialog._crumbs = lambda self: [c for c in crumbs(self) if str(root.parent) in c[1]]
+        try:
+            places.clear()
+            places.toggle_favourite(root.parent)
+            places.remember(root / "IRF")
+            dialog = FileDialog("Open", filters=[("Photon data", ["*.ptu"])], directory=str(root),
+                                multiselect=True)
+            dialog.refresh()
+            dialog.selection = dialog.files[1:3]
+            window, io, storage = DialogWindow("Open photon data", size=(620, 390)), emtk.IO(), {}
+            window.show()
+            for _ in range(3):
+                painter = PixelPainter(640, 410, background=BACKDROP)
+                with emtk.frame(painter, (0, 0, 640, 410), io=io, storage=storage):
+                    window.begin((0.0, 0.0, 640.0, 410.0))
+                    dialog.draw()
+                    window.end()
+        finally:
+            places._usual, places.drives, FileDialog._crumbs = usual, drives, crumbs
+            places.clear()
+    path = OUT / "file_dialog.png"
+    save_png(path, painter.width, painter.height, painter.px)
+    return path
+
+
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     for name, title, gui, size, clicks, hover in SHOTS:
@@ -377,6 +424,7 @@ def main() -> int:
         print(f"{path.relative_to(OUT.parent.parent)}  {size[0]}x{size[1]}")
     path = readme_first_frame()
     print(f"{path.relative_to(OUT.parent.parent)}  320x140")
+    print(f"{file_dialog().relative_to(OUT.parent.parent)}  640x410")
     return 0
 
 
