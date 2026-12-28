@@ -614,6 +614,7 @@ class Context:
         self._ids: list[Any] = []
         self._last_item: Optional[Rect] = None
         self._last_item_disabled = False
+        self._last_item_hovered: Optional[bool] = None      #: for an item without an id
         self._last_id: Any = None
         self._child: list[tuple[Layout, Rect]] = []
         self.hovered_id: Any = None
@@ -1073,6 +1074,14 @@ class Context:
             self._active_id_alive = True
         return self.item_hoverable(box, item_id)
 
+    def last_item(self) -> tuple:
+        """The last item with what is known of it, for :meth:`set_last_item` after items drawn on top of it."""
+        return (self._last_item, self._last_id, self._last_item_disabled, self._last_item_hovered)
+
+    def set_last_item(self, item: tuple) -> None:
+        """Make *item*, from :meth:`last_item` in this frame, the last item again."""
+        self._last_item, self._last_id, self._last_item_disabled, self._last_item_hovered = item
+
     def _pointer_on(self, box: Rect) -> bool:
         """``item_hoverable``'s tests without claiming HoveredId (for items without an id)."""
         if self.current_window is not None and self.hovered_window not in (
@@ -1150,7 +1159,7 @@ class Context:
         """
         if self._last_item_disabled and not allow_when_disabled:
             return False
-        if self._last_id is None and getattr(self, "_last_item_hovered", None) is not None:
+        if self._last_id is None and self._last_item_hovered is not None:
             return bool(self._last_item_hovered)
         key = self._last_id if self._last_id is not None else self._last_item
         return key is not None and self.hovered_id == key

@@ -257,6 +257,8 @@ def begin_plot(title_id: str, size=(-1.0, 0.0), flags: int = 0) -> bool:
     plot.frame_rect = (x, y, x + fw, y + fh)
     if subplot is None:
         _w.dummy(fw, fh)
+    ctx.item_add((x, y, fw, fh))
+    plot.as_item = ctx.last_item()
     if gp.current_items is None:
         gp.current_items = plot.items
     gp.item_id_depth = len(ctx._ids)
@@ -1749,7 +1751,9 @@ def _replay_queue(plot) -> None:
 
 
 def end_plot() -> None:
-    """``EndPlot``: fit, draw, show the legend and menus, remember."""
+    """``EndPlot``: fit, draw, show the legend and menus, remember. The plot is the last item then, so
+    that :func:`emtk.im.set_item_tooltip` and :func:`emtk.im.is_item_hovered` mean the whole plot.
+    """
     if gp.current_plot is None:
         raise RuntimeError("implot.end_plot() without a matching begin_plot()")
     setup_lock()
@@ -1789,6 +1793,7 @@ def end_plot() -> None:
         if subplot is not None:
             ctx.pop_id()
             _subplot_next_cell()
+        ctx.set_last_item(plot.as_item)     # not its legend: a tooltip set now is the plot's
 
 
 def capture_plot(then, plot=None) -> None:
@@ -2895,6 +2900,8 @@ def begin_subplots(title_id: str, rows: int, cols: int, size, flags: int = 0,
     x, y = _w.get_cursor_screen_pos()
     sp.frame_rect = (x, y, x + fw, y + fh)
     _w.dummy(fw, fh)
+    ctx.item_add((x, y, fw, fh))
+    sp.as_item = ctx.last_item()
     sp.grid_rect = (x + half_pad[0], y + half_pad[1] + pad_top, x + fw - half_pad[0], y + fh - half_pad[1])
     sp.frame_hovered = I.rect_contains(sp.frame_rect, ctx.io.mouse_pos)
     share = has_flag(sp.flags, I.SUBPLOT_FLAGS_SHARE_ITEMS)
@@ -3022,6 +3029,7 @@ def end_subplots() -> None:
     ctx.pop_id()
     _flush_popups()
     I.reset_ctx_for_next_subplot()
+    ctx.set_last_item(sp.as_item)
 
 
 def is_subplots_hovered() -> bool:

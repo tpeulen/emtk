@@ -2099,6 +2099,7 @@ class Plot:
         self.id: Any = None
         self.last_frame = 0             #: the frame that drew it last
         self.when_drawn: Optional[Callable] = None      #: asked for the next drawing (capture_plot)
+        self.as_item: tuple = (None, None, False, None)     #: the plot as an item of the window (Context.last_item)
         self.flags = FLAGS_NONE
         self.previous_flags = FLAGS_NONE
         self.mouse_text_location = LOCATION_SOUTH | LOCATION_EAST
@@ -2166,6 +2167,7 @@ class Subplot:
 
     def __init__(self) -> None:
         self.id: Any = None
+        self.as_item: tuple = (None, None, False, None)     #: as in :class:`Plot`
         self.last_frame = 0
         self.flags = SUBPLOT_FLAGS_NONE
         self.previous_flags = SUBPLOT_FLAGS_NONE
