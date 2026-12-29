@@ -118,6 +118,7 @@ What a program that uses emtk gains or has to know, newest version first.
 - A link whose colour has no brighter shade did not change under the pointer.
 - The label of a table's selector cell stands at the left also when its value is a number; it lay under the arrow.
 - The caption of a column of check boxes stands over the boxes in the new themes, not at the right edge.
+- The right border of a field was cut in a child window whose width is not a whole number of pixels.
 - A slider and the text of a colour end where the other fields of a form end.
 - With PySide6 6.4 and later, and with PyQt6, a click or a key in a control hosted by Qt raised an error, and plots with
   markers failed on the Qt painter. `emtk.events.flag_value` reads the enums of every binding.

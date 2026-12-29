@@ -17,7 +17,7 @@ from emtk import boxes, im, implot, implot3d, style, theme, view_form
 from emtk.app import ImApp
 from emtk.docking import DockManager, Region, Split
 from emtk.events import LEFT_BUTTON
-from emtk.testing import Driver
+from emtk.testing import Driver, png_decode
 from emtk.widgets import menus
 
 ROUND = ("dark", "light")
@@ -266,6 +266,31 @@ def test_fields_of_two_parts_end_where_the_others_end(round_look):
     Driver(app, (420, 200)).frame(3)
     ends = [box[0] + box[2] for box in (app.form.rects[name] for name in ("path", "start.slider", "colour"))]
     assert max(ends) - min(ends) < 0.6, ends
+
+
+def test_the_border_of_a_field_is_inside_a_child_of_fractional_width():
+    """Drawn half outside the clip, the right border was gone."""
+    theme.apply_theme("light")
+    app = Form([{"type": "value", "attr": "path", "label": "Path", "kind": "str"}])
+
+    def gui():
+        im.set_next_window_pos((0.0, 0.0))
+        im.set_next_window_size((420.0, 200.0))
+        im.begin("window")
+        im.begin_child("child", (301.8, 90.4))
+        view_form.draw_form(app.spec, app.model, app.form)
+        im.end_child()
+        im.end()
+
+    app.gui = gui
+    driver = Driver(app, (420, 200))
+    driver.frame(3)
+    x, y, w, h = app.form.rects["path"]
+    width, _, pixels = png_decode(driver.screenshot(scale=2))
+    row = [bytes(pixels[4 * (width * round(2 * y + h) + i):][:3]) for i in range(round(2 * x), round(2 * (x + w)) + 4)]
+    field, ground = row[len(row) // 2], row[-1]
+    darkest = min(range(len(row) // 2, len(row)), key=lambda i: sum(row[i]))
+    assert sum(row[darkest]) < min(sum(field), sum(ground)) - 60, "a border between the field and the window"
 
 
 def _choice(name, options, **more):

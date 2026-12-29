@@ -136,7 +136,11 @@ def begin_child(
         cid = id_or_box
         if isinstance(size_or_clip, (tuple, list)):
             if len(size_or_clip) == 2:
-                box = (*ctx.layout.cursor, float(size_or_clip[0]), float(size_or_clip[1]))
+                # The far edges stand on whole pixels, as the reference's do: the border of a field
+                # that ends there is drawn inside the clip, not half outside of it.
+                x, y = ctx.layout.cursor
+                w, h = (float(v) for v in size_or_clip)
+                box = (x, y, w if w <= 1.0 else _math.floor(x + w) - x, h if h <= 1.0 else _math.floor(y + h) - y)
             else:
                 box = tuple(size_or_clip)
         else:
