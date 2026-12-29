@@ -147,10 +147,18 @@ def test_short_fields_fill_a_wide_form_and_keep_their_order(round_look):
     assert app.rows(Driver(app, (300, 300))) == [
         ["start", "stop"], ["step", "offset"], ["path"], ["log", "grid", "fit"]]
     assert app.rows(Driver(app, (150, 300)))[:5] == [["start"], ["stop"], ["step"], ["offset"], ["path"]]
-    first = {name: app.form.rects[name][0] for name in ("start", "step", "path")}
-    app.rows(Driver(app, (300, 300)))
-    first = {app.form.rects[name][0] for name in ("start", "step", "path")}
-    assert len(first) == 1, "the fields of a form begin at one place"
+
+
+def test_the_columns_of_a_form_stand_under_each_other(round_look):
+    app = Form()
+    for width in (300, 460):
+        app.rows(Driver(app, (width, 300)))
+        at = app.form.rects
+        names = ("start", "step", "path") if width == 300 else ("start", "offset", "path")
+        assert len({at[name][0] for name in names}) == 1, "the fields begin at one place"
+        assert len({at[name][0] + at[name][2] for name in ("stop", "offset")}) == (1 if width == 300 else 2)
+    ends = [at[name][0] + at[name][2] for name in ("step.stepper", "path")]
+    assert max(ends) - min(ends) <= 3.0, "and the last ends where a field over the whole line ends"
 
 
 def test_fields_beside_each_other_do_not_overlap_and_stay_in_the_form(round_look):

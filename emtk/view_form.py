@@ -1761,37 +1761,50 @@ def _share(run: list, label_w: list, fixed_w: list, min_w: list, weight: list,
 SHARED_LABEL_SHARE = 0.4
 
 
-def _flow_columns(leaves: list, model: Any, n_col: int, avail: float) -> list[tuple[list, int]]:
+def _column_spacing() -> float:
+    """The room between a field and the caption of the field beside it."""
+    return _style.METRICS["column_spacing"] or _core.get_style().item_spacing[0]
+
+
+def _flow_columns(leaves: list, model: Any, n_col: int, avail: float,
+                  shared: dict) -> list[tuple[list, int]]:
     """*leaves* as grids, ``(leaves, columns)`` each: a form with one field to a line sets fields
     of a fixed width side by side while there is room for them.
 
     A number is a few digits wide; under one another such fields leave the right part of a wide
-    panel empty. The theme says how many may stand in a line (``form_columns``). Paths, sliders
-    and texts, which take the whole line, keep a line of their own.
+    panel empty. The theme says how many may stand in a line (``form_columns``). The columns
+    divide the panel evenly, so that they stand under each other from grid to grid, and the first
+    keeps the caption column all panels have in common (*shared*). Check boxes are a grid of their
+    own. Paths, sliders and texts, which take the whole line, keep one each.
     """
     most = int(_style.METRICS["form_columns"])
     if n_col > 1 or most < 2 or len(leaves) < 2 or any(s.get("wrap_before") for s in leaves):
         return [(leaves, n_col)]
     spacing, between = _core.get_style().item_spacing[0], _column_spacing()
+    kinds = [str(section.get("type", "")).lower() for section in leaves]
 
-    def narrow(section: dict) -> bool:
-        kind = str(section.get("type", "")).lower()
-        return kind == "toggle" or (kind in ("value", "choice") and _weight(section) == 0.0)
+    def group(i: int) -> str:
+        if kinds[i] == "toggle":
+            alone = "toggle" not in kinds[max(i - 1, 0):i] + kinds[i + 1:i + 2]
+            return "field" if alone else "toggle"
+        return "field" if kinds[i] in ("value", "choice") and _weight(leaves[i]) == 0.0 else "line"
 
     def columns_for(run: list) -> int:
         labels = [_w.calc_text_size(text)[0] + spacing if text else 0.0
                   for text in map(_label_of, run)]
+        first = shared.get(0, 0.0)
         controls = [_fixed_width(section, model) for section in run]
         for columns in range(min(most, len(run)), 1, -1):
-            need = sum(max(labels[c::columns]) + max(controls[c::columns]) for c in range(columns))
-            if need + between * (columns - 1) <= avail:
+            pitch = _pitch(avail, columns) - between
+            if all(max(max(labels[c::columns]), 0.0 if c or not any(labels[::columns]) else first)
+                   + max(controls[c::columns]) <= pitch for c in range(columns)):
                 return columns
         return 1
 
     grids: list[tuple[list, int]] = []
-    for is_narrow, group in itertools.groupby(leaves, narrow):
-        run = list(group)
-        columns = columns_for(run) if is_narrow and len(run) > 1 else 1
+    for kind, indices in itertools.groupby(range(len(leaves)), group):
+        run = [leaves[i] for i in indices]
+        columns = columns_for(run) if kind != "line" and len(run) > 1 else 1
         if columns == 1 and grids and grids[-1][1] == 1:
             grids[-1][0].extend(run)
         else:
@@ -1799,13 +1812,12 @@ def _flow_columns(leaves: list, model: Any, n_col: int, avail: float) -> list[tu
     return grids
 
 
-def _column_spacing() -> float:
-    """The room between a field and the caption of the field beside it."""
-    return _style.METRICS["column_spacing"] or _core.get_style().item_spacing[0]
+def _pitch(avail: float, columns: int) -> float:
+    """From the left edge of a column of a form to that of the next, *columns* filling *avail*."""
+    return math.floor((avail + _column_spacing()) / columns)
 
 
-def _label_columns(sections: Sequence, model: Any, avail: float, n_col: int = 1,
-                   shared: dict | None = None) -> dict:
+def _label_columns(sections: Sequence, model: Any, avail: float, n_col: int = 1) -> dict:
     """The label widths the stacked panels of a form have in common, by ``(n_col, column)``.
 
     Each panel is a grid of its own, and the fields of two panels one above the other began at
@@ -1813,43 +1825,53 @@ def _label_columns(sections: Sequence, model: Any, avail: float, n_col: int = 1,
     fields to a line; a toolbar is not, and a panel in tabs has its own stack. A folded panel
     counts, so that opening it moves nothing.
     """
-    shared = {} if shared is None else shared
+    shared: dict = {}
     spacing = _core.get_style().item_spacing[0]
-    leaves: list = []
+
+    def take(leaves: list, columns: int) -> None:
+        for i, section in enumerate(leaves):
+            text, column = _label_of(section), i % columns
+            if text:
+                width = _w.calc_text_size(text)[0] + spacing
+                if width <= SHARED_LABEL_SHARE * avail:
+                    key = (columns, column) if column else 0
+                    shared[key] = max(shared.get(key, 0.0), width)
+
+    grids = [(leaves, columns) for leaves, columns in _leaf_grids(sections, model, n_col) if columns <= 2]
+    for leaves, columns in grids:
+        take(leaves, columns)
+    first = shared.get(0, 0.0)
+    for leaves, columns in grids:
+        for run, flowing in _flow_columns(leaves, model, columns, avail, {0: first}):
+            if flowing != columns:
+                take(run, flowing)
+    if first:
+        shared[0] = first
+    return shared
+
+
+def _leaf_grids(sections: Sequence, model: Any, n_col: int) -> list[tuple[list, int]]:
+    """The simple sections that are drawn as one grid each, and how many stand in a line of it."""
     if sections and not isinstance(sections, (list, tuple)):
         raise ValueError(f"the sections of a form must be a list, not {str(sections)[:60]!r}")
-
-    def flush() -> None:
-        for run, columns in _flow_columns(leaves, model, n_col, avail) if leaves else ():
-            for i, section in enumerate(run):
-                text, column = _label_of(section), i % columns
-                if text and (n_col <= 2 and (columns <= 2 or not column)):
-                    width = _w.calc_text_size(text)[0] + spacing
-                    if width <= SHARED_LABEL_SHARE * avail:
-                        key = (columns, column) if column else 0
-                        shared[key] = max(shared.get(key, 0.0), width)
-        leaves.clear()
-
+    grids: list[tuple[list, int]] = [([], n_col)]
     for section in sections or ():
         if not isinstance(section, dict) or _hidden(section, model):
             continue
         kind = str(section.get("type", "")).lower()
         if _is_table(section) or kind in ("custom", "tabs"):
-            flush()
-            continue
-        if kind in _CONTAINERS or isinstance(section.get("sections"), list):
-            flush()
+            grids.append(([], n_col))
+        elif kind in _CONTAINERS or isinstance(section.get("sections"), list):
             if section.get("wrap_indent", True):
-                _label_columns(section.get("sections") or [], model, avail,
-                               _columns_of(section), shared)
-            continue
-        leaves.append(section)
-    flush()
-    return shared
+                grids += _leaf_grids(section.get("sections") or [], model, _columns_of(section))
+            grids.append(([], n_col))
+        else:
+            grids[-1][0].append(section)
+    return [grid for grid in grids if grid[0]]
 
 
 def _draw_grid(leaves: list, model: Any, state: FormState, n_col: int,
-               indent_wraps: bool = True, aligned: bool = False) -> None:
+               indent_wraps: bool = True, even: bool = False) -> None:
     """Lay leaf sections out ``n_col`` to a line, **aligned in columns**.
 
     Every label of a column is as wide as the column's widest, and every control
@@ -1862,8 +1884,8 @@ def _draw_grid(leaves: list, model: Any, state: FormState, n_col: int,
     every line of the grid), and each part shares its own line. A continuation
     starts under the first control, past the first label -- unless
     *indent_wraps* is false (a container's ``"wrap_indent": false``: a toolbar,
-    whose lines all start at the left edge). *aligned*: the first label column is that
-    of the panels above and below, however many columns there are.
+    whose lines all start at the left edge). *even*: the columns divide the line evenly and
+    their fields fill them (:func:`_flow_columns`).
     """
     n_col = max(1, int(n_col))
     rows = [leaves[i:i + n_col] for i in range(0, len(leaves), n_col)]
@@ -1899,7 +1921,13 @@ def _draw_grid(leaves: list, model: Any, state: FormState, n_col: int,
             indent = 0.0
         return indent, least, _share(run, labels, fixed_w, min_w, weight, avail - indent, between)
 
-    if (n_col <= 2 or aligned) and indent_wraps and state._columns:
+    if even:
+        pitch = _pitch(avail, n_col)
+        for c, own in enumerate(label_w):
+            common = state._columns.get((n_col, c) if c else 0, 0.0) if own else 0.0
+            if common > own and common + fixed_w[c] <= pitch - between:
+                label_w[c] = common
+    elif n_col <= 2 and indent_wraps and state._columns:
         # The same label columns as the panels above and below, where that wraps nothing and
         # leaves every control the room for its content.
         common = [max(own, state._columns.get((n_col, c) if c else 0, 0.0)) if own else 0.0
@@ -1914,6 +1942,10 @@ def _draw_grid(leaves: list, model: Any, state: FormState, n_col: int,
             else:
                 label_w = common
     layout = []
+    if even:
+        layout.append((list(range(n_col)), {c: pitch - between - label_w[c] for c in range(n_col)},
+                       {c: c * pitch for c in range(n_col)}, False))
+        runs = []
     for k, run in enumerate(runs):
         indent, least, widths = place(k, run, label_w)
         if len(run) == 1 and avail > 0:
@@ -2184,7 +2216,7 @@ def _draw_sections(sections: Sequence, model: Any, state: FormState, n_col: int,
     def flush() -> None:
         if not leaves:
             return
-        grids = _flow_columns(list(leaves), model, n_col, _w.get_content_region_avail()[0]) \
+        grids = _flow_columns(list(leaves), model, n_col, _w.get_content_region_avail()[0], state._columns) \
             if indent_wraps else [(list(leaves), n_col)]
         leaves.clear()
         for run, columns in grids:
