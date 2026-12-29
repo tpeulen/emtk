@@ -17,17 +17,27 @@ import copy
 import math
 
 from . import im
+from . import style as _style
 from . import theme as _theme
 from .i18n import tr
 from .im_core import Col, ItemFlags, get_current_context
 
-__all__ = ["CARD_SIZE", "theme_card"]
+__all__ = ["CARD_SIZE", "card_size", "theme_card"]
 
-#: Width and height of a card at scale 1, unless the caller gives another.
+#: Width and height of a card at scale 1 in a compact theme.
 CARD_SIZE = (208.0, 124.0)
 
 #: The curve of the sample: a decay behind a response of finite width.
 _DECAY = tuple(math.exp(-i / 16.0) / (1.0 + math.exp((9.0 - i) * 1.1)) for i in range(72))
+
+
+def card_size() -> tuple[float, float]:
+    """Width and height of a card with the distances in force: :data:`CARD_SIZE`, higher where the
+    rows need more room (:class:`emtk.theme.Adjustments`, ``compact=False``)."""
+    now, usual = _style.METRICS, _theme.METRICS
+    more = sum(times * max(0.0, now[name][1] - usual[name][1])
+               for name, times in (("frame_padding", 8.0), ("item_spacing", 4.0), ("window_padding", 2.0)))
+    return CARD_SIZE[0], CARD_SIZE[1] + math.ceil(more)
 
 
 def theme_card(label: str, theme: str | _theme.Theme, size: tuple[float, float] | None = None,
@@ -42,11 +52,11 @@ def theme_card(label: str, theme: str | _theme.Theme, size: tuple[float, float] 
     theme : str or Theme
         What the sample is drawn in.
     size : tuple of float, optional
-        Width and height; :data:`CARD_SIZE` without one.
+        Width and height; :func:`card_size` without one.
     selected : bool
         Whether this is the theme in use: the card has a frame and a tick.
     """
-    width, height = size or CARD_SIZE
+    width, height = size or card_size()
     ctx = get_current_context()
     x, y = im.get_cursor_screen_pos()
     # First, so that the pointer is the card's and not that of a control in the sample.

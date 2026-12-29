@@ -24,6 +24,11 @@ The shipped themes
 An :class:`~emtk.app.ImApp` applies the default theme when nobody has applied one
 (:func:`apply_default`); ``$EMTK_THEME`` names another.
 
+What the user changes about it
+------------------------------
+:class:`Adjustments` lie over whatever theme is chosen: more room between the rows, other corners,
+another accent, a tint of the greys, outlines, table lines, shadows (:func:`set_adjustments`).
+
 What it reaches
 ---------------
 - the painter-level controls (they read ``emtk.style`` when they draw);
@@ -53,9 +58,13 @@ from dataclasses import dataclass, field, replace
 from typing import Callable
 
 from . import style as _style
+from .theme_adjust import Adjustments, adjusted
 
 __all__ = [
     "THEMES",
+    "Adjustments",
+    "adjustments",
+    "set_adjustments",
     "DEFAULT",
     "ENV",
     "Theme",
@@ -421,6 +430,31 @@ METRICS: dict = {
     "bold_text": True,
 }
 
+#: The measures of density when the user wants more room (:class:`Adjustments`, ``compact=False``): a
+#: field is 20 high at the usual size and its row 24.
+ROOMY: dict = {
+    "frame_padding": (6.0, 3.6),
+    "item_spacing": (6.0, 4.0),
+    "item_inner_spacing": (5.0, 2.0),
+    "touch_extra_padding": (0.0, 3.0),
+    "indent": 18.0,
+    "column_spacing": 12.0,
+    "group_spacing": 5.0,
+    "section_spacing": 8.0,
+    "rule_padding": 3.0,
+    "window_padding": (9.0, 8.0),
+    "dock_padding": 8.0,
+    "dock_gap": 4.0,
+    "dialog_padding": 10.0,
+    "menu_padding": 8.0,
+    "tooltip_padding": 7.0,
+    "cell_padding": (5.0, 3.0),
+    "plot_padding": (8.0, 6.0),
+    "plot_label_padding": (5.0, 4.0),
+    "legend_padding": (8.0, 8.0),
+    "legend_inner_padding": (5.0, 4.0),
+}
+
 CLASSIC_ROLES: dict = dict(_style.BUTTON_ROLES)
 
 
@@ -483,6 +517,12 @@ TEXT_SURFACES = (
 _current = "classic_dark"
 _applied = False
 _listeners: list[Callable[[str], None]] = []
+#: What the user changes about every theme, and the theme in effect without it: ``(theme, finish)``.
+_adjustments = Adjustments()
+_plain: tuple | None = None
+#: ``(id of a theme, adjustments)`` -> ``(the theme, the adjusted one)``: a page of samples asks for each
+#: in every frame.
+_made: dict[tuple, tuple] = {}
 
 
 def current_theme() -> str:
@@ -493,6 +533,36 @@ def current_theme() -> str:
 def is_light() -> bool:
     """Whether the theme in effect is a light one (judged by its window background)."""
     return not _style.is_dark(_style.WINDOW_BG)
+
+
+def adjustments() -> Adjustments:
+    """What the user changes about every theme (:func:`set_adjustments`)."""
+    return _adjustments
+
+
+def set_adjustments(changes: Adjustments) -> Adjustments:
+    """Lay *changes* over the theme in effect and over every one that is applied later.
+
+    The windows take them at once and the listeners of :func:`on_change` hear of it. Returns the
+    adjustments they replace; ``set_adjustments(Adjustments())`` brings the plain theme back.
+    """
+    global _adjustments
+    previous, _adjustments = _adjustments, changes
+    if _plain is not None and changes != previous:
+        _install(_current, _plain[0], finish=_plain[1])
+    return previous
+
+
+def _with_adjustments(theme: Theme) -> Theme:
+    """*theme* as the user wants it."""
+    if _adjustments == Adjustments():
+        return theme
+    key = (id(theme), _adjustments)
+    if key not in _made:
+        if len(_made) >= 64:
+            _made.clear()
+        _made[key] = (theme, adjusted(theme, _adjustments, ROOMY, (METRICS, CLASSIC_METRICS)))
+    return _made[key][1]
 
 
 def on_change(callback: Callable[[str], None]) -> Callable[[], None]:
@@ -533,10 +603,12 @@ def apply_theme(name: str, styles=()) -> str:
 
 def _install(name: str, theme: Theme, styles=(), finish=None) -> str:
     """Make *theme* the look and call it *name*; *finish* runs before the listeners hear of it."""
-    global _current, _applied
+    global _current, _applied, _plain
     from . import fonts as _fonts  # noqa: PLC0415
     from .im_core import _ACTIVE_STYLES, _default_colors  # noqa: PLC0415
 
+    _plain = (theme, finish)
+    theme = _with_adjustments(theme)
     previous = _current
     before = dict(_style.METRICS)
     _style.use_palette(theme.palette)
@@ -580,7 +652,8 @@ def look(theme: str | Theme) -> Iterator[Theme]:
 
     For a sample of a theme before it is chosen (:mod:`emtk.theme_preview`). It is a matter of the
     immediate-mode context that draws: nothing is applied and no listener hears of it. Everything
-    opened inside is to be closed inside. A face the user has chosen for the interface stays.
+    opened inside is to be closed inside. A face the user has chosen for the interface stays, and so do
+    the :class:`Adjustments`: the sample is what choosing the theme gives.
 
     ::
 
@@ -592,7 +665,7 @@ def look(theme: str | Theme) -> Iterator[Theme]:
     from .im_widgets import pop_font, push_font  # noqa: PLC0415
     from .layout import LayoutStyle  # noqa: PLC0415
 
-    made = THEMES[theme] if isinstance(theme, str) else theme
+    made = _with_adjustments(THEMES[theme] if isinstance(theme, str) else theme)
     context = get_current_context()
     style, layout = context.style, context.layout
     kept = {key: getattr(style, key) for key in _style.METRICS if hasattr(style, key)}

@@ -77,6 +77,59 @@ into such a theme without applying it:
         with theme.look(blue):
             im.button("As it looks in dark blue")
 
+What the user changes about a theme
+-----------------------------------
+
+:class:`emtk.theme.Adjustments` lie over whatever theme is in use, a style sheet too, and stay when
+another one is chosen. Every window takes a change at once:
+
+.. testcode::
+
+    from emtk import theme
+
+    theme.set_adjustments(theme.Adjustments(compact=False, corners=5, accent="#2f8f5b"))
+    theme.apply_theme("light")
+    theme.set_adjustments(theme.Adjustments())      # the plain theme again
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 20 60
+
+   * - Change
+     - Without one
+     - What it does
+   * - ``compact``
+     - ``True``
+     - ``False`` gives fields, rows, docks, menus, tables and plots more room: a field is 20 pixels
+       high instead of 17, a row takes 24 instead of 19 (:data:`emtk.theme.ROOMY`).
+   * - ``corners``
+     - ``None``
+     - The radius of fields, buttons and tabs in pixels, 0 for square ones. Windows and docks have one
+       pixel more.
+   * - ``accent``
+     - ``None``
+     - The colour of the main button, of ticks and of what is chosen.
+   * - ``tint``
+     - ``None``
+     - The colour the greys lean to, with a third of its strength.
+   * - ``outlines``
+     - ``None``
+     - A line round fields, tables, lists and tool bars.
+   * - ``table_lines``
+     - ``None``
+     - Lines between the columns of a table, and round it.
+   * - ``shadows``
+     - ``None``
+     - The shadows of windows, menus and dialogs.
+
+``None`` leaves the matter to the theme. A colour lends its hue and its strength, never its brightness, so
+text keeps the contrast the theme gives it, whatever colour is picked. Warnings, dangers and successes
+keep their colours. A distance that a style sheet sets to a value of its own stays as it is.
+
+An application keeps the changes itself, as it keeps the name of the theme. The cards of
+:func:`emtk.theme_preview.theme_card` show them; :func:`emtk.theme_preview.card_size` is the size of a card
+with the distances in force.
+
 How close things stand
 ----------------------
 

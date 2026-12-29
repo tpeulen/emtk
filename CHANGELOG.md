@@ -24,6 +24,11 @@ What a program that uses emtk gains or has to know, newest version first.
 - **The themes are compact.** A row of a form takes 19 pixels at scale 1 (Blender's: 20 to 22), the letters keep their
   size, and a target is as high as its row: `touch_extra_padding` lets a field be hit up to the next one. Less room
   goes to the padding of docks and windows, to rules and indents, and to the margins of plots.
+- **Changes that lie over every theme**, for a settings page: `theme.set_adjustments(theme.Adjustments(...))` with
+  `compact` (on; off gives rows, docks, menus, tables and plots more room), `corners`, `accent`, `tint`, `outlines`,
+  `table_lines` and `shadows`. They stay when another theme is chosen and hold for style sheets too. An accent or a
+  tint has the brightness of the colour it replaces, so text can be read in every one.
+  `theme_preview.card_size()` is the size of a theme's card with the distances in force.
 - Corners are two pixels, those of windows and docks three. `boxes.corner(most)` gives a widget of one's own a radius
   that never goes beyond the theme's.
 - **The interface is set in semi-bold**, the running text of documentation stays regular. `ui.bold` of `emtk.fonts` is

@@ -432,6 +432,21 @@ def test_a_custom_section_with_a_label_is_a_row_of_the_form(every, width):
     assert app.form.rects["swatches"][3] > 1.9 * own[3]
 
 
+@pytest.mark.parametrize("width", [180, 620, 621.5])
+def test_the_rows_after_it_begin_where_those_before_it_begin(every, width):
+    path = {"type": "value", "attr": "path", "label": "Name of the file", "kind": "str"}
+    app = Host(path, SWATCHES, {**path, "attr": "other", "label": "Another"},
+               {"type": "button_row", "buttons": [{"label": "Go", "action": "go"}]}, other="", go=lambda: None)
+    painter = Driver(app, (width, 300)).frame(3)
+    captions = {text[5]: text[0] for text in painter.texts}
+    assert captions["Another"] == pytest.approx(captions["Name of the file"], abs=0.6)
+    before, after = app.form.rects["path"], app.form.rects["other"]
+    assert (after[0], after[2]) == pytest.approx((before[0], before[2]), abs=0.6)
+    # buttons begin with the captions in a theme of columns, and with the fields in the classic ones
+    start = captions["Name of the file"] if style.METRICS["form_columns"] > 1 else before[0]
+    assert app.form.rects["go"][0] == pytest.approx(start, abs=1.0)
+
+
 def test_in_a_very_narrow_form_its_caption_stands_above_it(every):
     app = Host({**SWATCHES, "min_width": 90})
     painter = Driver(app, (120, 200)).frame(3)

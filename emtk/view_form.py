@@ -2197,10 +2197,7 @@ def _draw_custom_row(section: dict, model: Any, state: FormState, width: float) 
     """What the host draws beside the caption of a ``custom`` section, *width* wide. Its rows all
     begin where the fields begin."""
     draw = state.custom.get(section.get("key"))
-    # on a whole pixel, where the layout begins the rows after the first
-    x, y = _w.get_cursor_screen_pos()
-    _w.set_cursor_screen_pos((math.floor(x), y))
-    width += x - math.floor(x)
+    width += _core.get_current_context().layout.snap_cursor()
     _w.begin_group()
     try:
         if draw is not None:
