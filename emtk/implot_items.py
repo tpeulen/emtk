@@ -1376,7 +1376,8 @@ def _plot_line_ex(label_id, pts, spec) -> None:
                 _render_colored_markers(pts, s)
 
         expand = s.spec.marker_size if (s.render_markers and has_flag(flags, I.LINE_FLAGS_NO_CLIP)) else 0.0
-        _queue(render, expand, record={"kind": "line", "label": label_id, "pts": pts, "spec": s.spec})
+        _queue(render, expand, record={"kind": "line", "label": label_id, "pts": pts, "spec": s.spec,
+                                       "over_gaps": has_flag(flags, I.LINE_FLAGS_SKIP_NAN)})
         end_item()
 
 

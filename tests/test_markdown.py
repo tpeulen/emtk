@@ -32,6 +32,17 @@ x = 10
     assert "code" in kinds
 
 
+def test_a_heading_is_bold_in_the_face_of_the_interface(monkeypatch):
+    from emtk import im_widgets
+
+    pushed = []
+    original = im_widgets.push_font
+    monkeypatch.setattr(im_widgets, "push_font", lambda font: (pushed.append(font), original(font))[1])
+    with im.frame(RecordingPainter(), (0, 0, 300, 100)):
+        im.heading("Title", level=2)
+    assert pushed == [{"bold": True}]
+
+
 def test_font_scale_and_heading_in_frame():
     p = RecordingPainter()
     with im.frame(p, (0, 0, 800, 600)):

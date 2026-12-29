@@ -159,3 +159,28 @@ def test_a_colour_choice_cell_shows_its_colour_at_full_strength():
     px = int(x + w * 0.6), int(y + h / 2)
     i = (px[1] * painter.width + px[0]) * 4
     assert tuple(painter.px[i:i + 3]) == (0x20, 0x50, 0xE0)
+
+
+def test_a_choice_of_numbers_stands_clear_of_its_arrow():
+    """Numbers stand at the right of a column: the label of a choice of numbers lay under the arrow."""
+
+    class Edges(ImApp):
+        rows = [{"edge": 0, "level": 1.5}]
+
+        def __init__(self):
+            edge = [{"value": 0, "label": "Falling"}, {"value": 1, "label": "Rising"}]
+            self.binding = TableBinding({"type": "custom", "key": "data_table", "options": {
+                "source": "rows", "height": 100, "columns": [
+                    {"key": "edge", "title": "Edge", "editable": True, "choices": edge, "width": 150},
+                    {"key": "level", "title": "Level", "width": 150}]}}, self)
+            super().__init__(self.gui)
+            self.io.wall_clock = False
+
+        def gui(self):
+            im.begin("Edges", (0, 0, 420, 160))
+            draw_table(self.binding, "edges")
+            im.end()
+
+    ui = Driver(Edges(), (420, 160))
+    ui.frame(2)
+    assert ui.rect("Falling")[0] < 40 and ui.rect("1.5")[0] > 200

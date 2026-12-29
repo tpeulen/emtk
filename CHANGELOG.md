@@ -60,6 +60,9 @@ What a program that uses emtk gains or has to know, newest version first.
 - A GPU painter without a place for glyphs raised an error when a font was set for the interface. It keeps the baked
   face now for text nobody chose a face for.
 - A link whose colour has no brighter shade did not change under the pointer.
+- The label of a table's selector cell stands at the left also when its value is a number; it lay under the arrow.
+- `im.heading` is set in the bold cut of the interface's face, not in another sans-serif.
+- `implot.export_plot_svg` ends a line at a missing value, as the plot does; it drew over the gap.
 - Pictograms that are a sign in one dark grey (`➕`, `➖`, `〰`) are drawn in the text colour; on a dark button they were
   all but lost.
 - The settings list showed a text cursor in every text field, a broken frame, and numbers that touched their buttons.

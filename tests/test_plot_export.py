@@ -122,3 +122,11 @@ def test_the_simple_export_knows_the_log_axis_and_any_text():
     line = np.array([[float(v) for v in pair.split(",")] for pair in re.search(r'points="([^"]+)"', svg).group(1).split()])
     slopes = np.diff(line[:60, 1]) / np.diff(line[:60, 0])
     assert np.ptp(slopes) < 0.4 * abs(slopes.mean()), "an exponential is a straight line on a log axis"
+
+
+@pytest.mark.parametrize("flags, lines", [(0, 2), (implot.LINE_FLAGS_SKIP_NAN, 1)], ids=["gap", "skipped"])
+def test_a_missing_value_ends_a_line_in_the_file_as_on_the_screen(flags, lines):
+    y = np.array([1.0, 2.0, np.nan, 2.0, 3.0])
+    plot = _run(lambda: implot.plot_line("a", np.arange(5.0), y, flags=flags))[1]
+    drawn = [node.get("points").split() for node in _shapes(implot.export_plot_svg(plot), "polyline")]
+    assert len(drawn) == lines and sum(map(len, drawn)) == 4

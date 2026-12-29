@@ -2420,24 +2420,25 @@ def export_plot_svg(plot) -> str:
             col_hex = "#4a90e2"
         weight = float(getattr(spec, "line_weight", 1.5)) if spec else 1.5
 
-        screen_pts = []
+        runs = [[]]                     # a missing value ends a line, as on the screen
         for x, y in pts:
             if not (math.isfinite(x) and math.isfinite(y)):
+                if runs[-1] and not r.get("over_gaps"):
+                    runs.append([])
                 continue
             sx, sy = at_x(x), at_y(y)
             if math.isfinite(sx) and math.isfinite(sy):     # zero has no place on a log axis
-                screen_pts.append((sx, sy))
+                runs[-1].append((sx, sy))
+        screen_pts = [point for run in runs for point in run]
 
-        if kind == "line" and screen_pts:
-            pts_str = " ".join(f"{sx:.1f},{sy:.1f}" for sx, sy in screen_pts)
-            svg_parts.append(f'<polyline points="{pts_str}" fill="none" stroke="{col_hex}" stroke-width="{weight:.1f}" />')
-        elif kind == "scatter" and screen_pts:
+        if kind == "scatter" and screen_pts:
             rad = float(getattr(spec, "marker_size", 3.0)) if spec else 3.0
             for sx, sy in screen_pts:
                 svg_parts.append(f'<circle cx="{sx:.1f}" cy="{sy:.1f}" r="{rad:.1f}" fill="{col_hex}" />')
-        elif screen_pts:
-            pts_str = " ".join(f"{sx:.1f},{sy:.1f}" for sx, sy in screen_pts)
-            svg_parts.append(f'<polyline points="{pts_str}" fill="none" stroke="{col_hex}" stroke-width="{weight:.1f}" />')
+        else:
+            for run in filter(None, runs):
+                pts_str = " ".join(f"{sx:.1f},{sy:.1f}" for sx, sy in run)
+                svg_parts.append(f'<polyline points="{pts_str}" fill="none" stroke="{col_hex}" stroke-width="{weight:.1f}" />')
     svg_parts.append('</g>')
 
     # Axis tick marks and tick numbers

@@ -1559,6 +1559,8 @@ class DataTable:
     def _right_aligned(self, column: TableColumn, order: Sequence[int]) -> bool:
         if column.align_right is not None:
             return column.align_right
+        if column.choices:              # its label begins at the left: the arrow is at the right
+            return False
         if not order:
             return column.display == "bar"
         return _sort_key(self.value(order[0], column.key))[0] == 0

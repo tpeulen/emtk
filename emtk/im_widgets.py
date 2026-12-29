@@ -6080,7 +6080,7 @@ def heading(
     scales = {1: 1.5, 2: 1.3, 3: 1.15, 4: 1.05}
     scale = scales.get(level, 1.0)
 
-    push_font({"family": "sans-serif", "bold": True})
+    push_font({"bold": True})       # the bold cut of the interface's own face
     push_font_scale(scale)
     if colour is not None:
         text_colored(colour, label)
