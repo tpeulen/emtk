@@ -46,6 +46,7 @@ popups, fields, tables (both row colours and the header), tabs, menus and title 
 """
 from __future__ import annotations
 
+import contextlib
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
@@ -64,6 +65,7 @@ __all__ = [
     "apply_stylesheet",
     "available_stylesheets",
     "register_theme",
+    "look",
     "current_theme",
     "is_light",
     "on_change",
@@ -552,23 +554,92 @@ def apply_default() -> str:
     return _current
 
 
+@contextlib.contextmanager
+def look(theme: str | Theme) -> Iterator[Theme]:
+    """Draw what is drawn inside in *theme*, a name or a :class:`Theme`; the rest of the frame keeps its own.
+
+    For a sample of a theme before it is chosen (:mod:`emtk.theme_preview`). It is a matter of the
+    immediate-mode context that draws: nothing is applied and no listener hears of it. Everything
+    opened inside is to be closed inside. A face the user has chosen for the interface stays.
+
+    ::
+
+        with theme.look("light"):
+            im.button("As it looks in light")
+    """
+    from . import fonts as _fonts  # noqa: PLC0415
+    from .im_core import _default_colors, get_current_context  # noqa: PLC0415
+    from .im_widgets import pop_font, push_font  # noqa: PLC0415
+    from .layout import LayoutStyle  # noqa: PLC0415
+
+    made = THEMES[theme] if isinstance(theme, str) else theme
+    context = get_current_context()
+    style, layout = context.style, context.layout
+    kept = {key: getattr(style, key) for key in _style.METRICS if hasattr(style, key)}
+    colours, shadow, rows = dict(style.colors), style.window_shadow_color, layout.style
+    roles, before = dict(_style.BUTTON_ROLES), dict(_style.METRICS)
+    palette = _style.use_palette(made.palette)
+    _style.use_metrics({**METRICS, **made.metrics})
+    try:
+        _style.BUTTON_ROLES.update({**CLASSIC_ROLES, **made.roles})
+        style.colors.update(_default_colors())
+        style.window_shadow_color = tuple(_style.SHADOW)
+        for key in kept:
+            setattr(style, key, _style.METRICS[key])
+        layout.style = LayoutStyle()
+        _plot_measures(before)
+        font = _fonts.role_font("ui")
+        if _fonts.config().ui.family == "theme":
+            font["family"] = made.ui_font
+        push_font(font)
+        try:
+            yield made
+        finally:
+            pop_font()
+    finally:
+        inside = dict(_style.METRICS)
+        _style.use_palette(palette)
+        _style.use_metrics(before)
+        _style.BUTTON_ROLES.clear()
+        _style.BUTTON_ROLES.update(roles)
+        style.colors.clear()
+        style.colors.update(colours)
+        style.window_shadow_color = shadow
+        for key, value in kept.items():
+            setattr(style, key, value)
+        layout.style = rows
+        _plot_measures(inside)
+
+
 def _reset_implot(before: dict) -> None:
     """Put ImPlot back on its automatic colours, which follow the immediate-mode style, and on the
     measures of the theme where it still has those of the theme *before*."""
+    for plots, style in _plot_styles():
+        if plots is not None:
+            plots.style_colors_auto(style)
+    _plot_measures(before)
+
+
+def _plot_styles() -> list[tuple]:
+    """The modules of plots in use, each with its style."""
     import sys  # noqa: PLC0415
 
     internal = sys.modules.get("emtk.implot_internal")
     if internal is None:            # no plot was imported yet
-        return
+        return []
     # the context of plots is made with the first module that knows axes, `emtk.implot` may come later
     implot, implot3d = sys.modules.get("emtk.implot"), sys.modules.get("emtk.implot3d")
-    for plots, context in ((implot, internal.gp), (implot3d, getattr(implot3d, "_G", None))):
-        style = getattr(context, "style", None)
-        if style is None:           # no plot of this kind was made yet
-            continue
-        if plots is not None:
-            plots.style_colors_auto(style)
-        for name, measure in internal.STYLE_MEASURES.items():
+    found = ((implot, internal.gp), (implot3d, getattr(implot3d, "_G", None)))
+    return [(plots, context.style) for plots, context in found
+            if getattr(context, "style", None) is not None]
+
+
+def _plot_measures(before: dict) -> None:
+    """Give the plots the measures in force where they still have those of the theme *before*."""
+    import sys  # noqa: PLC0415
+
+    for _plots, style in _plot_styles():
+        for name, measure in sys.modules["emtk.implot_internal"].STYLE_MEASURES.items():
             if getattr(style, name) == before[measure]:
                 setattr(style, name, _style.METRICS[measure])
 

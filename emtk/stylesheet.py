@@ -5,7 +5,6 @@ Provides parsing of CSS and Qt Style Sheet (QSS) rules into EMTK palettes and
 """
 from __future__ import annotations
 
-import os
 import pathlib
 import re
 from dataclasses import replace
@@ -21,6 +20,7 @@ __all__ = [
     "parse_color",
     "parse_length",
     "parse_stylesheet",
+    "read_stylesheet",
     "to_stylesheet",
 ]
 
@@ -721,6 +721,37 @@ def _base_of(text: str, name: str) -> str:
     return "light" if "light" in name.lower() or _theme.is_light() else "dark"
 
 
+def _read(source_or_path: str | pathlib.Path, name: str) -> tuple[str, _theme.Theme, dict, Style]:
+    """The name of a sheet (of a file or a shipped one: its own), its theme, and what the parser found."""
+    text = str(source_or_path)
+    path = pathlib.Path(source_or_path) if "{" not in text and "\n" not in text else None
+    if path is not None and not path.is_file() and ";" not in text:
+        from . import styles as _styles  # noqa: PLC0415
+
+        path = _styles.get_stylesheet_path(text)
+    if path is not None and path.is_file():
+        name, text = path.stem, path.read_text(encoding="utf-8")
+    base = _base_of(text, name)
+    palette, metrics, style = parse_stylesheet(text, base_theme=base)
+    below = _theme.THEMES[base]
+    theme = replace(
+        below,
+        palette=palette,
+        metrics={**below.metrics, **{key: value for key, value in metrics.items() if key in _style.METRICS}},
+        roles={**below.roles, **metrics.get("roles", {})},
+    )
+    return name, theme, metrics, style
+
+
+def read_stylesheet(source_or_path: str | pathlib.Path, name: str = "custom") -> _theme.Theme:
+    """A style sheet as a :class:`~emtk.theme.Theme`, without applying it.
+
+    *source_or_path* is what :func:`apply_stylesheet` takes: the text of a sheet, the path of one,
+    or the name of a shipped one.
+    """
+    return _read(source_or_path, name)[1]
+
+
 def apply_stylesheet(
     source_or_path: str | pathlib.Path,
     name: str = "custom",
@@ -742,32 +773,7 @@ def apply_stylesheet(
     str
         The name of the theme that was applied.
     """
-    text = ""
-    if isinstance(source_or_path, (str, pathlib.Path)) and os.path.isfile(str(source_or_path)):
-        p = pathlib.Path(source_or_path)
-        name = p.stem
-        text = p.read_text(encoding="utf-8")
-    elif isinstance(source_or_path, str) and "{" not in source_or_path and ";" not in source_or_path:
-        from . import styles as _styles
-        shipped = _styles.get_stylesheet_path(source_or_path)
-        if shipped is not None:
-            name = shipped.stem
-            text = shipped.read_text(encoding="utf-8")
-        else:
-            text = str(source_or_path)
-    else:
-        text = str(source_or_path)
-
-    base = _base_of(text, name)
-    palette, metrics, style_obj = parse_stylesheet(text, base_theme=base)
-
-    theme = replace(
-        _theme.THEMES[base],
-        palette=palette,
-        metrics={**_theme.THEMES[base].metrics,
-                 **{key: value for key, value in metrics.items() if key in _style.METRICS}},
-        roles={**_theme.THEMES[base].roles, **metrics.get("roles", {})},
-    )
+    name, theme, metrics, style_obj = _read(source_or_path, name)
     if name not in ("dark", "light"):
         _theme.THEMES[name] = theme
     # The calendar's own colours belong to this sheet's theme (none: the style colours again).

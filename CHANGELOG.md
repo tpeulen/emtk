@@ -24,6 +24,9 @@ What a program that uses emtk gains or has to know, newest version first.
 - The shipped style sheets are the themes `dark` and `light` and four tints of `dark` (blue, green, orange, violet),
   with every colour and measure by its name. `stylesheet.to_stylesheet(theme)` writes such a sheet, and a sheet can
   set every measure (`--window-rounding: 4px`) and the colours of the main button (`--primary: #3c629e`).
+- A theme can be seen before it is chosen: `emtk.theme_preview.theme_card(label, theme)` is a button that shows a small
+  window with real controls in that theme. `with theme.look(name):` draws a part of a frame in another theme, and
+  `stylesheet.read_stylesheet(sheet)` reads a style sheet as a theme without applying it.
 - Text looks the same on every computer: PIL's Raqm layout, which only some Linux installations have, is not used.
 - Accents of docked windows are a line on the tab in the new themes; how far they colour the tab, its headings and
   its buttons is a measure of the theme (`accent_tint`).
