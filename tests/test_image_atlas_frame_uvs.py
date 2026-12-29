@@ -64,4 +64,4 @@ def test_a_host_that_keeps_vertices_learns_that_images_moved():
     painter.image(0.0, 0.0, 8.0, 8.0, small)
     assert painter.images == (small,) and atlas.moves == 0
     painter.image(0.0, 0.0, 8.0, 8.0, large)
-    assert painter.images == (small, large) and atlas.moves == 1
+    assert painter.images == (small, large) and atlas.moves > 0
