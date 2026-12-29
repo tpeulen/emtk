@@ -418,6 +418,11 @@ class ImageAtlas:
         self.max_side = int(max_side)
         self.pixels = np.zeros((self.height, self.width, 4), dtype=np.uint8)
         self.version = 0
+        #: How often the images were given new places. A host that keeps the vertices of an earlier
+        #: frame makes them again when this has changed, and keeps
+        #: :attr:`~emtk.quad_painter.QuadPainter.images` with them: the place of an image that is
+        #: gone is given away.
+        self.moves = 0
         #: ``id(handle) -> (ref, revision, x, y, w, h)``. Keyed on identity
         #: because a ``Texture`` is mutable and unhashable by value, and
         #: the caller owns its lifetime. *ref* is a weak reference to the
@@ -768,6 +773,7 @@ class ImageAtlas:
         if blocks is None:
             blocks = self._blocks()
         live = sorted(self._placed.items(), key=lambda kv: -kv[1][5])
+        self.moves += 1
         self._placed.clear()
         self._free.clear()
         self._shelf_x = self._shelf_y = self._shelf_h = 0

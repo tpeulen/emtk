@@ -772,12 +772,18 @@ class QuadPainter:
         self._note(_TRIS)
         self._image_triangles.append((block, handle, (uv0, uv1, uv2)))
 
+    @property
+    def images(self) -> tuple:
+        """The images (and the glyphs of a system font) this frame shows. Keep them as long as its
+        :meth:`vertices`: the host's atlas gives the place of an image that is gone to another."""
+        return tuple(entry[1] for entry in (*self._image_quads, *self._image_triangles))
+
     def _refresh_image_uvs(self) -> None:
         """Finalize image regions after all this frame's atlas allocations."""
         resolve = self.image_uv_resolver
         if not callable(resolve) or not (self._image_quads or self._image_triangles):
             return
-        handles = [entry[1] for entry in (*self._image_quads, *self._image_triangles)]
+        handles = self.images
         regions = [resolve(handle) for handle in handles]
         for _ in range(3):  # an image that finds its place only now may move the ones before it
             settled, regions = regions, [resolve(handle) for handle in handles]

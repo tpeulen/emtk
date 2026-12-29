@@ -3270,6 +3270,7 @@
      "image_triangle": "def(self, p0, p1, p2, handle, uv0=(0.0, 0.0), uv1=(1.0, 0.0), uv2=(1.0, 1.0), tint=(255, 255, 255, 255))",
      "image_uv_resolver": "@property def(self)",
      "image_uv_resolver.setter": "@image_uv_resolver.setter def(self, resolve)",
+     "images": "@property def(self)",
      "line_height": "def(self)",
      "markers": "def(self, points, marker, fill_shape, line_shape, fill, outline, radius, weight)",
      "polyline": "def(self, points, width, colour, closed=False)",
@@ -6644,6 +6645,6 @@
    }
   }
  },
- "sha256": "d667ed5e9b99577db693371a32f41c272acae03fc7a9f98241d4f57040bc88a4",
+ "sha256": "06cf76ea732249a4632792d1a2597335c556dd3f11eebb434957f47e5aaf6811",
  "version": "0.1.63"
 }

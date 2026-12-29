@@ -51,3 +51,17 @@ def test_current_frame_handles_stay_alive_until_clear():
     assert ref() is not None
     p.clear()
     assert ref() is None
+
+
+def test_a_host_that_keeps_vertices_learns_that_images_moved():
+    from emtk.gpu_atlas import ImageAtlas
+    from emtk.quad_painter import QuadPainter
+    from emtk.texture import Texture
+
+    atlas, painter = ImageAtlas(16, 16, max_size=64), QuadPainter()
+    painter.image_uv_resolver = atlas.region
+    small, large = Texture(8, 8), Texture(32, 32)
+    painter.image(0.0, 0.0, 8.0, 8.0, small)
+    assert painter.images == (small,) and atlas.moves == 0
+    painter.image(0.0, 0.0, 8.0, 8.0, large)
+    assert painter.images == (small, large) and atlas.moves == 1

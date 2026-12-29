@@ -22,6 +22,8 @@ What a program that uses emtk gains or has to know, newest version first.
   its buttons is a measure of the theme (`accent_tint`).
 - The folding sections of a form are drawn like `im.collapsing_header`, which takes a `width`; the node editor takes
   its colours from the theme.
+- For a host that keeps the vertices of a frame: `ImageAtlas.moves` counts how often images were moved, and
+  `QuadPainter.images` are the images the vertices show.
 - `emtk.boxes` draws fields, cards, rows, shadows and pop-ups with the corners of the theme, for widgets of one's own.
 - The generic font family `theme` is the interface face of the theme. A face chosen in the font settings goes before it.
 
