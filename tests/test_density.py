@@ -267,7 +267,6 @@ def test_plots_have_the_room_the_theme_gives_and_keep_what_a_program_set(dark):
     implot3d.create_context()
     for module in (implot, implot3d):
         plots = module.get_style()
-        kept = plots.legend_padding
         try:
             for name in ("classic_light", "light", "dark"):
                 theme.apply_theme(name)
@@ -278,7 +277,7 @@ def test_plots_have_the_room_the_theme_gives_and_keep_what_a_program_set(dark):
             assert tuple(plots.legend_padding) == (1.0, 2.0)
             assert tuple(plots.plot_padding) == style.METRICS["plot_padding"]
         finally:
-            plots.legend_padding = kept
+            plots.legend_padding = style.METRICS["legend_padding"]      # the theme's again
 
 
 def test_a_sheet_sets_every_measure(dark):
