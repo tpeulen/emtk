@@ -288,6 +288,37 @@ def test_vertical_text_is_turned_on_the_pixel_painter():
     assert max(ys) - min(ys) > 2 * (max(xs) - min(xs)), "the text was not turned"
 
 
+@pytest.mark.parametrize("look", ["dark", "light"])
+def test_a_backed_label_can_be_read_on_an_image(look):
+    """The text colour of the light theme is dark, and so is much of an image."""
+    from emtk import theme
+    from emtk.texture import Texture
+
+    before = theme.current_theme()
+    dark = Texture(1, 1, bytes([10, 5, 30, 255]))
+
+    def contrast(backed):
+        def gui(seen):
+            _begin(seen)
+            implot.plot_image("img", dark, (0, 0), (10, 10))
+            implot.plot_text("HHHH", 5.0, 5.0, backed=backed)
+            _end(seen)
+
+        p, seen = _draw(gui)
+        cx, cy = _px(seen, 5.0, 5.0)
+        lit = [sum(_rgb(p, x, y)) for y in range(int(cy) - 5, int(cy) + 5)
+               for x in range(int(cx) - 14, int(cx) + 14)]
+        return max(lit) - min(lit)
+
+    try:
+        theme.apply_theme(look)
+        assert contrast(True) > 250
+        if look == "light":
+            assert contrast(True) > 3 * contrast(False)
+    finally:
+        theme.apply_theme(before or "classic_dark")
+
+
 def test_image_fills_its_bounds():
     from emtk.texture import Texture
     tex = Texture(2, 2, bytes([255, 0, 0, 255] * 4))

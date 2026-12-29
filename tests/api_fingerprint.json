@@ -2683,7 +2683,7 @@
    "plot_stairs": "def(label_id, xs, ys=None, *args, **kw)",
    "plot_stairs_g": "def(label_id, getter, data, count, spec=None, **kw)",
    "plot_stems": "def(label_id, xs, ys=None, *args, **kw)",
-   "plot_text": "def(text, x, y, pix_offset=(0.0, 0.0), spec=None, **kw)",
+   "plot_text": "def(text, x, y, pix_offset=(0.0, 0.0), spec=None, *, backed=False, **kw)",
    "render_markers": "def(pts, marker, rend_fill, fill, rend_line, line, size, weight)"
   },
   "emtk.jobs": {
@@ -6650,6 +6650,6 @@
    }
   }
  },
- "sha256": "de41520309ee1e57b659427e181e85d218a29c1009141d4a9ce404dda819b277",
+ "sha256": "b13aab29a414634eb0b4bbf8d9f8213cf2ceee36c481a11ef3b1c46eb71f3c7c",
  "version": "0.1.63"
 }

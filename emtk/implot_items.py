@@ -27,6 +27,7 @@ except ImportError:  # pragma: no cover - the per-point loop below
 
 from . import implot_internal as I
 from . import im_core as _core
+from . import style as _style
 from .implot_internal import gp, has_flag
 from .painter import _dashed_paths, _dashed_segment
 from .painter import fill_convex as _fill_convex
@@ -2692,9 +2693,15 @@ def plot_image(label_id: str, texture, bounds_min, bounds_max, uv0=(0.0, 0.0), u
 # --------------------------------------------------------------------------- #
 # [SECTION] PlotText
 # --------------------------------------------------------------------------- #
-def plot_text(text: str, x: float, y: float, pix_offset=(0.0, 0.0), spec=None, **kw) -> None:
+def plot_text(text: str, x: float, y: float, pix_offset=(0.0, 0.0), spec=None, *,
+              backed: bool = False, **kw) -> None:
     """``PlotText``: text centred on ``(x, y)``, vertical with
-    ``TEXT_FLAGS_VERTICAL``."""
+    ``TEXT_FLAGS_VERTICAL``.
+
+    ``backed`` lays a translucent field in the plot's background colour under
+    the text. Use it for a label on an image or a heat map: the text colour is
+    chosen to be read on the background, not on whatever pixel lies there.
+    """
     if gp.current_plot is None:
         raise RuntimeError("plot_text() needs to be called between begin_plot() and end_plot()")
     api = _api()
@@ -2718,6 +2725,12 @@ def plot_text(text: str, x: float, y: float, pix_offset=(0.0, 0.0), spec=None, *
     def render():
         t = _transformer()
         px, py = t(float(x), float(y))
+        if backed and text:
+            half_w, half_h = (siz[1] * 0.5, siz[0] * 0.5) if vertical else (siz[0] * 0.5, siz[1] * 0.5)
+            cx, cy = px + pix_offset[0], py + pix_offset[1]
+            _dl().add_rect_filled((cx - half_w - 3.0, cy - half_h - 1.0),
+                                  (cx + half_w + 3.0, cy + half_h + 1.0),
+                                  (*_style.PLOT_BG[:3], 190), 3.0)
         if vertical:
             # the text's own box, turned: centred on the point
             w, h = siz[1], siz[0]
