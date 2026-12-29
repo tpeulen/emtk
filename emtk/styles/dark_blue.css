@@ -119,6 +119,7 @@
     --indent: 14px;
     --column-spacing: 8px;
     --form-columns: 3;
+    --number-digits: 8;
     --group-spacing: 3px;
     --rule-padding: 2px;
     --window-padding: 3px 3px;

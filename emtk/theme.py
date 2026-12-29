@@ -380,6 +380,7 @@ METRICS: dict = {
     "indent": 14.0,
     "column_spacing": 8.0,
     "form_columns": 3,
+    "number_digits": 8,
     "group_spacing": 3.0,
     "rule_padding": 2.0,
     "window_padding": (3.0, 3.0),
@@ -589,8 +590,11 @@ def look(theme: str | Theme) -> Iterator[Theme]:
         layout.style = LayoutStyle()
         _plot_measures(before)
         font = _fonts.role_font("ui")
-        if _fonts.config().ui.family == "theme":
+        chosen = _fonts.config().ui
+        if chosen.family == "theme":
             font["family"] = made.ui_font
+        if chosen.bold is None:         # the user leaves the weight to the theme
+            font["bold"] = bool(_style.METRICS["bold_text"])
         push_font(font)
         try:
             yield made

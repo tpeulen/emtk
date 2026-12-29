@@ -22,7 +22,7 @@ from emtk.widgets import menus
 ROUND = ("dark", "light")
 #: The measures of density. Every theme of the round look has the same ones.
 DENSITY = ("frame_padding", "item_spacing", "item_inner_spacing", "touch_extra_padding", "indent",
-           "column_spacing", "form_columns", "group_spacing", "rule_padding", "window_padding",
+           "column_spacing", "form_columns", "number_digits", "group_spacing", "rule_padding", "window_padding",
            "dock_padding", "dock_gap", "scrollbar_size", "dialog_padding", "menu_padding",
            "tooltip_padding", "cell_padding", "plot_padding", "plot_label_padding", "legend_padding",
            "legend_inner_padding")
@@ -118,16 +118,20 @@ class Form(ImApp):
         *({"type": "toggle", "attr": name, "label": name.title()} for name in ("log", "grid", "fit")),
     ]}
 
-    def __init__(self):
-        self.model = SimpleNamespace(start=0.0, stop=1.0, step=0.1, offset=0.0, path="a", log=True,
-                                     grid=False, fit=True)
+    def __init__(self, sections=None, **values):
+        self.model = SimpleNamespace(**{**dict(start=0.0, stop=1.0, step=0.1, offset=0.0, path="a",
+                                               log=True, grid=False, fit=True), **values})
+        self.spec = {"sections": sections} if sections else self.SPEC
         self.form = view_form.FormState()
+        #: The width of a text in the face of the form: put a text in, draw, and read it.
+        self.widths: dict = {}
         super().__init__(self.gui)
         self.io.wall_clock = False
 
     def gui(self):
         im.begin("form")
-        view_form.draw_form(self.SPEC, self.model, self.form)
+        self.widths = {text: im.calc_text_size(text)[0] for text in self.widths}
+        view_form.draw_form(self.spec, self.model, self.form)
         im.end()
 
     def rows(self, driver) -> list:
@@ -174,7 +178,116 @@ def test_fields_beside_each_other_do_not_overlap_and_stay_in_the_form(round_look
                         or one[1] + one[3] <= other[1] + 0.1 or other[1] + other[3] <= one[1] + 0.1)
 
 
+def _number(name, **more):
+    return {"type": "value", "attr": name, "label": name.title(), "kind": "float", **more}
+
+
+def _width_of(app, name) -> float:
+    """What a number takes, its arrows included."""
+    return sum(app.form.rects[key][2] for key in (name, f"{name}.stepper") if key in app.form.rects)
+
+
+def test_a_number_that_names_no_width_takes_a_column_and_not_the_line(round_look):
+    app = Form([_number(name) for name in ("start", "stop", "step", "offset")])
+    assert app.rows(Driver(app, (460, 200))) == [["start", "stop", "step"], ["offset"]]
+    app = Form([_number("start"), {"type": "value", "attr": "path", "label": "Path", "kind": "str"}])
+    digits = "0" * style.METRICS["number_digits"]
+    app.widths = {digits: 0.0}
+    assert app.rows(Driver(app, (700, 200))) == [["start"], ["path"]]
+    assert app.widths[digits] < _width_of(app, "start") < 0.3 * 700.0, "alone it is still no wider than a number"
+    assert app.form.rects["path"][2] > 600.0
+    assert app.form.rects["start"][0] == app.form.rects["path"][0], "its caption stays beside it"
+    app = Form([{"type": "value", "attr": "path", "label": "A caption", "kind": "str"}, _number("start")])
+    assert app.rows(Driver(app, (420, 200))) == [["path"], ["start"]]
+    assert app.form.rects["start"][0] == app.form.rects["path"][0], "under the fields around it"
+
+
+@pytest.mark.parametrize("more, value, shown", [
+    ({"decimals": 3, "maximum": 123456789.0}, 0.0, "123456789.000"),
+    ({"decimals": 12}, 0.123456789012, "0.123456789012"),
+    ({"suffix": " photons / s", "maximum": 1000000.0}, 1.0, "1e+06 photons / s"),
+    ({"minimum": -1.0, "special_text": "All cores of this computer"}, -1.0, "All cores of this computer"),
+])
+def test_a_number_field_shows_its_limits_its_unit_and_its_value_whole(round_look, more, value, shown):
+    app = Form([_number(name, **more) for name in ("start", "stop", "step")], start=value, stop=value,
+               step=value)
+    app.widths = {shown: 0.0}
+    for width in (300, 520, 900):
+        app.rows(Driver(app, (width, 200)))
+        room = app.form.rects["start"][2] - 2.0 * style.METRICS["frame_padding"][0]
+        assert app.widths[shown] <= room, width
+
+
+def test_short_limits_make_a_short_field(round_look):
+    app = Form([_number(name, kind="int", minimum=0, maximum=9999) for name in ("start", "stop", "step")])
+    assert app.rows(Driver(app, (330, 200))) == [["start", "stop", "step"]]
+    app = Form([_number(name, kind="int", minimum=0) for name in ("start", "stop", "step")])
+    assert app.rows(Driver(app, (330, 200))) == [["start", "stop"], ["step"]], "no upper limit: more digits"
+
+
+def test_a_limit_nobody_can_read_does_not_widen_a_field(dark):
+    app = Form([_number("start", decimals=2, maximum=1.8e308), _number("stop")])
+    assert app.rows(Driver(app, (400, 200))) == [["start", "stop"]]
+
+
+def test_a_weight_and_a_wrap_of_the_spec_win(round_look):
+    app = Form([_number("start", weight=1), _number("stop", weight=1)])
+    assert app.rows(Driver(app, (700, 200))) == [["start"], ["stop"]]
+    assert _width_of(app, "start") > 600.0
+    app = Form([_number("start"), _number("stop", wrap_before=True)])
+    assert app.rows(Driver(app, (700, 200))) == [["start"], ["stop"]]
+
+
+def test_a_sheet_says_how_wide_a_number_is():
+    theme.apply_stylesheet(":root { --number-digits: 24; }", name="wide_numbers")
+    app = Form([_number(name) for name in ("start", "stop", "step")])
+    assert app.rows(Driver(app, (460, 200))) == [["start", "stop"], ["step"]]
+    theme.apply_stylesheet(":root { --number-digits: 0; }", name="long_numbers")
+    app = Form([_number(name) for name in ("start", "stop", "step")])
+    assert app.rows(Driver(app, (460, 200))) == [["start"], ["stop"], ["step"]]
+
+
+def test_what_has_no_caption_begins_where_the_captions_begin(round_look):
+    app = Form([_number("start", label="A long caption"), {"type": "toggle", "attr": "log", "label": "Log"},
+                {"type": "info", "attr": "note"},
+                {"type": "button_row", "buttons": [{"label": "Go", "call": "go"}]}],
+               note="A line of text under the fields.", go=lambda: None)
+    app.rows(Driver(app, (200, 200)))
+    at = app.form.rects
+    left = min(box[0] for box in at.values())
+    assert left <= 5.0
+    assert at["log"][0] == left and at["start"][0] > left + 60.0, "a check box, at the caption's edge"
+
+
+def test_a_wide_check_box_does_not_push_a_caption_over_its_field(round_look):
+    app = Form([_number("start"), {"type": "toggle", "attr": "log", "label": "Take the thresholds of Costes"}])
+    app.rows(Driver(app, (200, 200)))
+    assert app.form.rects["start"][0] > 30.0, "the caption stands beside the field"
+
+
+def test_a_declared_width_gives_way_before_the_caption_does(round_look):
+    path = {"type": "value", "attr": "path", "label": "Labelling file", "kind": "str", "width": 320}
+    app = Form([path])
+    for width, beside in ((600, True), (300, True), (150, False)):
+        app.rows(Driver(app, (width, 200)))
+        box = app.form.rects["path"]
+        assert (box[0] > 60.0) is beside, width
+        assert box[0] + box[2] <= width
+        assert box[2] == pytest.approx(320.0, abs=0.5) if width == 600 else box[2] < 320.0
+
+
+def test_a_grid_that_wraps_to_one_field_a_line_has_one_caption_column(round_look):
+    app = Form([{"type": "panel", "title": "Histogram", "n_col": 2, "sections": [
+        _number("start", width=110), _number("offset", width=110, label="A longer caption"),
+        _number("stop", width=110), _number("step", width=110)]}])
+    assert app.rows(Driver(app, (240, 300))) == [["start"], ["offset"], ["stop"], ["step"]]
+    assert len({box[0] for name, box in app.form.rects.items() if "." not in name}) == 1
+
+
 def test_a_classic_form_has_the_lines_of_its_spec():
+    app = Form([_number("start"), _number("stop")])
+    assert app.rows(Driver(app, (700, 300))) == [["start"], ["stop"]]
+    assert _width_of(app, "start") > 600.0
     app = Form()
     assert all(len(row) == 1 for row in app.rows(Driver(app, (700, 300))))
 

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from emtk import im
+from emtk import fonts, im
 from emtk import style as st
 from emtk import theme
+from emtk.font_render import font_spec
 from emtk.im_core import Col
 from emtk.stylesheet import apply_stylesheet, read_stylesheet
 from emtk.testing import Driver
@@ -62,6 +63,27 @@ def test_a_look_holds_inside_and_leaves_no_trace(name):
     assert seen["rounding"] == made.metrics["frame_rounding"]
     assert seen["before"] == seen["after"]
     assert heard == []
+
+
+@pytest.mark.parametrize("name, bold", [("dark", True), ("light", True), ("classic_dark", False)])
+def test_a_look_has_the_weight_of_its_theme_unless_the_user_chose_one(name, bold):
+    seen = []
+
+    def gui():
+        with theme.look(name):
+            seen.append(font_spec(im.get_font()).bold)
+        seen.append(font_spec(im.get_font()).bold)
+
+    for outside in ("classic_light", "dark"):
+        theme.apply_theme(outside)
+        Driver(gui, size=(300, 200)).frame(1)
+        assert seen[-2:] == [bold, outside == "dark"], outside
+    try:
+        fonts.update(ui={"bold": not bold})
+        Driver(gui, size=(300, 200)).frame(1)
+        assert seen[-2] is not bold
+    finally:
+        fonts.reset()
 
 
 def test_an_error_inside_a_look_leaves_the_theme_alone():

@@ -428,6 +428,9 @@ METRICS: dict = {
     #: The fields of a fixed width that stand in one line of a form whose spec asks for one to a
     #: line, where there is room for them.
     "form_columns": 1,
+    #: How many digits wide such a field is when it is a number and its spec gives no width; ``0``:
+    #: a number without a width takes the whole line.
+    "number_digits": 0,
     #: What :func:`emtk.im.spacing` leaves between two groups of rows, besides the spacing of the rows.
     "group_spacing": 0.0,
     #: The room above and below a rule (:func:`emtk.im.separator`), besides the spacing of the rows.

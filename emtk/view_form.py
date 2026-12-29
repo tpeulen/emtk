@@ -1185,7 +1185,7 @@ def _section_title(title: str) -> None:
     if _w.calc_text_size(title)[0] < ctx.layout.avail()[0] - 8.0:
         _w.separator_text(title)
     else:
-        _w.text(title)
+        _w.text_wrapped(title)
 
 
 def _draw_toggle(section: dict, model: Any, state: FormState, label: str) -> None:
@@ -1404,6 +1404,9 @@ def _fixed_width(section: dict, model: Any = None) -> float:
 #: Characters a control shows at the least, before its line wraps: a choice
 #: (a parameter name), and a value field. ``min_chars`` in a section overrides.
 MIN_CHARS = {"choice": 8, "value": 4}
+#: What a text that wraps has beside another control, where the theme sets forms in columns: with
+#: fewer to a line it goes under that control.
+INFO_CHARS = 18
 
 
 def _min_width(section: dict, model: Any = None) -> float:
@@ -1479,6 +1482,16 @@ def _ample_width(section: dict, model: Any) -> float:
     return width
 
 
+def _is_cut(section: dict, model: Any, own: float, common: float) -> bool:
+    """Whether a control that has the width *own* would lose something it shows when it has only
+    *common*, behind the wider captions the panels of the form have in common."""
+    ample = _ample_width(section, model) - 0.5
+    if common >= min(own - 0.5, ample):
+        return False
+    # what does not show its longest number either way may lose a little for one line of captions
+    return _style.METRICS["form_columns"] < 2 or own >= ample or common < 0.85 * own
+
+
 def _draw_control(section: dict, model: Any, state: FormState, width: float) -> None:
     """The control of a leaf section, without its label."""
     source = _spec.text(section, "tooltip_source")
@@ -1520,15 +1533,7 @@ def _draw_control_body(section: dict, model: Any, state: FormState, width: float
     elif kind == "splitter":
         _draw_splitter(section, model, state, width)
     elif kind == "info":
-        source = section.get("source")
-        text = None
-        if source:
-            # A method, or a plain attribute / property holding the text.
-            text = getattr(model, source, None)
-            text = text() if callable(text) else text
-        # The spec's own text is translated here, before it is cut to a line or its markup is
-        # taken out; what the model returns is the model's to translate.
-        text = _w._tr_block(section.get("text", "")) if text is None else str(text)
+        text = _info_text(section, model)
         if section.get("is_markdown") and not section.get("is_html"):
             # Drawn as a document -- headings, lists, grid tables, emphasis --
             # at the type scale's roles, not flattened to one wrapped string.
@@ -1553,6 +1558,19 @@ def _draw_control_body(section: dict, model: Any, state: FormState, width: float
                 _w.set_item_tooltip(str(tooltip))
             else:
                 _tooltip(section)
+
+
+def _info_text(section: dict, model: Any) -> str:
+    """The text of an info section: what its ``source`` holds or returns, else its own."""
+    source = section.get("source")
+    text = None
+    if source:
+        # A method, or a plain attribute / property holding the text.
+        text = getattr(model, source, None)
+        text = text() if callable(text) else text
+    # The spec's own text is translated here, before it is cut to a line or its markup is
+    # taken out; what the model returns is the model's to translate.
+    return _w._tr_block(section.get("text", "")) if text is None else str(text)
 
 
 def _one_line(text: str, width: float) -> str:
@@ -1766,19 +1784,62 @@ def _column_spacing() -> float:
     return _style.METRICS["column_spacing"] or _core.get_style().item_spacing[0]
 
 
+#: A limit whose text is longer than this (``1.8e308`` with two decimals) says "no limit".
+_LONGEST_NUMBER = 24
+
+
+def _is_short_number(section: dict) -> bool:
+    """Whether a section is a number field that says nothing about its width: as wide as a number
+    is, where the theme lets fields stand side by side (``number_digits``)."""
+    return (_style.METRICS["number_digits"] > 0
+            and str(section.get("type", "")).lower() == "value"
+            and str(section.get("kind", "str")).lower() in ("int", "float")
+            and str(section.get("style", "")).lower() != "slider"
+            and not section.get("width") and section.get("weight") is None)
+
+
+def _narrow_width(section: dict, model: Any) -> float:
+    """What a field that does not take its whole line needs: its declared width, or -- a number
+    without one -- its limits and its value whole, with their unit and the word that stands for the
+    lowest, and the digits the theme gives a number (half of them where both limits are shorter)."""
+    if not _is_short_number(section):
+        return _fixed_width(section, model) or _min_width(section, model)
+    limits = [format_value(limit, section) for limit in _bounds(model, section)]
+    texts = [*limits, format_value(getattr(model, str(section.get("attr", "")), None), section)]
+    texts = [text for text in texts if len(text) <= _LONGEST_NUMBER]
+    digits = int(_style.METRICS["number_digits"])
+    if all(limits) and max(map(len, limits)) < digits:
+        digits = (digits + 1) // 2
+    texts.append("0" * digits)
+    room = max(_w.calc_text_size(text)[0] for text in texts) + 2.0 * _core.get_style().frame_padding[0]
+    # two pixels for the text cursor behind the last digit
+    return max(_min_width(section, model),
+               room + 2.0 + (_core.get_frame_height() * 0.6 if _has_stepper(section) else 0.0))
+
+
+def _starts_the_line(section: dict) -> bool:
+    """Whether a section without a caption begins where the captions begin and takes their room too:
+    a check box, a line of text, a row of buttons, where the theme sets forms in columns. In a
+    classic theme it stands under the fields."""
+    return (_style.METRICS["form_columns"] > 1 and str(section.get("type", "")).lower()
+            in ("toggle", "toggle_row", "info", "button_row"))
+
+
 def _flow_columns(leaves: list, model: Any, n_col: int, avail: float,
                   shared: dict) -> list[tuple[list, int]]:
     """*leaves* as grids, ``(leaves, columns)`` each: a form with one field to a line sets fields
     of a fixed width side by side while there is room for them.
 
     A number is a few digits wide; under one another such fields leave the right part of a wide
-    panel empty. The theme says how many may stand in a line (``form_columns``). The columns
-    divide the panel evenly, so that they stand under each other from grid to grid, and the first
-    keeps the caption column all panels have in common (*shared*). Check boxes are a grid of their
-    own. Paths, sliders and texts, which take the whole line, keep one each.
+    panel empty. The theme says how many may stand in a line (``form_columns``), and how wide a
+    number is that says nothing itself (:func:`_narrow_width`). The columns divide the panel evenly,
+    as many as fit, so that they stand under each other from grid to grid and a single number takes
+    one of them. The first keeps the caption column all panels have in common (*shared*), unless
+    several fields would then have a line each. Check boxes are a grid of their own. Paths, sliders
+    and texts, which take the whole line, keep one each.
     """
     most = int(_style.METRICS["form_columns"])
-    if n_col > 1 or most < 2 or len(leaves) < 2 or any(s.get("wrap_before") for s in leaves):
+    if n_col > 1 or most < 2 or any(s.get("wrap_before") for s in leaves):
         return [(leaves, n_col)]
     spacing, between = _core.get_style().item_spacing[0], _column_spacing()
     kinds = [str(section.get("type", "")).lower() for section in leaves]
@@ -1787,24 +1848,30 @@ def _flow_columns(leaves: list, model: Any, n_col: int, avail: float,
         if kinds[i] == "toggle":
             alone = "toggle" not in kinds[max(i - 1, 0):i] + kinds[i + 1:i + 2]
             return "field" if alone else "toggle"
-        return "field" if kinds[i] in ("value", "choice") and _weight(leaves[i]) == 0.0 else "line"
+        narrow = kinds[i] in ("value", "choice") and _weight(leaves[i]) == 0.0
+        return "field" if narrow or _is_short_number(leaves[i]) else "line"
 
     def columns_for(run: list) -> int:
         labels = [_w.calc_text_size(text)[0] + spacing if text else 0.0
                   for text in map(_label_of, run)]
-        first = shared.get(0, 0.0)
-        controls = [_fixed_width(section, model) for section in run]
-        for columns in range(min(most, len(run)), 1, -1):
-            pitch = _pitch(avail, columns) - between
-            if all(max(max(labels[c::columns]), 0.0 if c or not any(labels[::columns]) else first)
-                   + max(controls[c::columns]) <= pitch for c in range(columns)):
-                return columns
+        controls = [_narrow_width(section, model) for section in run]
+        fields = [0.0 if _starts_the_line(section) else control
+                  for section, control in zip(run, controls)]
+        for first in (shared.get(0, 0.0), 0.0)[:len(run)]:
+            for columns in range(most, 1, -1):
+                room = _pitch(avail, columns) - between
+                wide = [max(labels[c::columns]) for c in range(min(columns, len(run)))]
+                if wide[0]:
+                    wide[0] = max(wide[0], first)
+                if max(controls) <= room and all(
+                        label + max(fields[c::columns]) <= room for c, label in enumerate(wide)):
+                    return columns
         return 1
 
     grids: list[tuple[list, int]] = []
     for kind, indices in itertools.groupby(range(len(leaves)), group):
         run = [leaves[i] for i in indices]
-        columns = columns_for(run) if kind != "line" and len(run) > 1 else 1
+        columns = columns_for(run) if kind != "line" else 1
         if columns == 1 and grids and grids[-1][1] == 1:
             grids[-1][0].extend(run)
         else:
@@ -1904,13 +1971,38 @@ def _draw_grid(leaves: list, model: Any, state: FormState, n_col: int,
                 # a label sits a full item spacing from its own field, so the longest
                 # label never touches the control beside it
                 label_w[c] = max(label_w[c], _w.calc_text_size(text)[0] + spacing)
-            fixed_w[c] = max(fixed_w[c], _fixed_width(section, model))
+            if _starts_the_line(section):
+                continue
+            fixed_w[c] = max(fixed_w[c], (_narrow_width if even else _fixed_width)(section, model))
             weight[c] = max(weight[c], _weight(section))
             if _weight(section) > 0:
                 min_w[c] = max(min_w[c], _min_width(section, model))
     avail = _w.get_content_region_avail()[0]
+    for i, section in enumerate(leaves):
+        if _starts_the_line(section):       # it has the room of the captions too
+            c = i % n_col
+            weight[c] = max(weight[c], _weight(section))
+            least = max(_fixed_width(section, model), _min_width(section, model))
+            if n_col > 1 and section.get("wrap") and section.get("type") == "info":
+                least = max(least, min(_w.calc_text_size(_info_text(section, model))[0],
+                                       _w.calc_text_size("0" * INFO_CHARS)[0]))
+            least = min(least, avail) - label_w[c]
+            if weight[c] > 0:
+                min_w[c] = max(min_w[c], least - fixed_w[c])
+            else:
+                fixed_w[c] = max(fixed_w[c], least)
     need_w = [fixed_w[c] + (min_w[c] if weight[c] > 0 else 0.0) for c in range(n_col)]
+    if n_col == 1 and _style.METRICS["form_columns"] > 1 and label_w[0] and not even:
+        # a declared width is what a field has where there is room: before its caption goes on a
+        # line of its own, it gives up to half of it
+        room = max(avail - label_w[0], 0.5 * fixed_w[0], min_w[0])
+        need_w[0], fixed_w[0] = min(need_w[0], room), min(fixed_w[0], room)
     runs = _segments(label_w, need_w, avail, between, frozenset(breaks))
+    if (1 < n_col == len(runs) and not breaks and indent_wraps and not even
+            and _style.METRICS["form_columns"] > 1):
+        # one field to a line after all: their captions are one column
+        _draw_grid(leaves, model, state, 1)
+        return
 
     def place(k: int, run: list, labels: list) -> tuple:
         # A continuation whose first column has no label starts under the
@@ -1936,14 +2028,16 @@ def _draw_grid(leaves: list, model: Any, state: FormState, n_col: int,
             for k, run in enumerate(runs):
                 own, (_, least, wide) = place(k, run, label_w)[2], place(k, run, common)
                 if least > avail + 0.5 or any(
-                        wide[c] < own[c] - 0.5 and wide[c] < _ample_width(row[c], model) - 0.5
+                        _is_cut(row[c], model, own[c], wide[c])
                         for c in run for row in rows if c < len(row) and _weight(row[c]) > 0):
                     break
             else:
                 label_w = common
     layout = []
     if even:
-        layout.append((list(range(n_col)), {c: pitch - between - label_w[c] for c in range(n_col)},
+        # as wide as the column, but in a very wide window a few digits are not half a metre of field
+        layout.append((list(range(n_col)), {c: min(pitch - between - label_w[c], 3.0 * fixed_w[c])
+                                            for c in range(n_col)},
                        {c: c * pitch for c in range(n_col)}, False))
         runs = []
     for k, run in enumerate(runs):
@@ -1988,10 +2082,13 @@ def _draw_grid(leaves: list, model: Any, state: FormState, n_col: int,
                     _label(shown)
                     if shown != text and _w.is_item_hovered():
                         _w.set_tooltip(text)
-                elif label_w[c] > 0 and not stacked:
+                elif label_w[c] > 0 and not stacked and not _starts_the_line(section):
                     _label(_label_of(section), label_w[c])
                     _w.same_line(column_x[c] + label_w[c])
-                _draw_control(section, model, state, max(widths[c], 16.0))
+                room = widths[c]
+                if _starts_the_line(section) and not stacked:
+                    room += label_w[c]
+                _draw_control(section, model, state, max(room, 16.0))
                 _w.end_disabled()
 
 
