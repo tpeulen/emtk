@@ -499,7 +499,7 @@ class ComboBox:
         tuple
             ``(width, height, row_h, visible)``.
         """
-        row_h = max(p.line_height() * ROW_SCALE, 1.0)
+        row_h = max(style.row_height(p.line_height(), ROW_SCALE), 1.0)
         _view_w, view_h = self.viewport
         fits = max(int((view_h - 2.0 * PAD) // row_h), 1)
         cap = self.max_items

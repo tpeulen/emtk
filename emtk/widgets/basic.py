@@ -414,7 +414,7 @@ class Table:
     def draw(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         """Paint the header row, the visible data rows and the scrollbar."""
         num_cols = max(len(self.headers), 1)
-        row_h = p.line_height() * self.row_scale
+        row_h = _style.row_height(p.line_height(), self.row_scale)
         header_h = row_h * 1.1
         body_h = max(h - header_h, row_h)
         visible = max(int(body_h / max(row_h, 1e-6)), 1)

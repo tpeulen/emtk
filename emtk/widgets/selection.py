@@ -773,7 +773,7 @@ class SelectableList:
         x, y, w, h : float
             The list's box.
         """
-        row_h = max(p.line_height() * self.row_scale, 1.0)
+        row_h = max(style.row_height(p.line_height(), self.row_scale), 1.0)
         visible = max(int(h / row_h), 1)
         self.bar.clamp(len(self.rows), visible)
         list_w = w - (self.bar.width if self.bar.needed() else 0.0)
