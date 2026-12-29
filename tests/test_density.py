@@ -300,3 +300,15 @@ def test_a_tiny_plot_has_no_legend_over_it(dark):
 
     strings = [t[5] for t in Driver(gui, size=(320, 300)).frame(4).texts]
     assert "curve 1" in strings and "curve 0" not in strings
+
+
+def test_a_theme_applied_before_the_plots_are_imported_reaches_them():
+    """An axis needs `emtk.implot_internal` only; `emtk.implot` came later, with the measures of the first theme."""
+    import subprocess
+    import sys
+
+    code = ("from emtk import implot_internal, style, theme; theme.apply_theme('classic_dark'); "
+            "theme.apply_theme('dark'); from emtk import implot; "
+            "print(implot.gp.style.plot_padding == style.METRICS['plot_padding'])")
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert done.stdout.strip() == "True"

@@ -554,13 +554,14 @@ def _reset_implot(before: dict) -> None:
     internal = sys.modules.get("emtk.implot_internal")
     if internal is None:            # no plot was imported yet
         return
+    # the context of plots is made with the first module that knows axes, `emtk.implot` may come later
     implot, implot3d = sys.modules.get("emtk.implot"), sys.modules.get("emtk.implot3d")
-    for plots, context in ((implot, getattr(implot, "gp", None)),
-                           (implot3d, getattr(implot3d, "_G", None))):
+    for plots, context in ((implot, internal.gp), (implot3d, getattr(implot3d, "_G", None))):
         style = getattr(context, "style", None)
         if style is None:           # no plot of this kind was made yet
             continue
-        plots.style_colors_auto(style)
+        if plots is not None:
+            plots.style_colors_auto(style)
         for name, measure in internal.STYLE_MEASURES.items():
             if getattr(style, name) == before[measure]:
                 setattr(style, name, _style.METRICS[measure])
