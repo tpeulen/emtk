@@ -25,7 +25,7 @@ What a program that uses emtk gains or has to know, newest version first.
 - `im.scroll_to_rect(rect)` scrolls the region that hides an item, so that a guide can point at a control below the
   visible part of a form.
 - For a host that keeps the vertices of a frame: `ImageAtlas.moves` counts how often images were moved, and
-  `QuadPainter.images` are the images the vertices show.
+  `QuadPainter.drawn_images` are the images the vertices show.
 - `emtk.boxes` draws fields, cards, rows, shadows and pop-ups with the corners of the theme, for widgets of one's own.
 - The generic font family `theme` is the interface face of the theme. A face chosen in the font settings goes before it.
 

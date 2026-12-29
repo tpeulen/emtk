@@ -62,6 +62,6 @@ def test_a_host_that_keeps_vertices_learns_that_images_moved():
     painter.image_uv_resolver = atlas.region
     small, large = Texture(8, 8), Texture(32, 32)
     painter.image(0.0, 0.0, 8.0, 8.0, small)
-    assert painter.images == (small,) and atlas.moves == 0
+    assert painter.drawn_images == (small,) and atlas.moves == 0
     painter.image(0.0, 0.0, 8.0, 8.0, large)
-    assert painter.images == (small, large) and atlas.moves > 0
+    assert painter.drawn_images == (small, large) and atlas.moves > 0

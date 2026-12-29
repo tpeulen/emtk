@@ -420,7 +420,7 @@ class ImageAtlas:
         self.version = 0
         #: How often the images were given new places. A host that keeps the vertices of an earlier
         #: frame makes them again when this has changed, and keeps
-        #: :attr:`~emtk.quad_painter.QuadPainter.images` with them: the place of an image that is
+        #: :attr:`~emtk.quad_painter.QuadPainter.drawn_images` with them: the place of an image that is
         #: gone is given away.
         self.moves = 0
         #: ``id(handle) -> (ref, revision, x, y, w, h)``. Keyed on identity
