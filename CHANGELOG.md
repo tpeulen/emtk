@@ -67,6 +67,7 @@ What a program that uses emtk gains or has to know, newest version first.
 - `style.VALUE` is the colour of the value a control shows, `style.GOLD` that of the text cursor and of what has the
   keyboard. In `dark` and `light` values are written like other text and the text cursor is blue.
 - `CirclePlot` takes the colours of its labels from the theme.
+- 3D plots of a program that calls no `implot3d.create_context()` follow a change of theme too.
 - The buttons of the chat (`draw_chat_input_bar`) and of the help window have the button colours of the theme, and Send is
   greyed as long as there is no message.
 - In the light themes: the marked line, its number and the second and further cursors of the text editor, the byte

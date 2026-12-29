@@ -633,9 +633,10 @@ def _plot_styles() -> list[tuple]:
         return []
     # the context of plots is made with the first module that knows axes, `emtk.implot` may come later
     implot, implot3d = sys.modules.get("emtk.implot"), sys.modules.get("emtk.implot3d")
-    found = ((implot, internal.gp), (implot3d, getattr(implot3d, "_G", None)))
-    return [(plots, context.style) for plots, context in found
-            if getattr(context, "style", None) is not None]
+    found = [(implot, internal.gp.style)]
+    # a host has a context of 3D plots of its own; those made in a frame may share one style
+    styles = {id(context.style): context.style for context in getattr(implot3d, "_CONTEXTS", ())}
+    return found + [(implot3d, style) for style in styles.values()]
 
 
 def _plot_measures(before: dict) -> None:

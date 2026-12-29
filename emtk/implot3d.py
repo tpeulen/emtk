@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import math
 import re
+import weakref
 
 from . import im_core as _core
 from . import painter as _painter
@@ -1428,6 +1429,9 @@ __all__ += ["DrawList3D", "NextItemData", "ColormapData", "Item", "Legend",
 # --------------------------------------------------------------------------- #
 _G: Context | None = None           # GImPlot3D
 _FALLBACK: Context | None = None
+#: Every context there is: the one of an application, those in the storage of the hosts, the fallback.
+#: A theme changes the styles of all of them (:mod:`emtk.theme`).
+_CONTEXTS: weakref.WeakSet[Context] = weakref.WeakSet()
 _STORAGE_KEY = ("__implot3d__",)
 
 
@@ -1447,6 +1451,8 @@ def destroy_context(ctx: Context | None = None) -> None:
         ctx = _G
     if _G is ctx:
         _G = None
+    if ctx is not None:
+        _CONTEXTS.discard(ctx)
 
 
 def get_current_context() -> Context | None:
@@ -3846,6 +3852,7 @@ COLORMAPS = (
 
 
 def initialize_context(ctx: Context) -> None:
+    _CONTEXTS.add(ctx)
     reset_context(ctx)
     for name, qual, keys in COLORMAPS:
         ctx.colormap_data.append(name, keys, qual)

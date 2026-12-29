@@ -522,6 +522,35 @@ def plots3d_context():
     implot3d.destroy_context(context)
 
 
+def test_3d_plots_of_a_host_follow_a_change_of_theme():
+    seen, set_by_program = [], []
+
+    def gui():
+        plots = implot3d.get_style()
+        if set_by_program:
+            plots.legend_padding = set_by_program.pop()
+        if implot3d.begin_plot("Surface"):
+            implot3d.end_plot()
+        seen.append((plots.plot_padding, plots.legend_padding,
+                     tuple(implot3d.get_style_color_vec4(implot3d.COL_INLAY_TEXT))))
+
+    hosts = [Driver(gui, (300, 200)) for _ in range(2)]
+    for name in ("dark", "light", "classic_dark"):
+        theme.apply_theme(name)
+        for host in hosts:
+            host.frame(2)
+            padding, legend, _ink = seen[-1]
+            assert padding == style.METRICS["plot_padding"], (name, "the measure of the theme")
+            assert legend == style.METRICS["legend_padding"]
+    inks = {ink for _, _, ink in seen}
+    assert len(inks) == 3, "dark, light and classic text"
+    set_by_program.append((17.0, 19.0))
+    hosts[0].frame(1)
+    theme.apply_theme("light")
+    hosts[0].frame(1)
+    assert seen[-1][0] == style.METRICS["plot_padding"] and seen[-1][1] == (17.0, 19.0)
+
+
 def test_plots_have_the_room_the_theme_gives_and_keep_what_a_program_set(dark, plots3d_context):
     fields = {"plot_padding": "plot_padding", "label_padding": "plot_label_padding",
               "legend_padding": "legend_padding", "legend_inner_padding": "legend_inner_padding"}
