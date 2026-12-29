@@ -402,6 +402,18 @@
             <translation>Ouvrir</translation>
         </message>
         <message>
+            <location filename="emtk/file_dialog.py" line="350" />
+            <location filename="emtk/file_dialog.py" line="371" />
+            <source>Lifetime</source>
+            <translation>Durée de vie</translation>
+        </message>
+        <message>
+            <location filename="emtk/file_dialog.py" line="350" />
+            <location filename="emtk/file_dialog.py" line="371" />
+            <source>Selected</source>
+            <translation>Sélectionné</translation>
+        </message>
+        <message>
             <location filename="emtk/file_dialog.py" line="1251" />
             <source>Open the selected files.</source>
             <translation>Ouvrir les fichiers sélectionnés.</translation>

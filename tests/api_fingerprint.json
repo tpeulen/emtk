@@ -3703,6 +3703,7 @@
    "parse_color": "def(value)",
    "parse_length": "def(value)",
    "parse_stylesheet": "def(source, base_theme='dark')",
+   "read_stylesheet": "def(source_or_path, name='custom')",
    "to_stylesheet": "def(theme)"
   },
   "emtk.svg": {
@@ -4026,9 +4027,14 @@
    "available_stylesheets": "def()",
    "current_theme": "def()",
    "is_light": "def()",
+   "look": "@contextlib.contextmanager def(theme)",
    "on_change": "def(callback)",
    "palette_names": "def()",
    "register_theme": "def(name, palette, frame_border=None, base=DEFAULT, **changes)"
+  },
+  "emtk.theme_preview": {
+   "CARD_SIZE": "value",
+   "theme_card": "def(label, theme, size=None, selected=False)"
   },
   "emtk.tk_host": {
    "TkHost": {
@@ -6659,6 +6665,6 @@
    }
   }
  },
- "sha256": "f7bcaced80fca741384121678218e6e0500c6f725301f750d5563d747d4e1da1",
+ "sha256": "ea18a5edeee80cc4585a4440fa5ce8a52e2574e7a097a63bff95506ba5ff13d7",
  "version": "0.1.63"
 }

@@ -45,6 +45,38 @@ no effect on an application that applies a theme itself.
     assert "dark_blue" in theme.available_stylesheets()
     theme.apply_stylesheet("dark_blue")
 
+Choosing between themes
+-----------------------
+
+:func:`emtk.theme_preview.theme_card` is a button that shows a theme before it is applied: a small
+window with real controls, each drawn in that theme's colours, corners and face. A settings page
+is one card for every theme:
+
+.. testcode::
+
+    from emtk import im, theme
+    from emtk.theme_preview import theme_card
+
+    def themes_page():
+        for name in theme.THEMES:
+            if theme_card(name, name, selected=name == theme.current_theme()):
+                theme.apply_theme(name)
+            im.same_line()
+
+:func:`emtk.theme.look` is what the card is made with. It draws a part of a frame in another theme
+and leaves everything else as it is. :func:`emtk.stylesheet.read_stylesheet` turns a style sheet
+into such a theme without applying it:
+
+.. testcode::
+
+    from emtk.stylesheet import read_stylesheet
+
+    blue = read_stylesheet("dark_blue")
+
+    def sample():
+        with theme.look(blue):
+            im.button("As it looks in dark blue")
+
 How close things stand
 ----------------------
 
