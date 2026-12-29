@@ -694,7 +694,8 @@ def to_stylesheet(theme: str | _theme.Theme) -> str:
             return "true" if value else "false"
         if isinstance(value, tuple):
             return " ".join(f"{part:g}px" for part in value)
-        return f"{value:g}" if key == "check_size" else f"{value:g}px"      # a share of the row
+        # a share of the row and a number of fields have no unit
+        return f"{value:g}" if key in ("check_size", "form_columns") else f"{value:g}px"
 
     lines = [f"    --{name.lower().replace('_', '-')}: {colour(made.palette[name])};"
              for name in _theme.palette_names()]

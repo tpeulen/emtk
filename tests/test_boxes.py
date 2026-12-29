@@ -71,7 +71,7 @@ def test_the_filled_share_of_a_bar_has_the_corners_of_the_field(round_look):
         return _drawn(lambda p: boxes.part(p, 10, 10, 40, 20, 0.0, share, INK))
 
     half, full = ink(0.5), ink(1.0)
-    assert half[10, 10] < 60 and full[10, 10] < 60 and full[10, 49] < 60
+    assert half[10, 10] < 100 and full[10, 10] < 100 and full[10, 49] < 100, "a corner of two pixels"
     assert half[10, 29] > 200 and half[20, 31] == 0, "a straight end inside the field"
     assert not ink(0.0).any()
 

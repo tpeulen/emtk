@@ -27,6 +27,7 @@ except ImportError:  # pragma: no cover - the per-point loop below
 
 from . import implot_internal as I
 from . import im_core as _core
+from . import boxes as _boxes
 from . import style as _style
 from .implot_internal import gp, has_flag
 from .painter import _dashed_paths, _dashed_segment
@@ -2731,7 +2732,7 @@ def plot_text(text: str, x: float, y: float, pix_offset=(0.0, 0.0), spec=None, *
             cx, cy = px + pix_offset[0], py + pix_offset[1]
             _dl().add_rect_filled((cx - half_w - 3.0, cy - half_h - 1.0),
                                   (cx + half_w + 3.0, cy + half_h + 1.0),
-                                  (*_style.PLOT_BG[:3], 190), 3.0)
+                                  (*_style.PLOT_BG[:3], 190), _boxes.corner(3.0))
         if vertical:
             # the text's own box, turned: centred on the point
             w, h = siz[1], siz[0]

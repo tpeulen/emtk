@@ -291,7 +291,10 @@ def _fallback_family() -> str:
 
 
 def font_spec(value=None, size: float | None = 0.0) -> FontSpec:
-    """Validate string/dict/None font input; sizes are points, as in QtPainter."""
+    """Validate string/dict/None font input; sizes are points, as in QtPainter.
+
+    Input without a family is the interface's: its face, and its weight unless *value* has one.
+    """
     if value is None:
         data = {}
     elif isinstance(value, str):
@@ -335,9 +338,8 @@ def font_spec(value=None, size: float | None = 0.0) -> FontSpec:
             if name and name.casefold() != "monospace" and name != primary
         )
     )
-    spec = FontSpec(
-        primary, effective_size, data.get("bold", False), data.get("italic", False), fallback
-    )
+    bold = data.get("bold", not explicit and fonts.role_bold("ui"))
+    spec = FontSpec(primary, effective_size, bold, data.get("italic", False), fallback)
     if spec.family.casefold() == "monospace":
         if spec.italic:
             # The baked face has no italic cut (it bakes regular and bold).

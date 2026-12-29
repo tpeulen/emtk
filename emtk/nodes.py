@@ -100,6 +100,7 @@ from __future__ import annotations
 import math
 import typing
 
+from . import boxes as _boxes
 from . import im
 from .im_core import hold_open
 
@@ -454,6 +455,8 @@ class Style:
         #: as the editor begins; :func:`style_colors_dark` / :func:`style_colors_light`
         #: choose one for good and turn this off.
         self.follow_theme: bool = True
+        #: The corners the theme gave the nodes; another value is the application's own.
+        self._theme_corner: float = self.node_corner_rounding
         self._theme_seen: tuple | None = None
         self.colors: dict = dict(_DARK)
         sync_theme(self)
@@ -467,12 +470,16 @@ def sync_theme(style: "Style") -> None:
 
     # what the palette is made of, so that another theme is noticed and nothing is made per frame
     seen = (_emtk_style.METRICS["panel_headers"], _emtk_style.WINDOW_BG, _emtk_style.PLOT_BG,
-            _emtk_style.PANEL_HEADER, _emtk_style.CHECK_MARK)
+            _emtk_style.PANEL_HEADER, _emtk_style.CHECK_MARK, _emtk_style.METRICS["area_rounding"])
     if seen != style._theme_seen:
         dark = _emtk_style.is_dark(_emtk_style.WINDOW_BG)
         style.colors = dict(_DARK if dark else _LIGHT)
         if seen[0]:
             style.colors.update(_theme_colours(_emtk_style))
+        corner = _boxes.corner(4.0, "area_rounding")
+        if style.node_corner_rounding == style._theme_corner:
+            style.node_corner_rounding = corner
+        style._theme_corner = corner
         style._theme_seen = seen
 
 
@@ -1800,7 +1807,7 @@ def _draw_square(ctx: EditorContext, draw, node: _Node, colour: tuple) -> None:
     zoom = ctx.canvas.zoom
     x0, y0, x1, y1 = node.rect
     half = (x1 - x0) * 0.5
-    rounding = min(3.0 * zoom, half * 0.4)
+    rounding = min(_boxes.corner(3.0) * zoom, half * 0.4)
     draw.add_rect_filled((x0, y0), (x1, y1), _shade(colour, 0.8), rounding)
     draw.add_rect_filled((x0, y0), (x1, y0 + half), colour, rounding)
 
@@ -1931,7 +1938,7 @@ def _draw_node_label(ctx: EditorContext, draw, node: _Node,
     y = centre[1] + radius + style.node_label_gap * zoom
     draw.add_rect_filled(
         (x - pad_x, y - pad_y), (x + width + pad_x, y + height + pad_y),
-        style.colors[Col.NODE_LABEL_PLATE], 2.0,
+        style.colors[Col.NODE_LABEL_PLATE], _boxes.corner(2.0),
     )
     draw.add_text((x, y), style.colors[Col.NODE_LABEL], text)
 
@@ -3638,8 +3645,9 @@ def _draw_mini_map(ctx: EditorContext) -> None:
     x, y, width, height = _mini_map_box(ctx, box)
 
     draw.add_rect_filled((x, y), (x + width, y + height),
-                         style.colors[Col.MINI_MAP_BACKGROUND], 4.0)
-    draw.add_rect((x, y), (x + width, y + height), style.colors[Col.MINI_MAP_OUTLINE], 4.0)
+                         style.colors[Col.MINI_MAP_BACKGROUND], _boxes.corner(4.0, "area_rounding"))
+    draw.add_rect((x, y), (x + width, y + height), style.colors[Col.MINI_MAP_OUTLINE],
+                  _boxes.corner(4.0, "area_rounding"))
     if bounds is None:
         return
 

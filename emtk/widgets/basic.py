@@ -432,7 +432,8 @@ class Table:
             sort_mark = " ▴" if (self.sort_col == idx and self.sort_ascending) else (" ▾" if self.sort_col == idx else "")
             p.text(col_x + 3.0, y, max(cw - 6.0, 1.0), header_h,
                    ALIGN_VCENTER | ALIGN_LEFT,
-                   fit_text(p, f"{head}{sort_mark}", cw - 6.0), _style.TABLE_HEADER_TEXT, bold=True)
+                   fit_text(p, f"{head}{sort_mark}", cw - 6.0, bold=True), _style.TABLE_HEADER_TEXT,
+                   bold=True)
             boxes.frame(p, col_x, y, cw, header_h, _style.BORDER, None)
             col_x += cw
 

@@ -37,6 +37,7 @@ from collections.abc import Sequence
 from . import boxes
 from . import im_core as _core
 from . import im_widgets as _w
+from . import style as _style
 from .i18n import tr
 from .keys import KEY_ESCAPE
 
@@ -73,7 +74,11 @@ class DialogWindow:
     """
 
     HEADER_H = 16.0
-    PADDING = 8.0
+
+    @property
+    def PADDING(self) -> float:  # noqa: N802 - a measure of the window, as HEADER_H is
+        """The room between the edge of the window and its content, as the theme has it."""
+        return float(_style.METRICS["dialog_padding"])
 
     def __init__(self, title: str, size: Sequence[float] = (420.0, 300.0),
                  pos: Sequence[float] | None = None, key: str = "",

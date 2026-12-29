@@ -393,7 +393,7 @@ class CollapsingHeader:
             room = max(room - h, 1.0)
         p.push_clip(x, y, w, h)
         p.text(x + 4.0, y, room, h, ALIGN_LEFT | ALIGN_VCENTER,
-               style.fit_text(p, f"{arrow}{self.label}", room), style.TEXT, bold=True)
+               style.fit_text(p, f"{arrow}{self.label}", room, bold=True), style.TEXT, bold=True)
         if self.closable:
             btn_x, btn_y, btn_w, btn_h = self.close_box(x, y, w, h)
             boxes.frame(p, btn_x, btn_y, btn_w, btn_h, style.BORDER, style.BUTTON)

@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import pytest
 
-from emtk import font_render, fonts, type_scale
+from emtk import font_render, fonts, style, theme, type_scale
 from emtk.app import ControlSurface
+from emtk.pil_painter import PilPainter
 
 
 @pytest.fixture(autouse=True)
@@ -41,6 +42,51 @@ def test_defaults_are_the_type_scale_as_it_was():
     assert type_scale.text_font("code")["family"] == type_scale.CODE_FAMILY
 
 
+# -- weight ------------------------------------------------------------------------ #
+@pytest.mark.parametrize("name", ["dark", "light", "dark_orange"])
+def test_a_round_theme_sets_the_interface_bold_and_the_prose_regular(name):
+    theme.apply_stylesheet(name)
+    plain = font_render.font_spec(None)
+    assert plain.family == "Inter" and plain.bold
+    assert font_render.font_spec({"size": 12.0}).bold, "another size of the same face"
+    assert not font_render.font_spec({"family": "monospace"}).bold, "a face somebody chose"
+    assert type_scale.text_font("ui")["bold"] and type_scale.text_font("h2")["bold"]
+    assert not type_scale.text_font("body")["bold"] and not type_scale.text_font("code")["bold"]
+    theme.apply_theme("classic_dark")
+    assert not font_render.font_spec(None).bold and not type_scale.text_font("ui")["bold"]
+
+
+def test_the_weight_the_user_chose_wins_over_the_theme():
+    theme.apply_theme("dark")
+    before = fonts.generation()
+    fonts.update(ui={"bold": False})
+    assert not font_render.font_spec(None).bold and fonts.generation() > before
+    theme.apply_theme("light")
+    assert not font_render.font_spec(None).bold
+    theme.apply_theme("classic_dark")
+    fonts.update(ui={"bold": True})
+    assert font_render.font_spec(None).bold
+    assert PilPainter(80, 30)._font_bold, "a new painter begins in it, in the baked face too"
+    fonts.update(ui={"bold": None})
+    assert not font_render.font_spec(None).bold, "as the theme"
+
+
+def test_text_is_measured_in_the_weight_it_is_drawn_in():
+    theme.apply_theme("dark")
+    title = "Distance width"
+    widths = {}
+    for bold in (False, True):
+        fonts.update(ui={"bold": bold})
+        widths[bold] = PilPainter(200, 30).text_width(title)
+    assert widths[True] > widths[False]
+    fonts.update(ui={"bold": False})
+    painter = PilPainter(200, 30)
+    room = (widths[False] + widths[True]) / 2.0
+    assert style.fit_text(painter, title, room) == title
+    assert style.fit_text(painter, title, room, bold=True) != title, "a bold header is wider"
+    assert painter.text_width(title) == widths[False], "and the font is as it was"
+
+
 # -- persistence ---------------------------------------------------------------- #
 def test_round_trip_through_a_plain_dict():
     fonts.update(
@@ -54,6 +100,7 @@ def test_round_trip_through_a_plain_dict():
     )
     data = fonts.config().to_dict()
     assert all(isinstance(v, (dict, str, float, bool, list)) for v in data.values())
+    assert data["ui"]["bold"] is None and data["heading"]["bold"] is True
     assert fonts.FontConfig.from_dict(data) == fonts.config()
 
 

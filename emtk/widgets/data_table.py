@@ -231,7 +231,7 @@ from ..keys import (
     mac_behaviors,
 )
 from ..layout import Fill
-from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Painter, fill_convex
+from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Painter, bold_font, fill_convex
 from ..script_text import draw_script_text, script_width
 from ..style import fit_text
 from .basic import ScrollBar, TextInput
@@ -1349,8 +1349,9 @@ class DataTable:
         for column in self.wanted_columns():
             # The cell margins (pad each side), a little air, and room for the
             # sort mark only on the column that carries it.
-            mark = p.text_width("▴ ") if column.key == self.sort_key_name else 0.0
-            widest = p.text_width(column.shown_title()) + pad * 2.0 + 2.0 + mark
+            with bold_font(p):
+                mark = p.text_width("▴ ") if column.key == self.sort_key_name else 0.0
+                widest = p.text_width(column.shown_title()) + pad * 2.0 + 2.0 + mark
             self._title_w[column.key] = widest
             numeric = False
             for index in rows:
@@ -1371,14 +1372,15 @@ class DataTable:
         self._fitted_for = self._fit_token()
 
     def _fit_token(self) -> tuple:
-        """What fitted widths depend on: the rows, and the language the headers are drawn in.
+        """What fitted widths depend on: the rows, the language the headers are drawn in, the font.
 
         A language switch re-measures a fitted table, or its translated headers
         (usually longer than the English) stay squeezed into the old widths.
         """
+        from .. import fonts
         from ..i18n import generation
 
-        return (self.revision, generation())
+        return (self.revision, generation(), fonts.generation())
 
     def scroll_columns(self, steps: int) -> None:
         """Move the leftmost column by *steps* (positive is right)."""
@@ -1519,7 +1521,8 @@ class DataTable:
             title = (f"{mark} {shown}" if right else f"{shown} {mark}") if mark else shown
             p.text(col_x + self.CELL_PAD_X, cursor, max(width - self.CELL_PAD_X * 2.0, 1.0), header_h,
                    ALIGN_VCENTER | (ALIGN_RIGHT if right else ALIGN_LEFT),
-                   fit_text(p, title, width - self.CELL_PAD_X * 2.0), _style.TABLE_HEADER_TEXT, bold=True)
+                   fit_text(p, title, width - self.CELL_PAD_X * 2.0, bold=True), _style.TABLE_HEADER_TEXT,
+                   bold=True)
             if position:
                 p.fill_rect(col_x, cursor + 3.0, 1.0, header_h - 6.0, _style.BORDER)
             col_x += width

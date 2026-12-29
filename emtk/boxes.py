@@ -14,12 +14,20 @@ from functools import lru_cache
 from . import style as _style
 from .painter import fill_convex, line, polyline
 
-__all__ = ["ALL", "BOTTOM", "LEFT", "RIGHT", "TOP", "fill", "frame", "grip", "outline", "part", "popup",
+__all__ = ["ALL", "BOTTOM", "LEFT", "RIGHT", "TOP", "corner", "fill", "frame", "grip", "outline", "part", "popup",
            "row", "rounded_points", "shadow"]
 
 _TL, _TR, _BL, _BR, _NONE = 1 << 4, 1 << 5, 1 << 6, 1 << 7, 1 << 8
 TOP, BOTTOM, LEFT, RIGHT = _TL | _TR, _BL | _BR, _TL | _BL, _TR | _BR
 ALL = TOP | BOTTOM
+
+
+def corner(most: float, measure: str = "frame_rounding") -> float:
+    """The corner radius of a small thing drawn on another -- the ground of inline code, a button
+    in a title bar, a note on a plot: that of the theme, *most* at the most. A theme with square
+    corners leaves such a thing its *most*."""
+    rounding = _style.METRICS[measure]
+    return min(most, rounding) if rounding > 0.0 else most
 
 
 @lru_cache(maxsize=64)

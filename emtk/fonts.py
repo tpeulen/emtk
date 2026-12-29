@@ -48,6 +48,10 @@ A size of ``0`` means *follow*: ``ui`` follows :data:`emtk.font.DEFAULT_FONT_PT`
 (or ``$EMTK_FONT_PT``); ``code``, ``prose`` and ``math`` follow the interface
 size; ``heading`` and ``caption`` follow ``prose`` by their steps of the scale.
 
+A weight is ``True`` (bold), ``False`` (regular) or ``None``: as the theme sets the interface
+(:data:`emtk.style.METRICS` ``bold_text``), which is the default of ``ui``. Without a theme's
+say, headings are bold and everything else is regular.
+
 Families
 --------
 A family is a name (``"Menlo"``), a generic (``"theme"`` -- the interface
@@ -91,6 +95,7 @@ __all__ = [
     "zoom",
     "oversample",
     "antialias",
+    "role_bold",
     "role_family",
     "set_theme_faces",
     "theme_family",
@@ -131,20 +136,20 @@ class RoleFont:
         A family, a generic, or a comma-separated fallback chain.
     size : float
         Points; ``0`` follows (see the module docstring).
-    bold : bool
-        Weight: bold or regular.
+    bold : bool or None
+        Weight: bold, regular, or ``None``, as the theme has it for the role.
     """
 
     family: str = "monospace"
     size: float = 0.0
-    bold: bool = False
+    bold: bool | None = False
 
     def to_dict(self) -> dict:
         """``{"family", "size", "bold"}``."""
         return {
             "family": self.family,
             "size": float(self.size),
-            "bold": bool(self.bold),
+            "bold": None if self.bold is None else bool(self.bold),
         }
 
     @classmethod
@@ -161,7 +166,7 @@ class RoleFont:
         size = 0.0 if size <= 0 else min(MAX_PT, max(MIN_PT, size))
         bold = data.get("bold", default.bold)
         return cls(
-            family.strip(), size, bold if isinstance(bold, bool) else default.bold
+            family.strip(), size, bold if bold is None or isinstance(bold, bool) else default.bold
         )
 
 
@@ -174,24 +179,28 @@ def _number(value: Any, default: float) -> float:
 
 
 def _default_ui() -> RoleFont:
-    return RoleFont("theme", 0.0)
+    return RoleFont("theme", 0.0, None)
 
 
 #: What the generic families ``theme`` and ``prose`` stand for in the theme in effect
 #: (:func:`set_theme_faces`); an empty prose face is the list of :mod:`emtk.font_render`.
 _theme_faces = {"theme": "monospace", "prose": ""}
+#: Whether the theme in effect sets the interface bold.
+_theme_bold = False
 
 
-def set_theme_faces(ui: str, prose: str = "") -> None:
+def set_theme_faces(ui: str, prose: str = "", bold: bool = False) -> None:
     """Set the faces of the interface and of running text as a theme has them (:mod:`emtk.theme`).
 
     They hold for every role whose family is ``theme`` (the interface's default) or ``prose``;
-    a role with another family is the user's choice and keeps it.
+    a role with another family is the user's choice and keeps it. *bold* is the weight of the
+    interface where the user chose none.
     """
-    global _generation
+    global _generation, _theme_bold
     faces = {"theme": ui.strip() or "monospace", "prose": prose.strip()}
-    if faces != _theme_faces:
+    if faces != _theme_faces or bool(bold) != _theme_bold:
         _theme_faces.update(faces)
+        _theme_bold = bool(bold)
         invalidate_caches()
         _generation += 1
 
@@ -386,6 +395,14 @@ def role_family(role: str) -> str:
     return theme_family(_config.role(role).family)
 
 
+def role_bold(role: str) -> bool:
+    """Whether *role* is set bold: the user's choice, else the theme's."""
+    chosen = _config.role(role).bold
+    if chosen is not None:
+        return bool(chosen)
+    return _theme_bold if role == "ui" else role == "heading"
+
+
 def role_size_pt(role: str) -> float:
     """The size *role* is drawn at, in emtk points, with ``0`` resolved.
 
@@ -418,7 +435,7 @@ def role_font(role: str) -> dict:
     return {
         "family": family,
         "size": _baked_pt() * role_size_pt(role) / float(ui_font_pt()),
-        "bold": bool(cfg.bold),
+        "bold": role_bold(role),
     }
 
 

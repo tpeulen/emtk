@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from .. import im
+from .. import boxes as _boxes
 from .. import style as _style
 from ..i18n import tr
 from ..im_core import Col, get_current_context
@@ -784,7 +785,7 @@ def draw_inline(
                 if pressed and on_link:
                     on_link(run.target)
             if run.code:
-                ctx.draw.add_rect_filled((x0, y + 1), (x0 + rw, y + line_h - 1), _style.CODE_INLINE_BG, 3.0)
+                ctx.draw.add_rect_filled((x0, y + 1), (x0 + rw, y + line_h - 1), _style.CODE_INLINE_BG, _boxes.corner(3.0))
             fr, fb = font_for(run)
             push_font(face((fr, fb)))
             if run.target:
@@ -1080,7 +1081,7 @@ def render_markdown(
             im.indent(6.0)
             _tw, th = im.calc_text_size(block.text, wrap_width=max(1.0, im.get_content_region_avail()[0]))
             get_current_context().draw.add_rect_filled((x0, y0 - 3.0), (x0 + avail_w, y0 + th + 3.0),
-                                                       _style.CODE_BG, 3.0)
+                                                       _style.CODE_BG, _boxes.corner(3.0))
             im.text_wrapped(block.text)
             im.unindent(6.0)
             im.dummy(0.0, 2.0)

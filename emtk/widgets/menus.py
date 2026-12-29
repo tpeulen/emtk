@@ -80,7 +80,7 @@ from ..keys import (
     KEY_RETURN,
     KEY_UP,
 )
-from ..painter import ALIGN_HCENTER, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Painter
+from ..painter import ALIGN_HCENTER, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Painter, bold_font
 from .text_field import TextField
 
 __all__ = [
@@ -441,7 +441,9 @@ def _panel_metrics(
         if entry.shortcut:
             shortcut_w = max(shortcut_w, p.text_width(entry.shortcut))
     content = _columns_width(label_w + _icon_column(p, entries), shortcut_w, mark_w)
-    width = max(content, p.text_width(tr(title))) + 2.0 * _pad()
+    with bold_font(p):
+        title_w = p.text_width(tr(title)) if title else 0.0
+    width = max(content, title_w) + 2.0 * _pad()
     height = title_h + 2.0 * _pad() + sum(
         row_h * SEPARATOR_SCALE if entry is None else row_h for entry in entries
     )
@@ -533,7 +535,7 @@ def _paint_panel(
     if title:
         p.text(x + _pad(), y + _pad(), max(w - 2.0 * _pad(), 1.0), row_h,
                ALIGN_VCENTER | ALIGN_LEFT,
-               style.fit_text(p, tr(title), w - 2.0 * _pad()), style.VALUE, bold=True)
+               style.fit_text(p, tr(title), w - 2.0 * _pad(), bold=True), style.VALUE, bold=True)
 
     p.push_clip(x, y + _pad() + title_h, w, max(h - 2.0 * _pad() - title_h, 0.0))
     try:
@@ -1620,7 +1622,8 @@ class Popup:
         if self.title:
             p.text(pos_x + _pad(), pos_y + _pad(), max(width - 2.0 * _pad(), 1.0), row_h,
                    ALIGN_VCENTER | ALIGN_LEFT,
-                   style.fit_text(p, tr(self.title), width - 2.0 * _pad()), style.VALUE, bold=True)
+                   style.fit_text(p, tr(self.title), width - 2.0 * _pad(), bold=True), style.VALUE,
+                   bold=True)
         p.push_clip(*view)
         try:
             for entry, rect in self._rows:

@@ -870,6 +870,23 @@ def painter_font(p: "Painter", font, size: float = 0.0):
         set_font(p, *previous)
 
 
+@contextmanager
+def bold_font(p: "Painter"):
+    """Draw and measure the block in the bold cut of the font in force."""
+    from .fonts import role_bold  # noqa: PLC0415
+
+    font, size = current_font(p)
+    if font is None and role_bold("ui"):
+        yield
+        return
+    if isinstance(font, dict):
+        font = {**font, "bold": True}
+    elif font is None or isinstance(font, str):
+        font = {"family": font, "bold": True} if font else {"bold": True}
+    with painter_font(p, font, size):
+        yield
+
+
 def clip_depth(p: "Painter"):
     """How many clips are pushed on *p*, or ``None`` for a painter that does not tell."""
     for name in ("_clips", "clips"):
@@ -882,13 +899,13 @@ def clip_depth(p: "Painter"):
 def adopt_interface_font(p: "Painter") -> None:
     """Point a new painter at the configured interface face (:mod:`emtk.fonts` ``ui`` role).
 
-    The default, ``monospace``, is the baked face every painter starts in, so
-    nothing happens; any other face is selected once here, and every font
-    without a family (``set_font(None)``, ``{"bold": True}``) resolves to it.
+    ``monospace`` in the regular weight is the baked face every painter starts in,
+    so nothing happens; any other is selected once here, and every font
+    without a family (``set_font(None)``, ``{"size": 12}``) resolves to it.
     """
-    from .fonts import role_family  # noqa: PLC0415
+    from .fonts import role_bold, role_family  # noqa: PLC0415
 
-    if role_family("ui").strip().casefold() == "monospace":
+    if role_family("ui").strip().casefold() == "monospace" and not role_bold("ui"):
         return
     try:
         set_font(p, None)

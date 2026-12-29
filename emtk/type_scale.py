@@ -193,7 +193,7 @@ def text_font(role: str = "body", *, bold: bool | None = None,
     role : str
         A key of :data:`ROLES`.
     bold : bool, optional
-        Headings are bold by default, everything else regular.
+        Headings are bold by default, the interface as the theme has it, the rest regular.
     family : str, optional
         Overrides the role's face (prose: :data:`PROSE_FAMILY`; code:
         :data:`CODE_FAMILY`).
@@ -204,11 +204,11 @@ def text_font(role: str = "body", *, bold: bool | None = None,
     from . import fonts  # noqa: PLC0415
 
     size = size_pt(role) * float(zoom)
-    configured = fonts.config().role(_FONT_ROLE.get(role, "prose"))
+    font_role = _FONT_ROLE.get(role, "prose")
     if bold is None:
-        bold = configured.bold
+        bold = fonts.role_bold(font_role)
     if family is None:
-        family = configured.family
+        family = fonts.config().role(font_role).family
         # a configured face that is not installed must not stop a page drawing
         from .font_render import family_available  # noqa: PLC0415
 

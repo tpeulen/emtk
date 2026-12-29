@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from emtk import im
+from emtk import im, style, theme
 from emtk.app import ImApp
 from emtk.docking import MIN_TILE, DockManager, Region, Split, tile_grid
 from emtk.events import CONTROL_MODIFIER, LEFT_BUTTON, RIGHT_BUTTON, SHIFT_MODIFIER
@@ -203,6 +203,38 @@ def test_tabbed_docks_every_child_in_the_workspace():
     assert docks.docked("center") == ["a", "b", "c"]
     assert not docks.window("b").minimized
     assert docks.floating() == []
+
+
+@pytest.mark.parametrize("look", ["dark", "light"])
+def test_the_tabs_stand_beside_the_buttons_of_the_tool_bar(look):
+    theme.apply_theme(look)
+    host = Host(make())
+    docks = host.docks
+    free = docks.floating_bounds()
+    docks.tab_workspace()
+    host.frame()
+    host.frame()
+    tabs = [rect for _key, rect in docks._tab_rects["center"]]
+    buttons = list(docks._workspace_buttons.values())
+    assert len(tabs) == 3 and len(buttons) == 4
+    assert max(x + w for x, _y, w, _h in tabs) < min(x for x, _y, _w, _h in buttons)
+    assert max(y for _x, y, _w, _h in tabs) < buttons[0][1] + buttons[0][3], "one row"
+    assert docks.floating_bounds() == pytest.approx(free), "the tabs take no height of their own"
+    content = docks.window(docks.active_tab("center")).content
+    assert content[1] == pytest.approx(free[1] + style.METRICS["dock_padding"])
+    host.click(*host.text("Cascade"))
+    assert docks.active_tab("center") is None, "the buttons are over the strip, not under it"
+
+
+def test_a_narrow_workspace_keeps_its_tabs_in_a_row_of_their_own():
+    theme.apply_theme("dark")
+    host = Host(make(), (0.0, 0.0, 520.0, 500.0))
+    host.docks.tab_workspace()
+    host.frame()
+    host.frame()
+    tab = host.docks._tab_rects["center"][0][1]
+    button = host.docks._workspace_buttons["tile"]
+    assert tab[1] >= button[1] + button[3]
 
 
 def test_the_toolbar_buttons_tile_cascade_and_tab():

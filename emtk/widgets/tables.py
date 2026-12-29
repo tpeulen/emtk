@@ -63,7 +63,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from .. import boxes, style
-from ..painter import ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Colour, Painter
+from ..painter import ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Colour, Painter, bold_font
 from .basic import ScrollBar
 
 __all__ = [
@@ -628,9 +628,10 @@ class DataTable:
             if index < len(row):
                 widest = max(widest, p.text_width(str(row[index])))
         if not column.no_header_width and self.show_headers:
-            head = p.text_width(column.name)
-            if column.sort_order != -1 or (self.sortable and not column.no_sort_effective):
-                head += p.text_width(" ▴")
+            with bold_font(p):
+                head = p.text_width(column.name)
+                if column.sort_order != -1 or (self.sortable and not column.no_sort_effective):
+                    head += p.text_width(" ▴")
             widest = max(widest, head)
         if (
             column.is_fixed()
@@ -1421,7 +1422,7 @@ class DataTable:
             room,
             header_h,
             ALIGN_VCENTER | ALIGN_LEFT,
-            style.fit_text(p, column.name, room),
+            style.fit_text(p, column.name, room, bold=True),
             style.GOLD,
             bold=True,
         )

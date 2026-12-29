@@ -23,7 +23,7 @@ import re
 from pathlib import Path
 from typing import Any, Callable
 
-from emtk import im
+from emtk import boxes, im
 from emtk import style as _style
 from emtk.dialog_window import DialogWindow
 from emtk.i18n import mark, tr
@@ -485,7 +485,7 @@ class EmTkGuidedTour:
                 (tx - 3.0, ty - 3.0),
                 (tx + tw + 3.0, ty + th + 3.0),
                 BORDER_GREEN,
-                rounding=4.0,
+                rounding=boxes.corner(4.0),
                 thickness=2.5,
             )
 
@@ -510,17 +510,18 @@ class EmTkGuidedTour:
             (cx, cy),
             (cx + card_w, cy + card_h),
             _style.CARD_BG,
-            rounding=8.0,
+            rounding=boxes.corner(8.0, "window_rounding"),
         )
         ctx.draw.add_rect(
             (cx, cy),
             (cx + card_w, cy + card_h),
             BORDER_BLUE,
-            rounding=8.0,
+            rounding=boxes.corner(8.0, "window_rounding"),
             thickness=1.5,
         )
 
-        ctx.draw.add_rect_filled((cx + 1.0, cy + 1.0), (cx + card_w - 1.0, cy + 7.0), (60, 90, 160, 200), rounding=3.0)
+        ctx.draw.add_rect_filled((cx + 1.0, cy + 1.0), (cx + card_w - 1.0, cy + 7.0), (60, 90, 160, 200),
+                                 rounding=boxes.corner(3.0, "window_rounding"))
         ctx.draw.add_text((cx + card_w - 128.0, cy + 8.0), _style.DIM, tr("drag here to move", domain="emtk"))
 
         # 4. Content Area with Native Word Wrapping

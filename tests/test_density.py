@@ -6,9 +6,13 @@ rows as close as Blender's or closer, every pixel of a column of fields a target
 
 from __future__ import annotations
 
+import ast
+import pathlib
+from types import SimpleNamespace
+
 import pytest
 
-from emtk import im, implot, implot3d, style, theme
+from emtk import boxes, im, implot, implot3d, style, theme, view_form
 from emtk.app import ImApp
 from emtk.docking import DockManager, Region, Split
 from emtk.events import LEFT_BUTTON
@@ -18,9 +22,12 @@ from emtk.widgets import menus
 ROUND = ("dark", "light")
 #: The measures of density. Every theme of the round look has the same ones.
 DENSITY = ("frame_padding", "item_spacing", "item_inner_spacing", "touch_extra_padding", "indent",
-           "group_spacing", "rule_padding", "window_padding", "dock_padding", "dock_gap",
-           "scrollbar_size", "menu_padding", "tooltip_padding", "cell_padding", "plot_padding",
-           "plot_label_padding", "legend_padding", "legend_inner_padding")
+           "column_spacing", "form_columns", "group_spacing", "rule_padding", "window_padding",
+           "dock_padding", "dock_gap", "scrollbar_size", "dialog_padding", "menu_padding",
+           "tooltip_padding", "cell_padding", "plot_padding", "plot_label_padding", "legend_padding",
+           "legend_inner_padding")
+CORNERS = ("frame_rounding", "grab_rounding", "tab_rounding", "row_rounding", "window_rounding",
+           "area_rounding")
 
 
 @pytest.fixture(params=ROUND + ("classic_dark", "classic_light"))
@@ -48,6 +55,120 @@ def test_all_round_themes_and_their_tints_are_equally_dense():
     for name in theme.available_stylesheets():
         theme.apply_stylesheet(name)
         assert {k: style.METRICS[k] for k in DENSITY} == wanted, name
+
+
+# --------------------------------------------------------------------------- #
+# Corners
+# --------------------------------------------------------------------------- #
+def test_corners_are_a_pixel_or_two_and_three_for_what_lies_over_others(round_look):
+    small = [style.METRICS[name] for name in CORNERS[:4]]
+    large = [style.METRICS[name] for name in CORNERS[4:]]
+    assert 0.0 < min(small) and max(small) <= 2.0 < min(large) and max(large) <= 3.0
+
+
+def test_the_classic_themes_are_square():
+    theme.apply_theme("classic_light")
+    assert not any(style.METRICS[name] for name in CORNERS)
+
+
+def test_a_small_mark_has_the_corners_of_the_theme_or_its_own_in_a_square_one(round_look):
+    assert boxes.corner(8.0) == style.METRICS["frame_rounding"]
+    assert boxes.corner(8.0, "window_rounding") == style.METRICS["window_rounding"]
+    assert boxes.corner(1.0) == 1.0, "never rounder than it asks for"
+    theme.apply_theme("classic_dark")
+    assert boxes.corner(3.0) == 3.0
+
+
+#: Where the radius of a box stands in a call.
+RADIUS = {"add_rect": 3, "add_rect_filled": 3, "fill": 6, "outline": 6}
+
+
+def test_no_box_is_drawn_with_a_corner_of_its_own():
+    """A radius over two pixels written into the drawing code escapes the theme."""
+    found = []
+    root = pathlib.Path(style.__file__).parent
+    for path in sorted(root.rglob("*.py")):
+        if "demo" in path.name:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "attr", "")
+            if name not in RADIUS:
+                continue
+            radius = next((k.value for k in node.keywords if k.arg == "rounding"), None)
+            if radius is None and len(node.args) > RADIUS[name]:
+                radius = node.args[RADIUS[name]]
+            if isinstance(radius, ast.Constant) and isinstance(radius.value, (int, float)) \
+                    and radius.value > 2.0:
+                found.append(f"{path.relative_to(root)}:{node.lineno}")
+    assert not found
+
+
+# --------------------------------------------------------------------------- #
+# Forms
+# --------------------------------------------------------------------------- #
+class Form(ImApp):
+    """A form of short numbers, a path and some check boxes, one to a line in its spec."""
+
+    SPEC = {"sections": [
+        *({"type": "value", "attr": name, "label": name.title(), "kind": "float", "width": 80}
+          for name in ("start", "stop", "step", "offset")),
+        {"type": "value", "attr": "path", "label": "Path", "kind": "str"},
+        *({"type": "toggle", "attr": name, "label": name.title()} for name in ("log", "grid", "fit")),
+    ]}
+
+    def __init__(self):
+        self.model = SimpleNamespace(start=0.0, stop=1.0, step=0.1, offset=0.0, path="a", log=True,
+                                     grid=False, fit=True)
+        self.form = view_form.FormState()
+        super().__init__(self.gui)
+        self.io.wall_clock = False
+
+    def gui(self):
+        im.begin("form")
+        view_form.draw_form(self.SPEC, self.model, self.form)
+        im.end()
+
+    def rows(self, driver) -> list:
+        """The names in each line, from above, and from the left in a line."""
+        driver.frame(3)
+        lines: dict = {}
+        for name, box in self.form.rects.items():
+            if "." not in name:
+                lines.setdefault(round(box[1]), []).append((box[0], name))
+        return [[name for _, name in sorted(line)] for _, line in sorted(lines.items())]
+
+
+def test_short_fields_fill_a_wide_form_and_keep_their_order(round_look):
+    app = Form()
+    assert app.rows(Driver(app, (460, 300))) == [
+        ["start", "stop", "step"], ["offset"], ["path"], ["log", "grid", "fit"]]
+    assert app.rows(Driver(app, (300, 300))) == [
+        ["start", "stop"], ["step", "offset"], ["path"], ["log", "grid", "fit"]]
+    assert app.rows(Driver(app, (150, 300)))[:5] == [["start"], ["stop"], ["step"], ["offset"], ["path"]]
+    first = {name: app.form.rects[name][0] for name in ("start", "step", "path")}
+    app.rows(Driver(app, (300, 300)))
+    first = {app.form.rects[name][0] for name in ("start", "step", "path")}
+    assert len(first) == 1, "the fields of a form begin at one place"
+
+
+def test_fields_beside_each_other_do_not_overlap_and_stay_in_the_form(round_look):
+    for width in range(140, 700, 40):
+        app = Form()
+        driver = Driver(app, (width, 300))
+        app.rows(driver)
+        boxes_ = [box for name, box in app.form.rects.items() if "." not in name]
+        for i, one in enumerate(boxes_):
+            assert one[0] + one[2] <= width, width
+            for other in boxes_[i + 1:]:
+                assert (one[0] + one[2] <= other[0] + 0.1 or other[0] + other[2] <= one[0] + 0.1
+                        or one[1] + one[3] <= other[1] + 0.1 or other[1] + other[3] <= one[1] + 0.1)
+
+
+def test_a_classic_form_has_the_lines_of_its_spec():
+    app = Form()
+    assert all(len(row) == 1 for row in app.rows(Driver(app, (700, 300))))
 
 
 # --------------------------------------------------------------------------- #

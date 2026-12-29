@@ -413,12 +413,21 @@ METRICS: dict = {
     #: A folding section has a bar of its own colour (``PANEL_HEADER``) with an open arrow head,
     #: instead of a button with a ``v``.
     "panel_headers": False,
+    #: The interface -- captions, labels, tabs, menus, fields -- is set in the bold face of its
+    #: family. The font settings of the user (:mod:`emtk.fonts`, ``ui``) come first.
+    "bold_text": False,
     #: How far beyond its box a control is still hit, left and right, above and below; between two
     #: controls the one before has it. With the spacing of the rows no line between two is dead.
     "touch_extra_padding": (0.0, 0.0),
     #: How far :func:`emtk.im.indent` and the lines below a tree node are set in; ``0``: as far as
     #: a square field is wide with its padding.
     "indent": 0.0,
+    #: The room between the columns of a form, a field and the caption beside it; ``0``: the spacing
+    #: between two controls.
+    "column_spacing": 0.0,
+    #: The fields of a fixed width that stand in one line of a form whose spec asks for one to a
+    #: line, where there is room for them.
+    "form_columns": 1,
     #: What :func:`emtk.im.spacing` leaves between two groups of rows, besides the spacing of the rows.
     "group_spacing": 0.0,
     #: The room above and below a rule (:func:`emtk.im.separator`), besides the spacing of the rows.
@@ -431,7 +440,9 @@ METRICS: dict = {
     "dock_gap": 4.0,
     #: The scroll bar of a region, of a list and of a table.
     "scrollbar_size": 8.0,
-    #: The room inside a menu or a list that opens, and inside a tooltip.
+    #: The room inside a dialog (:class:`emtk.dialog_window.DialogWindow`), inside a menu or a list
+    #: that opens, and inside a tooltip.
+    "dialog_padding": 8.0,
     "menu_padding": 6.0,
     "tooltip_padding": 6.0,
     #: The cells of a table: left and right of the text, above and below it.
@@ -706,7 +717,7 @@ def check_mark(p, x: float, y: float, side: float, colour: Colour) -> None:
                  (x + side - pad, y + pad * 1.1)], max(side * 0.125, 1.5), colour)
 
 
-def fit_text(p, label: str, room: float) -> str:
+def fit_text(p, label: str, room: float, bold: bool = False) -> str:
     """``label`` shortened with an ellipsis until it fits ``room``: :func:`elide` with a painter.
 
     The painter clips nothing by itself, so a caption wider than its column is
@@ -721,12 +732,19 @@ def fit_text(p, label: str, room: float) -> str:
         The text.
     room : float
         Width available.
+    bold : bool
+        Whether the text is drawn bold, and so measured.
 
     Returns
     -------
     str
         The text, or as much of it as fits.
     """
+    if bold:
+        from .painter import bold_font  # noqa: PLC0415
+
+        with bold_font(p):
+            return elide(p.text_width, label, room)
     return elide(p.text_width, label, room)
 
 

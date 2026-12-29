@@ -32,7 +32,8 @@ What it reaches
   as the theme before gave them. A measure that an application set itself stays;
 - a text editor without an assigned palette, ImPlot's automatic colours, and the button
   roles (:data:`emtk.style.BUTTON_ROLES`);
-- the interface and prose faces, unless the user chose one (:mod:`emtk.fonts`).
+- the interface and prose faces and the weight of the interface (``bold_text``), unless the
+  user chose their own (:mod:`emtk.fonts`).
 
 An application keeps colours of its own (a plot's data colours) and listens with
 :func:`on_change` for what it must re-read.
@@ -359,33 +360,37 @@ LIGHT: dict[str, tuple] = {
 CLASSIC_METRICS: dict = dict(_style.METRICS)
 METRICS: dict = {
     **CLASSIC_METRICS,
-    "frame_rounding": 4.0,
-    "grab_rounding": 4.0,
-    "window_rounding": 6.0,
-    "area_rounding": 6.0,
-    "tab_rounding": 5.0,
+    # Corners just off square: a pixel or two that do not eat into a caption or a cell.
+    "frame_rounding": 2.0,
+    "grab_rounding": 2.0,
+    "window_rounding": 3.0,
+    "area_rounding": 3.0,
+    "tab_rounding": 2.0,
     "check_size": 0.8,
-    "row_rounding": 3.0,
+    "row_rounding": 1.0,
     "window_border_size": 1.0,
     # Compact: with Inter at the usual size a field is 17 high and its row 18, all of which is hit
     # (a row of Blender's is 20 high, or 22 with the gap, for text of the same size).
-    "frame_padding": (5.0, 2.05),
-    "item_spacing": (4.0, 1.0),
-    "item_inner_spacing": (4.0, 1.0),
+    "frame_padding": (4.0, 2.05),
+    "item_spacing": (3.0, 1.0),
+    "item_inner_spacing": (3.0, 1.0),
     "touch_extra_padding": (0.0, 1.0),
     "indent": 14.0,
+    "column_spacing": 8.0,
+    "form_columns": 3,
     "group_spacing": 3.0,
     "rule_padding": 2.0,
-    "window_padding": (4.0, 3.0),
-    "dock_padding": 4.0,
-    "dock_gap": 3.0,
+    "window_padding": (3.0, 3.0),
+    "dock_padding": 3.0,
+    "dock_gap": 2.0,
+    "dialog_padding": 5.0,
     "menu_padding": 4.0,
     "tooltip_padding": 5.0,
     "cell_padding": (3.0, 1.0),
-    "plot_padding": (5.0, 4.0),
-    "plot_label_padding": (4.0, 3.0),
-    "legend_padding": (6.0, 6.0),
-    "legend_inner_padding": (4.0, 3.0),
+    "plot_padding": (4.0, 3.0),
+    "plot_label_padding": (3.0, 2.0),
+    "legend_padding": (4.0, 4.0),
+    "legend_inner_padding": (3.0, 2.0),
     "window_shadow_size": 8.0,
     "soft_shadow": True,
     "slider_fill": True,
@@ -393,6 +398,7 @@ METRICS: dict = {
     "plot_on_window": True,
     "accent_tint": 0.0,
     "panel_headers": True,
+    "bold_text": True,
 }
 
 CLASSIC_ROLES: dict = dict(_style.BUTTON_ROLES)
@@ -514,7 +520,7 @@ def _install(name: str, theme: Theme, styles=(), finish=None) -> str:
     _style.use_palette(theme.palette)
     _style.use_metrics({**METRICS, **theme.metrics})
     _style.BUTTON_ROLES.update({**CLASSIC_ROLES, **theme.roles})
-    _fonts.set_theme_faces(theme.ui_font, theme.prose_font)
+    _fonts.set_theme_faces(theme.ui_font, theme.prose_font, _style.METRICS["bold_text"])
     colours = _default_colors()
     for style in set(styles or ()) | set(_ACTIVE_STYLES):
         if style is None:

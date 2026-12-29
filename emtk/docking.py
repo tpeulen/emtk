@@ -993,6 +993,8 @@ class DockManager:
         self._hint_edges: Tuple[str, ...] = ()
         self._hint_keys: set = set()
         self._title_h = 16.0
+        #: Whether the tabs of the workspace stand in the row of its tool bar (last frame).
+        self._workspace_joined = False
         #: The layout changed since it was last written; flushed by :meth:`draw`.
         self._dirty = False
         #: A viewport-specific declaration is chosen once, before any saved,
@@ -1660,7 +1662,8 @@ class DockManager:
         x, y, w, h = rect
         top = self._title_h
         if any(self.windows[k].visible for k in self.tabs.get(self.workspace, [])):
-            top += self._tabs_height(self.workspace)
+            tabs = self._tabs_height(self.workspace)
+            top = tabs if self._workspace_joined else top + tabs
         bottom = self._strip_height(minimized)
         return (x, y + top, w, max(h - top - bottom, self._title_h))
 
@@ -2580,7 +2583,7 @@ class DockManager:
         bw = ctx.p.text_width(caption) + (style.frame_padding[0] + 4.0) * 2.0
         button = (x + w - bw - 2.0, y + 1.0, bw, th - 2.0)
         draw.add_rect_filled((button[0], button[1]), (button[0] + button[2], button[1] + button[3]),
-                             style.color(_core.Col.BUTTON), 2.0)
+                             style.color(_core.Col.BUTTON), boxes.corner(2.0))
         if self._button(ctx, button, self._id("restore", win.key), caption,
                         tooltip=tr("Bring the other panels back (or double-click the title).",
                                    domain="emtk")):
@@ -2672,7 +2675,9 @@ class DockManager:
     #: The least room left and right of a title before the tabs go on a further row.
     MIN_TAB_PAD = 3.0
 
-    def _draw_region(self, ctx, region: str, rect: Rect) -> None:
+    def _draw_region(self, ctx, region: str, rect: Rect, reserve: float = 0.0) -> None:
+        """A region: its tab strip and the panel on top. *reserve*: what the first row of the strip
+        leaves free at its right end, for the buttons of the workspace."""
         io = ctx.io
         draw = ctx.draw
         style = ctx.style
@@ -2680,12 +2685,13 @@ class DockManager:
         th = self._title_h
         pad_x = style.frame_padding[0] + 2.0
         boxes.fill(ctx.p, x, y, w, th, style.color(_core.Col.TITLE_BG),
-                   0.0 if region == self.workspace else "area_rounding", boxes.TOP)
+                   0.0 if region == self.workspace and not self._workspace_joined else "area_rounding",
+                   boxes.TOP)
         shown = [k for k in self.tabs[region] if self.windows[k].visible]
         top = self.active_tab(region)
         top_win = self.windows.get(top) if top else None
 
-        right = x + w - 2.0
+        right = x + w - 2.0 - reserve
 
         if top_win is not None:
             top_win.title_button_rects.clear()
@@ -2713,7 +2719,7 @@ class DockManager:
                 top_win.title_button_rects[idx] = btn_rect
                 draw.add_rect_filled((btn_rect[0], btn_rect[1]),
                                      (btn_rect[0] + btn_rect[2], btn_rect[1] + btn_rect[3]),
-                                     style.color(_core.Col.BUTTON), 2.0)
+                                     style.color(_core.Col.BUTTON), boxes.corner(2.0))
                 if self._button(ctx, btn_rect, self._id("title_btn", top_win.key, idx), label_str, tooltip=tip_str):
                     if callable(action_val):
                         action_val()
@@ -2911,6 +2917,23 @@ class DockManager:
         most = min(self.MAX_TAB_ROWS, int(self.MAX_TAB_SHARE * height / self._title_h))
         return rows if row < most else [0] * len(widths)
 
+    def _draw_workspace_background(self, ctx, inner: Rect) -> None:
+        """What the application draws under the workspace's windows (:attr:`workspace_background`).
+
+        Before the body's tab: a tab's content draws no fill of its own, so the background
+        shows through an empty part of it (the Start text) and under what fills it (a
+        plot), and every floating window is drawn later, over it.
+        """
+        if self.workspace_background is None:
+            return
+        ctx.p.push_clip(*inner)
+        try:
+            self.workspace_background(inner)
+        except Exception:  # noqa: BLE001 - a watermark must not take the frame down
+            logger.exception("the workspace background failed to draw")
+        finally:
+            ctx.p.pop_clip()
+
     def _draw_workspace(self, ctx, region: str, rect: Rect) -> None:
         """The workspace region: its tool bar, its tabs and content, and its minimized strip."""
         io = ctx.io
@@ -2919,8 +2942,6 @@ class DockManager:
         x, y, w, h = rect
         th = self._title_h
         pad_x = style.frame_padding[0]
-        boxes.fill(ctx.p, x, y, w, th, style.color(_core.Col.MENU_BAR_BG), "area_rounding", boxes.TOP)
-        draw.add_line((x, y + th - 1.0), (x + w, y + th - 1.0), style.color(_core.Col.BORDER))
         children = self.workspace_children()
         buttons = [
             ("tile", tr("Tile", domain="emtk"),
@@ -2936,6 +2957,23 @@ class DockManager:
              tr("List the workspace's windows and bring one to the front.", domain="emtk"),
              None),
         ]
+        minimized = [k for k in self.z if self.windows[k].visible and self.windows[k].minimized]
+        strip_h = self._strip_height(bool(minimized))
+        # Compact: the tabs of the workspace stand in the row of its tool bar.
+        taken = sum(ctx.p.text_width(label) + pad_x * 2.0 + 2.0 for _, label, _, _ in buttons) \
+            + th * 0.6 + 2.0
+        top = self.active_tab(region)
+        self._workspace_joined = (top is not None and _style.METRICS["area_rounding"] > 0.0
+                                  and taken < 0.5 * w)
+        if self._workspace_joined:
+            inner = (x, y, w, max(h - strip_h, th))
+            self._draw_workspace_background(ctx, (x, y + th, w, max(h - th - strip_h, 0.0)))
+            self._draw_region(ctx, region, inner, taken)
+        else:
+            inner = (x, y + th, w, max(h - th - strip_h, th))
+            boxes.fill(ctx.p, x, y, w, th, style.color(_core.Col.MENU_BAR_BG), "area_rounding", boxes.TOP)
+            draw.add_line((x, y + th - 1.0), (x + w, y + th - 1.0), style.color(_core.Col.BORDER))
+        self._inner_boxes[region] = inner
         right = x + w - 2.0
         self._workspace_buttons: Dict[str, Rect] = {}
         for key, label, tip, action in reversed(buttons):
@@ -2946,7 +2984,7 @@ class DockManager:
             right -= 2.0
             self._workspace_buttons[key] = button
             enabled = bool(children)
-            corner = max(style.frame_rounding, 3.0)
+            corner = boxes.corner(3.0)
             boxes.fill(ctx.p, *button, style.color(_core.Col.BUTTON), corner)
             if style.frame_border_size > 0.0:
                 boxes.outline(ctx.p, *button, style.color(_core.Col.BORDER), corner,
@@ -2974,40 +3012,25 @@ class DockManager:
                            y + (th - ctx.p.line_height()) / 2.0),
                           style.color(_core.Col.TEXT if enabled else _core.Col.TEXT_DISABLED),
                           label)
-        caption = tr("Workspace", domain="emtk")
-        caption_rect = (x, y, max(right - x, 0.0), th)
-        item = self._id("workspace", "bar")
-        hovered = self._mouse_item(ctx, caption_rect, item)
-        if hovered:
-            ctx.set_tooltip(tr("Floating windows live here and cannot leave it. Right-click "
-                               "for Tile, Cascade, Tabbed and the list of windows.",
-                               domain="emtk"))
-            if io.mouse_clicked[1]:
-                self._open_context(ctx, "workspace", None)
-        ctx.p.push_clip(*caption_rect)
-        draw.add_text((x + pad_x, y + (th - ctx.p.line_height()) / 2.0),
-                      style.color(_core.Col.TEXT_DISABLED), caption)
-        ctx.p.pop_clip()
-
-        minimized = [k for k in self.z if self.windows[k].visible and self.windows[k].minimized]
-        strip_h = self._strip_height(bool(minimized))
-        inner = (x, y + th, w, max(h - th - strip_h, th))
-        self._inner_boxes[region] = inner
-        if self.workspace_background is not None:
-            # Before the body's tab: a tab's content draws no fill of its own, so the background
-            # shows through an empty part of it (the Start text) and under what fills it (a
-            # plot), and every floating window is drawn later, over it.
-            ctx.p.push_clip(*inner)
-            try:
-                self.workspace_background(inner)
-            except Exception:  # noqa: BLE001 - a watermark must not take the frame down
-                logger.exception("the workspace background failed to draw")
-            finally:
-                ctx.p.pop_clip()
-        top = self.active_tab(region)
-        if top is not None:
+        if not self._workspace_joined:
+            caption = tr("Workspace", domain="emtk")
+            caption_rect = (x, y, max(right - x, 0.0), th)
+            item = self._id("workspace", "bar")
+            hovered = self._mouse_item(ctx, caption_rect, item)
+            if hovered:
+                ctx.set_tooltip(tr("Floating windows live here and cannot leave it. Right-click "
+                                   "for Tile, Cascade, Tabbed and the list of windows.",
+                                   domain="emtk"))
+                if io.mouse_clicked[1]:
+                    self._open_context(ctx, "workspace", None)
+            ctx.p.push_clip(*caption_rect)
+            draw.add_text((x + pad_x, y + (th - ctx.p.line_height()) / 2.0),
+                          style.color(_core.Col.TEXT_DISABLED), caption)
+            ctx.p.pop_clip()
+            self._draw_workspace_background(ctx, inner)
+        if top is not None and not self._workspace_joined:
             self._draw_region(ctx, region, inner)
-        else:
+        elif top is None:
             # No tabs: no empty tab strip either -- the floating windows have the whole of it.
             self._tab_rects[region] = []
             for key in self.tabs[region]:
@@ -3119,7 +3142,7 @@ class DockManager:
             win.title_button_rects[idx] = btn_rect
             draw.add_rect_filled((btn_rect[0], btn_rect[1]),
                                  (btn_rect[0] + btn_rect[2], btn_rect[1] + btn_rect[3]),
-                                 style.color(_core.Col.BUTTON), 2.0)
+                                 style.color(_core.Col.BUTTON), boxes.corner(2.0))
             if self._button(ctx, btn_rect, self._id("title_btn", win.key, idx), label_str, tooltip=tip_str):
                 if callable(action_val):
                     action_val()
@@ -3450,13 +3473,13 @@ class DockManager:
                 px, py, pw, ph = pad_rect
                 lit = target_id == self.drop_target
                 draw.add_rect_filled((px, py), (px + pw, py + ph),
-                                     _style.BUTTON_HOVERED if lit else _style.BUTTON, 4.0)
-                draw.add_rect((px, py), (px + pw, py + ph), accent, 4.0)
+                                     _style.BUTTON_HOVERED if lit else _style.BUTTON, boxes.corner(4.0))
+                draw.add_rect((px, py), (px + pw, py + ph), accent, boxes.corner(4.0))
                 text_dim = _style.with_alpha(_style.TEXT, 200)
                 if ":" not in target_id or target_id.endswith(":center"):
                     inset = pw * 0.22
                     draw.add_rect((px + inset, py + inset), (px + pw - inset, py + ph - inset),
-                                  text_dim, 2.0)
+                                  text_dim, boxes.corner(2.0))
                 elif target_id.endswith(":left"):
                     draw.add_rect_filled((px + 3.0, py + 3.0),
                                          (px + pw * 0.45, py + ph - 3.0),
