@@ -152,6 +152,7 @@ class _GroupState:
     group_offset: float
     curr_line_h: float
     same_line: bool
+    text_base: float
 
 
 @dataclass
@@ -318,6 +319,9 @@ class Layout:
         self._columns_offset = 0.0
         self._curr_line_h = 0.0
         self._prev_line_h = 0.0
+        #: How far below the top of this line, and of the one before, the text of its controls is.
+        self._text_base = 0.0
+        self._prev_text_base = 0.0
         self._same_line = False
         self._last_item: Rect = (self.x, self.y, 0.0, 0.0)
         #: The item that ended the *current* line, if any -- what
@@ -374,12 +378,26 @@ class Layout:
 
         self._prev_line_h = line_height
         self._curr_line_h = 0.0
+        self._prev_text_base = self._text_base
+        self._text_base = 0.0
         self._same_line = False
+
+    @property
+    def text_drop(self) -> float:
+        """How far below the cursor text belongs to be level with the controls on its line.
+
+        The reference's ``CurrLineTextBaseOffset``: a button is higher than a line of text by
+        its padding, and text put beside it with :meth:`same_line` stands on the line of the
+        button's own label. Zero at the start of a line, and where the cursor was moved.
+        """
+        beside = self._same_line and abs(self._cursor_y - self._prev_line_y) < 0.5
+        return self._text_base if beside else 0.0
 
     # ------------------------------------------------------------------ #
     # Items
     # ------------------------------------------------------------------ #
-    def row(self, height: float | None = None, width: float | None = None) -> Rect:
+    def row(self, height: float | None = None, width: float | None = None,
+            drop: float | None = None) -> Rect:
         """The next row's rectangle, and advance past it.
 
         This is the method hosts live on: ``control.draw(p, *layout.row())``.
@@ -395,6 +413,9 @@ class Layout:
             is going to be followed by :meth:`same_line` -- a full-width row
             leaves the cursor at the right edge, and the reference behaves the
             same way.
+        drop : float, optional
+            How far below the cursor the row begins. An item one line of text tall takes
+            :attr:`text_drop`, any other zero.
 
         Returns
         -------
@@ -409,8 +430,13 @@ class Layout:
             # pixel". Taken literally it was a box of negative width, and the
             # field (a file dialog's name field) was not there at all.
             row_w = max(1.0, self.avail()[0] + row_w)
-        box = (self._cursor_x, self._cursor_y, row_w, row_h)
-        self.advance(row_w, row_h)
+        if drop is None:
+            drop = self.text_drop if abs(row_h - self.line_h) <= 0.5 else 0.0
+        if self.line_h < row_h < self.line_h * 1.9:
+            # one line of text with room around it: a button, a field, a check box
+            self._text_base = max(self._text_base, (row_h - self.line_h) * 0.5)
+        box = (self._cursor_x, self._cursor_y + drop, row_w, row_h)
+        self.advance(row_w, row_h + drop)
         self._last_item = box
         self._line_item = box
         return box
@@ -527,6 +553,7 @@ class Layout:
             self._cursor_x = self._prev_line_x + gap
         self._cursor_y = self._prev_line_y
         self._curr_line_h = self._prev_line_h
+        self._text_base = self._prev_text_base
         self._same_line = True
 
     def indent(self, width: float | None = None) -> None:
@@ -579,6 +606,7 @@ class Layout:
                 group_offset=self._group_offset,
                 curr_line_h=self._curr_line_h,
                 same_line=self._same_line,
+                text_base=self._text_base,
             )
         )
         self._group_offset = self._cursor_x - self.x - self._columns_offset
@@ -630,6 +658,7 @@ class Layout:
         self._group_offset = saved.group_offset
         self._curr_line_h = saved.curr_line_h
         self._same_line = saved.same_line
+        self._text_base = max(saved.text_base, self._prev_text_base)
 
         self.advance(box[2], box[3])
         self._last_item = box

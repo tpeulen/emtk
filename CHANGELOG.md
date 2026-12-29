@@ -37,6 +37,8 @@ What a program that uses emtk gains or has to know, newest version first.
 - `style.VALUE` is the colour of the value a control shows, `style.GOLD` that of the text cursor and of what has the
   keyboard. In `dark` and `light` values are written like other text and the text cursor is blue.
 - `CirclePlot` takes the colours of its labels from the theme.
+- Text and small buttons beside a button, a field or a check box (`im.same_line`) are level with its label, as in Dear
+  ImGui; they stood a few pixels higher. `Layout.text_drop` tells how far below the cursor that is.
 - `gallery.picture` draws at twice the size in the interface face, as a sharp screen shows it.
 
 ### Repaired

@@ -16,6 +16,7 @@ the same reason: the UI is a tool, and a tool that *is* the code that draws
 it is a tool you can delete.
 
 .. image:: _screenshots/sliders.png
+   :width: 360px
    :alt: Checkboxes, a float slider and an integer slider
 
 The frame lifecycle

@@ -136,8 +136,10 @@ def test_the_cursor_advances_and_same_line_holds_it(state):
     named = dict(boxes)
     ys = [named[k][1] for k in ("text", "checkbox", "slider", "button")]
     assert ys == sorted(ys) and len(set(ys)) == 4, boxes
-    # `same_line()` holds the line, so the counter sits beside the button...
-    assert named["counter"][1] == named["button"][1], boxes
+    # `same_line()` holds the line, so the counter sits beside the button, as far below its top
+    # as the button's own label...
+    x, y, w, h = named["button"]
+    assert named["counter"][1] == y + (h - painter.line_height()) * 0.5, boxes
     # ...and to its right.
     assert named["counter"][0] > named["button"][0], boxes
 

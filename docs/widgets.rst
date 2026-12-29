@@ -15,6 +15,7 @@ distinguishes: plain text, coloured, disabled, wrapped, bulleted, labelled
 and separated.
 
 .. image:: _screenshots/text.png
+   :width: 320px
    :alt: Plain, coloured, disabled text and a bullet item
 
 ::
@@ -62,6 +63,7 @@ These are retained controls: they own their state and draw into a box.
 The immediate-mode functions in ``im`` are the other shape.
 
 .. image:: _screenshots/basic.png
+   :width: 320px
    :alt: A checkbox, three kinds of button and a progress bar
 
 ::
@@ -109,6 +111,7 @@ faithfully, including the awkward half: a logarithmic slider cannot take
 from the format string's precision.
 
 .. image:: _screenshots/sliders.png
+   :width: 360px
    :alt: Float, integer and angle sliders
 
 ::
@@ -258,6 +261,7 @@ Selection
 selection requests.
 
 .. image:: _screenshots/selection.png
+   :width: 320px
    :alt: Collapsing headers and selectable rows
 
 ::
@@ -286,6 +290,7 @@ Menus
 :class:`MenuItem`, :class:`Popup`, and :class:`PopupModal`.
 
 .. image:: _screenshots/menus.png
+   :width: 360px
    :alt: A menu bar with the View menu open, its items showing shortcuts
 
 Tabs
@@ -296,6 +301,7 @@ widths, shrinking (the widest tab pays first), scrolling (with the
 selected tab kept visible), and reordering by drag.
 
 .. image:: _screenshots/tabs.png
+   :width: 320px
    :alt: A tab bar with three tabs, the first selected
 
 Tables
@@ -305,6 +311,7 @@ Tables
 reordered, multi-sorted, frozen, clipped.
 
 .. image:: _screenshots/table.png
+   :width: 360px
    :alt: A data table with three columns and four rows
 
 ::
@@ -519,6 +526,7 @@ library's :mod:`datetime` objects; month and weekday names go through
 :func:`emtk.i18n.tr`.
 
 .. image:: _screenshots/calendar.png
+   :width: 330px
    :alt: A month calendar with week numbers, a date field and a time field
 
 .. doctest::
@@ -551,6 +559,7 @@ which emtk control, and which ones are deliberately absent, is in
 :doc:`qt_widgets`.
 
 .. image:: _screenshots/instruments.png
+   :width: 360px
    :alt: A dial, a seven-segment readout, a partial checkbox and a shortcut field
 
 .. doctest::
@@ -586,6 +595,7 @@ numbers of the y axis stand left of the box: leave about 34 pixels there. For
 titles, zoom, log axes and everything else use :mod:`emtk.implot`.
 
 .. image:: _screenshots/plot.png
+   :width: 360px
    :alt: A line plot with two series, gridlines and a legend
 
 ::
@@ -624,6 +634,7 @@ Beyond ImPlot it takes a dash pattern in ``PlotSpec(dash=(on, off))`` (and the
 obsolete ``set_next_line_style(colour, weight, dash=...)``).
 
 .. image:: _screenshots/implot.png
+   :width: 420px
    :alt: An ImPlot plot with bars, a shaded band, a line, error bars and a legend
 
 ::
@@ -654,6 +665,7 @@ drawn through the painter, so it runs on every host;
 section.
 
 .. image:: _screenshots/plot3d.png
+   :width: 360px
    :alt: A colormapped surface in ImPlot3D's rotated box
 
 ::
@@ -700,6 +712,7 @@ emtk inside any window. Dear ImGui has none, a browser host has no native one, a
 cannot press a native dialog's buttons.
 
 .. image:: _screenshots/file_dialog.png
+   :width: 640px
    :alt: The file dialog: places at the left, the folder's files with size and date at the right
 
 * The folder is a row of names, each a click away; back, forward and up are beside it.

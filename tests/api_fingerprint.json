@@ -2775,11 +2775,12 @@
      "next_column": "def(self)",
      "region": "def(self)",
      "reset": "def(self, x=None, y=None, w=None, h=None)",
-     "row": "def(self, height=None, width=None)",
+     "row": "def(self, height=None, width=None, drop=None)",
      "same_line": "def(self, offset=0.0, spacing=None)",
      "separator": "def(self, thickness=None)",
      "settle_fills": "def(self)",
      "spacing": "def(self)",
+     "text_drop": "@property def(self)",
      "unindent": "def(self, width=None)"
     }
    },
@@ -6649,6 +6650,6 @@
    }
   }
  },
- "sha256": "d975a15fa077ecf68468e63a734656e956c933ff91bd27bdbbcd80e4ab5a8e63",
+ "sha256": "9043b252643713eb0dea74b17d4a917280ebb3adb06ebad920e5a0ed1e6ef1ec",
  "version": "0.1.63"
 }

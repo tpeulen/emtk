@@ -661,7 +661,8 @@ def text_colored(col, s: str) -> None:
         ctx._align_text_to_frame = False
         pad = float(ctx.style.frame_padding[1])
         height += 2.0 * pad
-    box = ctx.layout.row(height=max(height, ctx.p.line_height()), width=width)
+    box = ctx.layout.row(height=max(height, ctx.p.line_height()), width=width,
+                         drop=0.0 if pad else ctx.layout.text_drop)
     ctx.item_add(box)
     for index, line in enumerate(lines):
         ctx.draw.add_text((box[0], box[1] + pad + index * ctx.p.line_height()), col, line)
@@ -777,7 +778,7 @@ def text_wrapped(s: str) -> None:
     source = _tr_block(s)
     lines = _wrapped_lines(ctx, source, max(1.0, ctx.layout.avail()[0]))
     width = max((line_width(ctx.p, line) for line in lines), default=0.0)
-    box = ctx.layout.row(height=len(lines) * ctx.p.line_height(), width=width)
+    box = ctx.layout.row(height=len(lines) * ctx.p.line_height(), width=width, drop=ctx.layout.text_drop)
     ctx.item_add(box)
     for index, line in enumerate(lines):
         ctx.draw.add_text((box[0], box[1] + index * ctx.p.line_height()), _col(Col.TEXT), line)

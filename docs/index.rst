@@ -7,6 +7,7 @@ desktop wgpu surface, in a browser under Pyodide, and in a test with no
 window at all.
 
 .. image:: _screenshots/hello_world.png
+   :width: 320px
    :alt: A emtk window with text, a button and a counter
 
 .. toctree::

@@ -21,6 +21,7 @@ against a Qt painter on the desktop, the quad painter on a wgpu surface, or
 the Pyodide build in a browser.
 
 .. image:: _screenshots/hello_world.png
+   :width: 320px
    :alt: A emtk window with text, a button and a counter
 
 The one place Python must differ from C++

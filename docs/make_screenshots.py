@@ -37,8 +37,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import emtk                                    # noqa: E402
 import emtk.im as im                           # noqa: E402
-from emtk import style                         # noqa: E402
-from emtk.painter import ALIGN_LEFT, ALIGN_VCENTER  # noqa: E402
+from emtk import style, theme                  # noqa: E402
+from emtk.painter import ALIGN_LEFT, ALIGN_VCENTER, adopt_interface_font  # noqa: E402
+from emtk.scaled_painter import ScaledPainter  # noqa: E402
 from emtk.testing import PixelPainter, save_png  # noqa: E402
 
 OUT = pathlib.Path(__file__).resolve().parent / "_screenshots"
@@ -49,8 +50,26 @@ MARGIN = 10.0
 TITLE_H = 22.0
 #: Inside the panel, so the first widget is not flush against the edge.
 PAD = 8.0
-#: A shade darker than ``WINDOW_BG``, so the panel has an edge to be seen at.
-BACKDROP = (24, 24, 27, 255)
+#: Darker than ``WINDOW_BG`` of the theme, so the panel has an edge to be seen at.
+BACKDROP = (24, 24, 24, 255)
+#: Image pixels per pixel of the interface, as on a sharp screen; the pages name the width.
+SHARP = 2
+
+
+def canvas(width: int, height: int) -> ScaledPainter:
+    """A painter of *width* x *height* that draws at :data:`SHARP` times the size, in the face of the theme."""
+    painter = ScaledPainter(PixelPainter(width * SHARP, height * SHARP, background=BACKDROP), float(SHARP))
+    adopt_interface_font(painter)
+    return painter
+
+
+def write(path: pathlib.Path, painter) -> pathlib.Path:
+    """The pixels of *painter* as a small PNG."""
+    from PIL import Image
+
+    size = (painter.width, painter.height)
+    Image.frombytes("RGBA", size, bytes(painter.px)).convert("RGB").save(path, optimize=True)
+    return path
 
 
 def shot(name: str, title: str, gui, size=(320, 200),
@@ -83,7 +102,7 @@ def shot(name: str, title: str, gui, size=(320, 200),
 
     def draw():
         """One frame onto a fresh canvas; returns the painter that holds it."""
-        painter = PixelPainter(width, height, background=BACKDROP)
+        painter = canvas(width, height)
         # The host's chrome, drawn before the frame so every widget lands on
         # top of it.
         painter.fill_rect(MARGIN, MARGIN, width - MARGIN * 2, TITLE_H,
@@ -109,9 +128,7 @@ def shot(name: str, title: str, gui, size=(320, 200),
         io.mouse_released[0] = False
     io.mouse_pos = hover if hover is not None else (-1.0, -1.0)
     painter = draw()
-    path = OUT / f"{name}.png"
-    save_png(path, painter.width, painter.height, painter.px)
-    return path
+    return write(OUT / f"{name}.png", painter)
 
 
 # --------------------------------------------------------------------------- #
@@ -366,7 +383,7 @@ def readme_first_frame() -> pathlib.Path:
         im.text("counter = %d" % state["counter"])
         im.end()
 
-    painter = PixelPainter(320, 140, background=(30, 32, 38, 255))
+    painter = PixelPainter(320, 140, background=style.WINDOW_BG)
     with emtk.frame(painter, (8, 8, 304, 124), io=state["io"],
                     storage=state["storage"]):
         gui()
@@ -409,7 +426,7 @@ def file_dialog() -> pathlib.Path:
             window, io, storage = DialogWindow("Open photon data", size=(620, 390)), emtk.IO(), {}
             window.show()
             for _ in range(3):
-                painter = PixelPainter(640, 410, background=BACKDROP)
+                painter = canvas(640, 410)
                 with emtk.frame(painter, (0, 0, 640, 410), io=io, storage=storage):
                     window.begin((0.0, 0.0, 640.0, 410.0))
                     dialog.draw()
@@ -417,16 +434,14 @@ def file_dialog() -> pathlib.Path:
         finally:
             places._usual, places.drives, FileDialog._crumbs = usual, drives, crumbs
             places.clear()
-    path = OUT / "file_dialog.png"
-    save_png(path, painter.width, painter.height, painter.px)
-    return path
+    return write(OUT / "file_dialog.png", painter)
 
 
 def gallery_page(title: str, theme_name: str, folder: pathlib.Path = OUT / "gallery") -> pathlib.Path:
     """One page of :mod:`emtk.gallery` in the theme *theme_name* (``"dark"`` or ``"light"``)."""
     from PIL import Image
 
-    from emtk import gallery, theme
+    from emtk import gallery
 
     before = theme.current_theme()
     theme.apply_theme(theme_name)
@@ -453,6 +468,7 @@ def main() -> int:
     gallery_pages()
     if "gallery" in sys.argv[1:]:
         return 0
+    theme.apply_theme("dark")
     for name, title, gui, size, clicks, hover in SHOTS:
         path = shot(name, title, gui, size, clicks, hover)
         print(f"{path.relative_to(OUT.parent.parent)}  {size[0]}x{size[1]}")

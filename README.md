@@ -25,6 +25,8 @@ with im.frame(painter, (0, 0, 320, 200)):
     im.end()
 ```
 
+![docked panels, a table and a plot in the dark theme](docs/_screenshots/gallery/docks_dark.png)
+
 MIT licensed. No dependencies — not numpy, not a toolkit, not a compiler.
 It is a re-implementation, and [CREDITS.md](CREDITS.md) names what it was
 written by reading — Dear ImGui above all — with the upstream MIT texts in
@@ -48,7 +50,10 @@ and leaves a PNG behind.
 
 ```python
 import emtk
+from emtk import style, theme
 from emtk.testing import PixelPainter, save_png
+
+theme.apply_theme("dark")  # or "light", or one of your own
 
 state = {"io": emtk.IO(), "storage": {}, "show": True, "f": 0.35, "counter": 0}
 
@@ -63,7 +68,7 @@ def gui():
     emtk.text("counter = %d" % state["counter"])
     emtk.end()
 
-painter = PixelPainter(320, 140, background=(30, 32, 38, 255))
+painter = PixelPainter(320, 140, background=style.WINDOW_BG)
 # The box is inset by eight pixels so the first widget is not flush to the edge.
 with emtk.frame(painter, (8, 8, 304, 124), io=state["io"], storage=state["storage"]):
     gui()

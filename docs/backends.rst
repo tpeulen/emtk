@@ -151,6 +151,7 @@ rendered through it are identical on every machine that runs the same
 commit, which is what makes golden-image tests possible.
 
 .. image:: _screenshots/hello_world.png
+   :width: 320px
    :alt: A screenshot rendered by PixelPainter — identical on every machine
 
 ::
