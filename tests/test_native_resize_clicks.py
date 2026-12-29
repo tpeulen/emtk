@@ -46,6 +46,8 @@ class _Sink:
 def glfw_canvas():
     glfw = pytest.importorskip("glfw")
     rc_glfw = pytest.importorskip("rendercanvas.glfw")
+    if not glfw.init():     # some builds of glfw abort the process on the window they could not make
+        pytest.skip("no glfw window here: no display")
     try:
         canvas = rc_glfw.RenderCanvas(size=(400, 300), title="resize-clicks")
     except Exception as exc:  # noqa: BLE001 - no display, no window
