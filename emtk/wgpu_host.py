@@ -102,6 +102,7 @@ from .gpu_atlas import (
     image_texel,
     image_u,
 )
+from .events import flag_value
 from .wgsl import UI_SHADER, load_wgsl
 
 #: The frosted-backdrop shader (:meth:`WgpuRenderer._render_frosted`).
@@ -1399,7 +1400,7 @@ def wgpu_host_class():
             press = getattr(self.control, "press", None)
             if callable(press):
                 px, py = self._point(event)
-                press(px, py, *self._box(), int(event.modifiers()), 1)
+                press(px, py, *self._box(), flag_value(event.modifiers()), 1)
                 self._pressed = True
                 self._notify()
 
@@ -1408,7 +1409,7 @@ def wgpu_host_class():
             press = getattr(self.control, "press", None)
             if callable(press):
                 px, py = self._point(event)
-                press(px, py, *self._box(), int(event.modifiers()), 2)
+                press(px, py, *self._box(), flag_value(event.modifiers()), 2)
                 self._notify()
 
         def mouseMoveEvent(self, event) -> None:  # noqa: N802
@@ -1464,7 +1465,7 @@ def wgpu_host_class():
             """Forward a key press; unhandled keys go on to Qt."""
             key = getattr(self.control, "key", None)
             if callable(key) and key(
-                int(event.key()), event.text(), int(event.modifiers())
+                flag_value(event.key()), event.text(), flag_value(event.modifiers())
             ):
                 self._notify()
                 return

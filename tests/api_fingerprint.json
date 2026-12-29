@@ -716,6 +716,7 @@
    "button_from_dom": "def(button)",
    "button_name": "def(button)",
    "buttons_from_dom": "def(buttons)",
+   "flag_value": "def(flag)",
    "modifier_name": "def(modifiers)",
    "modifiers_from_canvas": "def(modifiers, mac=None)"
   },
@@ -6677,6 +6678,6 @@
    }
   }
  },
- "sha256": "34ef12805a04a45ab1b9feb768a9c26744aa911eb3a91291600ea59f404089f1",
+ "sha256": "42af5a97d41d1121d363170121ecc39cc1662818eda35675358dc475a9ab42e9",
  "version": "0.1.63"
 }

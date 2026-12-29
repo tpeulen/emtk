@@ -48,7 +48,7 @@ import threading
 import weakref
 from collections.abc import Callable
 
-from .events import ALT_MODIFIER, CONTROL_MODIFIER, META_MODIFIER, SHIFT_MODIFIER
+from .events import ALT_MODIFIER, CONTROL_MODIFIER, META_MODIFIER, SHIFT_MODIFIER, flag_value
 
 __all__ = ["ControlHost", "DEFAULT_WINDOW_SIZE", "make_control_host", "host_class"]
 
@@ -64,7 +64,7 @@ _MODIFIER_MASK = SHIFT_MODIFIER | CONTROL_MODIFIER | ALT_MODIFIER | META_MODIFIE
 
 def _mods(event) -> int:
     """Return only modifiers understood by painter-level controls."""
-    return int(event.modifiers()) & _MODIFIER_MASK
+    return flag_value(event.modifiers()) & _MODIFIER_MASK
 
 
 def host_class():
@@ -420,7 +420,7 @@ def host_class():
             px, py = self._point(event)
             rich = self._rich("pointer_press")
             if rich is not None:
-                rich(px, py, int(event.button()), _mods(event), 1)
+                rich(px, py, flag_value(event.button()), _mods(event), 1)
                 self._pressed = True
                 self._notify()
                 return
@@ -440,7 +440,7 @@ def host_class():
             px, py = self._point(event)
             rich = self._rich("pointer_press")
             if rich is not None:
-                rich(px, py, int(event.button()), _mods(event), 2)
+                rich(px, py, flag_value(event.button()), _mods(event), 2)
                 self._pressed = True
                 self._notify()
                 return
@@ -454,7 +454,7 @@ def host_class():
             px, py = self._point(event)
             rich = self._rich("pointer_move")
             if rich is not None:
-                rich(px, py, int(event.buttons()), _mods(event))
+                rich(px, py, flag_value(event.buttons()), _mods(event))
                 self.update()
                 return
             if self._pressed:
@@ -474,7 +474,7 @@ def host_class():
             rich = self._rich("pointer_release")
             if rich is not None:
                 px, py = self._point(event)
-                rich(px, py, int(event.button()), _mods(event))
+                rich(px, py, flag_value(event.button()), _mods(event))
                 self._notify()
                 return
             release = getattr(self.control, "release", None)
@@ -516,7 +516,7 @@ def host_class():
             key = getattr(self.control, "key", None)
             if callable(key):
                 consumed = key(
-                    int(QtCore.Qt.Key_Tab if event.key() == QtCore.Qt.Key_Backtab else event.key()),
+                    flag_value(QtCore.Qt.Key_Tab if event.key() == QtCore.Qt.Key_Backtab else event.key()),
                     event.text(), _mods(event) | (
                         SHIFT_MODIFIER if event.key() == QtCore.Qt.Key_Backtab else 0
                     )
@@ -578,7 +578,7 @@ def host_class():
                 return
             release = getattr(self.control, "key_release", None)
             if callable(release) and release(
-                int(QtCore.Qt.Key_Tab if event.key() == QtCore.Qt.Key_Backtab else event.key()),
+                flag_value(QtCore.Qt.Key_Tab if event.key() == QtCore.Qt.Key_Backtab else event.key()),
                 event.text(), _mods(event) | (
                     SHIFT_MODIFIER if event.key() == QtCore.Qt.Key_Backtab else 0
                 )

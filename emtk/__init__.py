@@ -656,6 +656,7 @@ _NAME_TO_MODULE: dict[str, str] = {
     "filter_field": "im",
     "filter_marks": "widgets.menus",
     "fit_text": "widgets.basic",
+    "flag_value": "events",
     "floats_to_rgba": "widgets.color",
     "format_date": "widgets.calendar",
     "format_precision": "widgets.inputs",

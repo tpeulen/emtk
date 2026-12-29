@@ -17,6 +17,7 @@ from typing import Any
 
 from collections.abc import Sequence
 
+from .events import flag_value
 from .font import DEFAULT_FONT_PT
 from .painter import (
     ALIGN_HCENTER,
@@ -380,14 +381,14 @@ class QtPainter:
 
         flags = 0
         if align & ALIGN_LEFT:
-            flags |= QtCore.Qt.AlignLeft
+            flags |= flag_value(QtCore.Qt.AlignLeft)
         if align & ALIGN_RIGHT:
-            flags |= QtCore.Qt.AlignRight
+            flags |= flag_value(QtCore.Qt.AlignRight)
         if align & ALIGN_HCENTER:
-            flags |= QtCore.Qt.AlignHCenter
+            flags |= flag_value(QtCore.Qt.AlignHCenter)
         if align & ALIGN_VCENTER:
-            flags |= QtCore.Qt.AlignVCenter
-        return int(flags)
+            flags |= flag_value(QtCore.Qt.AlignVCenter)
+        return flags
 
     # -- the interface -----------------------------------------------------
 
@@ -696,7 +697,7 @@ class QtPainter:
         key = (tuple(fill_shape or ()), tuple(line_shape or ()),
                tuple(fill) if fill is not None else None,
                tuple(outline) if outline is not None else None, radius, weight,
-               int(self._p.renderHints()), self._p.opacity(), int(self._p.compositionMode()))
+               flag_value(self._p.renderHints()), self._p.opacity(), flag_value(self._p.compositionMode()))
         picture = cache.get(key)
         if picture is None:
             picture = QtGui.QPicture()
@@ -750,7 +751,7 @@ class QtPainter:
         key = (tuple(fill_shape or ()), tuple(line_shape or ()),
                tuple(fill) if fill is not None else None,
                tuple(outline) if outline is not None else None, radius, weight,
-               int(self._p.renderHints()), self._p.opacity(), int(self._p.compositionMode()))
+               flag_value(self._p.renderHints()), self._p.opacity(), flag_value(self._p.compositionMode()))
         sprite_info = cache.get(key)
         if sprite_info is None:
             pad = int(math.ceil(radius + weight + 2.0))

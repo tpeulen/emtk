@@ -110,7 +110,7 @@ def test_the_polygon_is_filled_from_the_array_exactly(qt_app):
 def test_the_hairline_sweep_covers_what_the_wide_pen_covers(qt_image, ratio):
     from qtpy import QtCore, QtGui
 
-    from emtk.qt_painter import QtPainter, _polygon
+    from emtk.qt_painter import QtPainter, _polygon, image_bytes
 
     x = np.linspace(10, 290, 400)
     points = np.column_stack((x, 60 + 40 * np.sin(x / 15)))
@@ -130,9 +130,8 @@ def test_the_hairline_sweep_covers_what_the_wide_pen_covers(qt_image, ratio):
     qp.end()
 
     def mask(image):
-        ptr = image.constBits()
-        ptr.setsize(image.sizeInBytes())
-        arr = np.frombuffer(ptr, np.uint8).reshape(image.height(), image.width(), 4)
+        width, height, raw = image_bytes(image)
+        arr = np.frombuffer(raw, np.uint8).reshape(height, width, 4)
         return arr[:, :, 0] > 128
 
     a, b = mask(swept), mask(wide)
