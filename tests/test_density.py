@@ -259,6 +259,158 @@ def test_a_sheet_says_how_wide_a_number_is():
     assert app.rows(Driver(app, (460, 200))) == [["start"], ["stop"], ["step"]]
 
 
+def _choice(name, options, **more):
+    return {"type": "choice", "attr": name, "label": name.title(), "options": options, **more}
+
+
+def test_short_choices_stand_beside_the_numbers_in_a_wide_form_and_alone_in_a_narrow_one(round_look):
+    sections = [_choice("model", ["Gauss", "Lorentz"]), _number("start"), _choice("axis", ["x", "y"]),
+                _number("stop"), {"type": "value", "attr": "path", "label": "Path", "kind": "str"}]
+    app = Form(sections, model="Gauss", axis="x")
+    assert app.rows(Driver(app, (560, 200))) == [["model", "start", "axis"], ["stop"], ["path"]]
+    assert app.rows(Driver(app, (320, 200))) == [["model", "start"], ["axis", "stop"], ["path"]]
+    assert app.rows(Driver(app, (160, 200))) == [["model"], ["start"], ["axis"], ["stop"], ["path"]]
+    ends = {round(box[0] + box[2]) for name, box in app.form.rects.items() if name in ("model", "axis", "path")}
+    assert len(ends) == 1, "one to a line it has the whole line"
+
+
+def test_a_choice_shows_its_longest_option_and_keeps_its_width_when_another_is_chosen(round_look):
+    options = ["a", "Lorentzian and a line"]
+    app = Form([_choice("model", options), _number("start"), _number("stop")], model="a")
+    app.widths = {options[1]: 0.0}
+    boxes_ = []
+    for chosen in options:
+        app.model.model = chosen
+        app.rows(Driver(app, (760, 200)))
+        boxes_.append((app.form.rects["model"], app.form.rects["start"]))
+        assert options[1] not in app.widths or app.form.rects["model"][2] > app.widths[options[1]] + 8.0
+    assert boxes_[0] == boxes_[1]
+    texts = [entry[5] for entry in Driver(app, (760, 200)).frame(3).texts]
+    assert options[1] in texts, "whole"
+
+
+@pytest.mark.parametrize("more", [
+    {"options": ["none", "the intensity-weighted mean lifetime"]},      # a sentence
+    {"options": ["x", "y"], "weight": 1},                               # the spec says so
+    {"options": ["x", "y"], "editable": True},                          # any text may be typed
+])
+def test_a_long_choice_keeps_its_line(round_look, more):
+    app = Form([_number("start"), {**_choice("model", []), **more}, _number("stop")], model="x")
+    assert app.rows(Driver(app, (760, 200))) == [["start"], ["model"], ["stop"]]
+    assert app.form.rects["model"][2] > 600.0
+
+
+def test_a_choice_wider_than_a_column_keeps_its_line(round_look):
+    options = ["none", "twenty-six characters long"]
+    sections = [_number("start"), _number("stop"), _choice("model", options)]
+    app = Form(sections, model="none")
+    assert app.rows(Driver(app, (760, 200))) == [["start", "stop", "model"]]
+    assert app.rows(Driver(app, (320, 200))) == [["start", "stop"], ["model"]]
+
+
+def test_a_choice_does_not_cost_the_numbers_beside_it_a_line(round_look):
+    names = ("start", "stop", "step", "offset", "low", "high")
+    sections = [*map(_number, names), _choice("model", ["none", "twenty-six characters long"])]
+    app = Form(sections, model="none", low=0.0, high=1.0)
+    for width in range(300, 900, 60):
+        rows = app.rows(Driver(app, (width, 260)))
+        app.spec = {"sections": sections[:-1]}
+        app.form = view_form.FormState()
+        numbers = app.rows(Driver(app, (width, 260)))
+        app.spec, app.form = {"sections": sections}, view_form.FormState()
+        assert len(rows) <= len(numbers) + 1, width
+
+
+def test_options_from_a_call_are_asked_once_for_the_layout_and_measured_when_they_change(round_look, monkeypatch):
+    view_form._widest.cache_clear()
+    asked, measured = [], []
+    lists = {"now": ["one", "two"]}
+    app = Form([_choice("model", None, options_source="models"), _number("start"), _number("stop")], model="one")
+    app.model.models = lambda: (asked.append(1), lists["now"])[1]
+    driver = Driver(app, (760, 200))
+    driver.frame(3)
+    before = dict(app.form.rects)
+    whole = view_form._w.calc_text_size
+    monkeypatch.setattr(view_form._w, "calc_text_size", lambda text, *a, **k: (measured.append(text),
+                                                                               whole(text, *a, **k))[1])
+    asked.clear()
+    driver.frame()
+    assert len(asked) <= 2, "once for the layout and once where it is drawn"
+    assert "two" not in measured
+    lists["now"] = ["one", "two and another one"]
+    driver.frame()
+    assert "two and another one" in measured
+    measured.clear()
+    driver.frame(2)
+    assert "two and another one" not in measured
+    assert app.form.rects["model"][0] == before["model"][0]
+
+
+def test_a_choice_whose_options_cannot_be_read_does_not_stop_the_layout(round_look):
+    app = Form([_choice("model", None, options_source="models"), _number("start")], model="one")
+    app.model.models = lambda: []
+    driver = Driver(app, (760, 200))
+    assert app.rows(driver) == [["model", "start"]]
+
+
+class Host(Form):
+    """A form with a section that the host draws: two rows of buttons."""
+
+    def __init__(self, *sections, n_col=1, **values):
+        super().__init__(list(sections), **values)
+        self.spec["n_col"] = n_col
+        self.given: list = []
+        self.form.custom["swatches"] = self.swatches
+
+    def swatches(self, section, model, state, width):
+        self.given.append(width)
+        im.button("first", (width, 0.0))
+        self.first = im.get_item_rect()
+        im.button("second", (width, 0.0))
+        self.second = im.get_item_rect()
+
+
+SWATCHES = {"type": "custom", "key": "swatches", "label": "Colours", "description": "One for each curve."}
+
+
+@pytest.mark.parametrize("width", [180, 620])
+def test_a_custom_section_with_a_label_is_a_row_of_the_form(every, width):
+    path = {"type": "value", "attr": "path", "label": "Name of the file", "kind": "str"}
+    app = Host(path, SWATCHES)
+    painter = Driver(app, (width, 260)).frame(3)
+    field, own = app.form.rects["path"], app.first
+    caption = next(text for text in painter.texts if text[5] == "Colours")
+    assert own[0] == pytest.approx(field[0], abs=0.6), "it begins where the fields begin"
+    assert own[0] + own[2] == pytest.approx(field[0] + field[2], abs=1.0), "and ends where they end"
+    assert app.second[0] == own[0], "all its rows do"
+    assert app.given[-1] == pytest.approx(own[2])
+    assert caption[0] + caption[2] <= own[0] and own[1] <= caption[1] + caption[3] / 2.0 < own[1] + own[3]
+    assert app.form.rects["swatches"][3] > 1.9 * own[3]
+
+
+def test_in_a_very_narrow_form_its_caption_stands_above_it(every):
+    app = Host({**SWATCHES, "min_width": 90})
+    painter = Driver(app, (120, 200)).frame(3)
+    caption = next(text for text in painter.texts if text[5] == "Colours")
+    assert caption[1] + caption[3] <= app.first[1] + 1.0
+    assert app.first[2] >= 90.0
+
+
+def test_a_row_of_the_host_has_a_line_of_its_own_in_a_form_with_columns(every):
+    app = Host(_number("start"), _number("stop"), SWATCHES, _number("step"), _number("offset"), n_col=2)
+    rows = app.rows(Driver(app, (620, 260)))
+    assert rows == [["start", "stop"], ["swatches"], ["step", "offset"]]
+    assert app.first[0] == pytest.approx(app.form.rects["start"][0], abs=0.6)
+
+
+def test_without_a_label_the_host_has_the_whole_line(every):
+    app = Host(_number("start"), {"type": "custom", "key": "swatches"}, _number("stop"))
+    Driver(app, (620, 260)).frame(3)
+    pad = style.METRICS["window_padding"][0]
+    assert app.given[-1] == pytest.approx(620.0 - 2.0 * pad, abs=0.6)
+    assert app.first[0] == pytest.approx(pad, abs=0.6)
+
+
 def test_what_has_no_caption_begins_where_the_captions_begin(round_look):
     app = Form([_number("start", label="A long caption"), {"type": "toggle", "attr": "log", "label": "Log"},
                 {"type": "info", "attr": "note"},

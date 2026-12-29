@@ -18,6 +18,8 @@ What a program that uses emtk gains or has to know, newest version first.
   `CHECK_BORDER`, `ROW_HOVERED` and `SPLITTER`.
 - The buttons `danger` and `warning` are neutral with a coloured label and filled under the pointer, while held and
   with the keyboard focus, so that a group has one filled button (`ButtonRole.quiet`; `--danger-quiet` in a sheet).
+- Shadows of windows and pop-ups fade out pixel by pixel, and the card of a running calculation is as compact as the
+  other pop-ups.
 - The rows of a table are marked over its whole width, and rows that cannot be changed are set in the regular weight.
 - **The themes are compact.** A row of a form takes 19 pixels at scale 1 (Blender's: 20 to 22), the letters keep their
   size, and a target is as high as its row: `touch_extra_padding` lets a field be hit up to the next one. Less room
@@ -30,8 +32,11 @@ What a program that uses emtk gains or has to know, newest version first.
   (`painter.bold_font`).
 - In a form with one field to a line, short fields stand side by side in even columns while there is room
   (`form_columns`, `column_spacing`). A number without a `width` is a short field, `number_digits` wide, and wide enough
-  for its limits and its value. Check boxes, texts and rows of buttons begin where the captions begin. A field gives up
+  for its limits and its value. A choice without a `width` is one too, as wide as its longest option; with an option
+  of more than 28 characters, or wider than a column, it keeps its line. Check boxes, texts and rows of buttons begin where the captions begin. A field gives up
   to half of its declared `width` before its caption goes on a line of its own.
+- A `custom` section of a form with a `label` is a row of the form: the caption stands in the common column, and the
+  host's function gets the width beside it. Without a `label` it has the whole line, as before.
 - The tabs of a workspace (`Region(workspace=True)`) stand in the row of its buttons Tile, Cascade, Tabbed and Windows.
 - A dock manager inside a window of another one: `DockWindow.nested`. The buttons of its workspace stand in the tab
   strip of the outer manager, right of the tabs, so that one strip is above the documents and not two or three; a

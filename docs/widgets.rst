@@ -378,6 +378,23 @@ shares the available width; ``width``, ``min_width`` and ``wrap_before`` follow
 the same rules as an immediate-mode form. For example, two fields with weights
 1 and 3 receive control widths in a 1:3 ratio when their minimum widths fit.
 A ``button_row`` with ``weight: 1`` stretches to fill its row.
+
+In the themes that set forms in columns (:doc:`themes`), a form with one field to
+a line sets its short fields side by side while there is room: numbers, fields
+with a ``width``, and choices whose longest option has at most 28 characters. A
+choice is as wide as its longest option needs, whichever is chosen, and keeps its
+line when it is wider than a column. ``weight`` gives it the line in any case::
+
+    {"type": "choice", "attr": "model", "label": "Model", "options_source": "models"},
+    {"type": "value", "attr": "bins", "label": "Bins", "kind": "int"},
+    {"type": "choice", "attr": "file", "label": "File", "options_source": "files", "weight": 1}
+
+A ``custom`` section is drawn by the host over the whole line. With a ``label`` it
+is a row of the form: its caption stands in the column of the captions, and the
+host's function gets the width that is left::
+
+    {"type": "custom", "key": "swatches", "label": "Colours"}
+
 When a numeric section omits ``style``, the panel preserves its former integer
 stepper or float slider, with default bounds 0–100 or 0–1 respectively. An
 explicit ``style`` wins. This normalization uses a copy of the section and does

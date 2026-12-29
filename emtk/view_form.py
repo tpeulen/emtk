@@ -59,7 +59,14 @@ attribute or method of the model, or a condition as ``hidden_when`` takes it.
 A wrapped line starts under the first control, past its label, unless the
 container says ``"wrap_indent": false`` (a toolbar). A ``value`` with ``elide: "start"`` shows the end of a long text (a path). A ``custom`` section whose ``key`` the host registered in
 :attr:`FormState.custom` is drawn by the host's callback, full width, in its
-place in the form -- a plot between two rows of fields.
+place in the form -- a plot between two rows of fields. With a ``label`` it is a row of the
+form: the caption stands with the captions of the fields, and the callback is given the
+width that is left beside it.
+
+In a theme that sets forms in columns (``form_columns``), a form with one field to a line sets
+its short fields side by side: a number, a field with a ``width``, and a choice whose longest
+option has at most 28 characters. The choice is as wide as that option needs, whichever is
+chosen. One with a longer option keeps its line, and so do ``editable`` ones.
 
 A ``value`` of ``kind: "date"``, ``"time"`` or ``"datetime"`` is a date field with a popup
 calendar, an ``HH:MM:SS`` time field, or both on one row (:mod:`emtk.widgets.calendar`).
@@ -1532,6 +1539,8 @@ def _draw_control_body(section: dict, model: Any, state: FormState, width: float
         _draw_progress(section, model, width)
     elif kind == "splitter":
         _draw_splitter(section, model, state, width)
+    elif kind == "custom":
+        _draw_custom_row(section, model, state, width)
     elif kind == "info":
         text = _info_text(section, model)
         if section.get("is_markdown") and not section.get("is_html"):
@@ -1803,10 +1812,61 @@ def _is_short_number(section: dict) -> bool:
             and not section.get("width") and section.get("weight") is None)
 
 
+#: A choice with a longer option than this keeps its line: it is a sentence or a file, not a word.
+_LONGEST_OPTION = 28
+
+
+def _layout_labels(section: dict, model: Any) -> tuple[str, ...]:
+    """The options of a choice as they are shown, for the layout. A method of the model is asked once
+    a frame, however often the form is measured in it."""
+    source = section.get("options_source")
+    if not source or section.get("options") or section.get("choices"):
+        return tuple(_options(section, model)[1])
+    ctx = _core.get_current_context()
+    store = ctx.state(("form-options",))
+    if store.get("frame") != ctx.io.frame_count:
+        store.clear()
+        store["frame"] = ctx.io.frame_count
+    key = (id(model), str(source), tuple(map(str, section.get("labels") or ())))
+    if key not in store:
+        store[key] = tuple(_options(section, model)[1])
+    return store[key]
+
+
+@lru_cache(maxsize=512)
+def _widest(labels: tuple[str, ...], face: tuple) -> float:
+    """The width of the widest of *labels* in the current face, of which *face* are measures: a list
+    is measured again when it changes, or the face does."""
+    return max((_w.calc_text_size(text)[0] for text in labels), default=0.0)
+
+
+def _short_choice_width(section: dict, model: Any) -> float:
+    """What a choice without a width needs to show its longest option beside the arrow, whichever is
+    chosen; 0 for one that keeps its line: a long option, radio buttons, a text that can be typed."""
+    if (_style.METRICS["number_digits"] <= 0 or str(section.get("type", "")).lower() != "choice"
+            or str(section.get("style", "")).lower() in ("radio", "radio_list") or section.get("editable")
+            or section.get("width") or section.get("weight") is not None):
+        return 0.0
+    try:
+        labels = _layout_labels(section, model)
+    except Exception:  # noqa: BLE001 - it is reported where the choice itself is drawn
+        return 0.0
+    if any(len(text) > _LONGEST_OPTION for text in labels):
+        return 0.0
+    widest = _widest(labels, tuple(_w.calc_text_size("Wi0")[:2]))
+    # as _combo_field sets them: padding, the text, a gap, the arrow, padding
+    return max(_min_width(section, model), widest + 2.0 * _core.get_style().frame_padding[0]
+               + max(_core.get_frame_height() * 0.4, 4.0) + 3.0)
+
+
 def _narrow_width(section: dict, model: Any) -> float:
-    """What a field that does not take its whole line needs: its declared width, or -- a number
-    without one -- its limits and its value whole, with their unit and the word that stands for the
-    lowest, and the digits the theme gives a number (half of them where both limits are shorter)."""
+    """What a field that does not take its whole line needs: its declared width, a choice its
+    longest option, or -- a number without a width -- its limits and its value whole, with their unit
+    and the word that stands for the lowest, and the digits the theme gives a number (half of them
+    where both limits are shorter)."""
+    choice = _short_choice_width(section, model)
+    if choice:
+        return choice
     if not _is_short_number(section):
         return _fixed_width(section, model) or _min_width(section, model)
     limits = [format_value(limit, section) for limit in _bounds(model, section)]
@@ -1835,9 +1895,11 @@ def _flow_columns(leaves: list, model: Any, n_col: int, avail: float,
     """*leaves* as grids, ``(leaves, columns)`` each: a form with one field to a line sets fields
     of a fixed width side by side while there is room for them.
 
-    A number is a few digits wide; under one another such fields leave the right part of a wide
-    panel empty. The theme says how many may stand in a line (``form_columns``), and how wide a
-    number is that says nothing itself (:func:`_narrow_width`). The columns divide the panel evenly,
+    A number is a few digits wide and most choices are a word; under one another such fields leave
+    the right part of a wide panel empty. The theme says how many may stand in a line
+    (``form_columns``), and how wide a number is that says nothing itself (:func:`_narrow_width`). A
+    choice that is wider than a column, or would cost the numbers beside it more lines than it saves,
+    keeps its line. The columns divide the panel evenly,
     as many as fit, so that they stand under each other from grid to grid and a single number takes
     one of them. The first keeps the caption column all panels have in common (*shared*), unless
     several fields would then have a line each. Check boxes are a grid of their own. Paths, sliders
@@ -1848,11 +1910,16 @@ def _flow_columns(leaves: list, model: Any, n_col: int, avail: float,
         return [(leaves, n_col)]
     spacing, between = _core.get_style().item_spacing[0], _column_spacing()
     kinds = [str(section.get("type", "")).lower() for section in leaves]
+    choices = [_short_choice_width(section, model) for section in leaves]
 
-    def group(i: int) -> str:
+    def group(i: int, choices_too: bool) -> str:
         if kinds[i] == "toggle":
             alone = "toggle" not in kinds[max(i - 1, 0):i] + kinds[i + 1:i + 2]
             return "field" if alone else "toggle"
+        if choices[i]:
+            text = _label_of(leaves[i])
+            label = _w.calc_text_size(text)[0] + spacing if text else 0.0
+            return "field" if choices_too and label + choices[i] <= _pitch(avail, 2) - between else "line"
         narrow = kinds[i] in ("value", "choice") and _weight(leaves[i]) == 0.0
         return "field" if narrow or _is_short_number(leaves[i]) else "line"
 
@@ -1873,14 +1940,23 @@ def _flow_columns(leaves: list, model: Any, n_col: int, avail: float,
                     return columns
         return 1
 
-    grids: list[tuple[list, int]] = []
-    for kind, indices in itertools.groupby(range(len(leaves)), group):
-        run = [leaves[i] for i in indices]
-        columns = columns_for(run) if kind != "line" else 1
-        if columns == 1 and grids and grids[-1][1] == 1:
-            grids[-1][0].extend(run)
-        else:
-            grids.append((run, columns))
+    def grids_of(choices_too: bool) -> list[tuple[list, int]]:
+        grids: list[tuple[list, int]] = []
+        for kind, indices in itertools.groupby(range(len(leaves)), lambda i: group(i, choices_too)):
+            run = [leaves[i] for i in indices]
+            columns = columns_for(run) if kind != "line" else 1
+            if columns == 1 and grids and grids[-1][1] == 1:
+                grids[-1][0].extend(run)
+            else:
+                grids.append((run, columns))
+        return grids
+
+    def lines(grids: list) -> int:
+        return sum(math.ceil(len(run) / columns) for run, columns in grids)
+
+    grids = grids_of(True)
+    if any(choices) and any(columns > 1 for _, columns in grids):
+        return min(grids, grids_of(False), key=lines)
     return grids
 
 
@@ -1931,7 +2007,12 @@ def _leaf_grids(sections: Sequence, model: Any, n_col: int) -> list[tuple[list, 
         if not isinstance(section, dict) or _hidden(section, model):
             continue
         kind = str(section.get("type", "")).lower()
-        if _is_table(section) or kind in ("custom", "tabs"):
+        if _is_custom_row(section):
+            if n_col > 1:
+                grids += [([section], 1), ([], n_col)]
+            else:
+                grids[-1][0].append(section)
+        elif _is_table(section) or kind in ("custom", "tabs"):
             grids.append(([], n_col))
         elif kind in _CONTAINERS or isinstance(section.get("sections"), list):
             if section.get("wrap_indent", True):
@@ -2099,6 +2180,34 @@ def _draw_grid(leaves: list, model: Any, state: FormState, n_col: int,
                     room += label_w[c]
                 _draw_control(section, model, state, max(room, 16.0))
                 _w.end_disabled()
+
+
+def _is_custom_row(section: dict) -> bool:
+    """Whether a ``custom`` section is a row of the form: it has a ``label``."""
+    return (str(section.get("type", "")).lower() == "custom" and bool(section.get("label"))
+            and not _is_table(section))
+
+
+def _draw_custom_row(section: dict, model: Any, state: FormState, width: float) -> None:
+    """What the host draws beside the caption of a ``custom`` section, *width* wide. Its rows all
+    begin where the fields begin."""
+    draw = state.custom.get(section.get("key"))
+    # on a whole pixel, where the layout begins the rows after the first
+    x, y = _w.get_cursor_screen_pos()
+    _w.set_cursor_screen_pos((math.floor(x), y))
+    width += x - math.floor(x)
+    _w.begin_group()
+    try:
+        if draw is not None:
+            draw(section, model, state, float(width))
+        elif section.get("key") == "code_editor":
+            _draw_code_editor(section, model, state)
+    finally:
+        _w.end_group()
+    if not _core.get_current_context().tooltip:      # one of its own controls may have said more
+        _tooltip(section)
+    if draw is not None:
+        _remember(state, section_name(section))
 
 
 def _is_table(section: dict) -> bool:
@@ -2334,6 +2443,13 @@ def _draw_sections(sections: Sequence, model: Any, state: FormState, n_col: int,
         if _is_table(section):
             flush()
             _draw_table_section(section, model, state)
+            continue
+        if _is_custom_row(section):
+            if n_col > 1:   # it has a line, whatever stands beside each other above and below it
+                flush()
+                _draw_grid([section], model, state, 1, indent_wraps)
+            else:
+                leaves.append(section)
             continue
         if kind == "custom" and section.get("key") in state.custom:
             flush()
