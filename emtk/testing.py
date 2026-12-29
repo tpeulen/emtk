@@ -17,7 +17,7 @@ from itertools import repeat
 from .grapheme import count as _cluster_count  # noqa: E402
 from .grapheme import display  # noqa: E402
 from .icons import caption_width, draw_caption, pictogram_runs  # noqa: E402
-from .painter import ALIGN_HCENTER, ALIGN_RIGHT, ALIGN_VCENTER  # noqa: E402
+from .painter import ALIGN_HCENTER, ALIGN_RIGHT, ALIGN_VCENTER, adopt_interface_font  # noqa: E402
 
 __all__ = [
     "RecordingPainter", "MetricPainter", "Driver", "FIXED_GLYPH_W", "FIXED_LINE_H",
@@ -1704,12 +1704,14 @@ class MetricPainter(RecordingPainter):
     """Record a frame using the screenshot painter's font metrics.
 
     Each instance owns its metrics so one app's font and zoom do not alter
-    another app's hit targets.
+    another app's hit targets. The face is that of the interface (the theme's, or the one
+    chosen in :mod:`emtk.fonts`), as in a window, so what fits here fits there.
     """
 
     def __init__(self):
         super().__init__()
         self._metrics = PixelPainter(1, 1)
+        adopt_interface_font(self)
 
     def text_width(self, string):
         """Measure text with the same font as a screenshot."""
@@ -1742,6 +1744,7 @@ class _ScreenshotPainter(PixelPainter):
         self.texts = []
         self.strings = []
         self.icons = []
+        adopt_interface_font(self)
 
     def image(self, x, y, w, h, handle, uv0=(0.0, 0.0), uv1=(1.0, 1.0),
               tint=(255, 255, 255, 255)):
@@ -1945,11 +1948,28 @@ class Driver:
             self.frame()
         return self.frame(extra)
 
-    def screenshot(self, path=None):
-        """Render PNG bytes; optionally write them to *path*."""
-        painter = _ScreenshotPainter(*self.size)
-        self._draw_frame(painter)
-        png = png_encode(*self.size, painter.px)
+    def screenshot(self, path=None, scale=1):
+        """Render PNG bytes; optionally write them to *path*.
+
+        With *scale* 2 the picture has twice the pixels, as on a sharp screen; places on the
+        canvas stay the same.
+        """
+        scale = int(scale)
+        size = (self.size[0] * scale, self.size[1] * scale)
+        painter = _ScreenshotPainter(*size)
+        if scale == 1:
+            self._draw_frame(painter)
+        else:
+            from .scaled_painter import ScaledPainter  # noqa: PLC0415
+
+            if self.painter is None:
+                self.frame()
+            last = self.painter
+            scaled = ScaledPainter(painter, float(scale))
+            adopt_interface_font(scaled)
+            self._draw_frame(scaled)
+            self.painter = last  # captions are looked up in canvas coordinates
+        png = png_encode(*size, painter.px)
         if path is not None:
             path = _pathlib.Path(path)
             path.parent.mkdir(parents=True, exist_ok=True)

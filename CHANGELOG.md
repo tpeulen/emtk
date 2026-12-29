@@ -40,6 +40,10 @@ What a program that uses emtk gains or has to know, newest version first.
 - Text and small buttons beside a button, a field or a check box (`im.same_line`) are level with its label, as in Dear
   ImGui; they stood a few pixels higher. `Layout.text_drop` tells how far below the cursor that is.
 - `gallery.picture` draws at twice the size in the interface face, as a sharp screen shows it.
+- A cursor moved along a line (`same_line`, then `set_cursor_pos_x`) stays on it: a name at the right of a menu bar is
+  level with the titles.
+- `testing.Driver` measures and draws text in the interface face, as a window does; `Driver.screenshot(path, scale=2)`
+  gives a sharp picture.
 
 ### Repaired
 

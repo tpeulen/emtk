@@ -153,6 +153,9 @@ class _GroupState:
     curr_line_h: float
     same_line: bool
     text_base: float
+    #: :attr:`Layout.text_drop` of the group's first line: what stands beside the group is level
+    #: with its first line, not with its last.
+    first_text_base: float = 0.0
 
 
 @dataclass
@@ -269,11 +272,19 @@ class Layout:
         The box origin does move with the cursor, because that is what makes
         the rows after the move line up under it rather than under the panel --
         which is the reason callers reach for this in the first place.
+
+        A move along a line that :meth:`same_line` continues stays on that line: text put at
+        its right end is level with the controls at its left, and the line keeps its height.
         """
         max_x, max_y = self._max_x, self._max_y
         last_item = self._last_item
         origin_x, origin_y = self._origin_x, self._origin_y
+        along = self._same_line and abs(float(y) - self._cursor_y) < 0.5
+        line = (self._curr_line_h, self._text_base)
         self.reset(x, y, self.w, self.h)
+        if along:
+            self._curr_line_h, self._text_base = line
+            self._same_line = True
         self._origin_x = origin_x
         self._origin_y = origin_y
         self._max_x = max(max_x, self._max_x)
@@ -363,6 +374,8 @@ class Layout:
         """
         line_y1 = self._prev_line_y if self._same_line else self._cursor_y
         line_height = max(self._curr_line_h, self._cursor_y - line_y1 + float(height))
+        if self._groups and abs(line_y1 - self._groups[-1].cursor_y) < 0.5:
+            self._groups[-1].first_text_base = self._text_base
 
         self._prev_line_x = self._cursor_x + float(width)
         self._prev_line_y = line_y1
@@ -658,7 +671,7 @@ class Layout:
         self._group_offset = saved.group_offset
         self._curr_line_h = saved.curr_line_h
         self._same_line = saved.same_line
-        self._text_base = max(saved.text_base, self._prev_text_base)
+        self._text_base = max(saved.text_base, saved.first_text_base)
 
         self.advance(box[2], box[3])
         self._last_item = box

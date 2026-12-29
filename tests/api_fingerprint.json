@@ -3757,7 +3757,7 @@
      "key": "def(self, code, text='', modifiers=0)",
      "press": "def(self, key, mods=0)",
      "rect": "def(self, target)",
-     "screenshot": "def(self, path=None)",
+     "screenshot": "def(self, path=None, scale=1)",
      "settle": "def(self, timeout=30.0, extra=2)",
      "type": "def(self, text)",
      "wheel": "def(self, dy, at=None, *, dx=0.0)"
@@ -6650,6 +6650,6 @@
    }
   }
  },
- "sha256": "9043b252643713eb0dea74b17d4a917280ebb3adb06ebad920e5a0ed1e6ef1ec",
+ "sha256": "de41520309ee1e57b659427e181e85d218a29c1009141d4a9ce404dda819b277",
  "version": "0.1.63"
 }

@@ -98,3 +98,45 @@ def test_a_cursor_that_was_moved_is_where_it_was_put():
 
     placed: list = []
     assert _tops(gui)["moved"] == placed[-1]
+
+
+def test_text_moved_along_the_line_stays_level_and_the_line_keeps_its_height():
+    def gui(move):
+        im.button("control")
+        im.same_line()
+        if move:
+            im.set_cursor_pos_x(im.get_cursor_pos()[0] + 60.0)
+        im.text("right")
+        im.text("next")
+
+    moved, still = _tops(lambda: gui(True)), _tops(lambda: gui(False))
+    assert moved == still
+
+
+def test_text_at_the_right_of_a_menu_bar_is_level_with_the_titles():
+    def gui():
+        im.begin_menu_bar()
+        if im.begin_menu("File"):
+            im.end_menu()
+        im.same_line()
+        im.set_cursor_pos_x(120.0)
+        im.text("project")
+        im.end_menu_bar()
+
+    tops = _tops(gui)
+    assert tops["project"] == tops["File"]
+
+
+def test_text_beside_a_group_is_level_with_the_first_line_of_the_group():
+    def gui(first, second):
+        im.begin_group()
+        first("a")
+        second("b")
+        im.end_group()
+        im.same_line()
+        im.text("beside")
+
+    tops = _tops(lambda: gui(im.text, im.button))
+    assert tops["beside"] == tops["a"]
+    tops = _tops(lambda: gui(im.button, im.text))
+    assert tops["beside"] == tops["a"]
