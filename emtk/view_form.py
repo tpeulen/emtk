@@ -758,7 +758,7 @@ def _draw_value(section: dict, model: Any, state: FormState, width: float) -> No
         _remember(state, f"{name}.swatch")
         _tooltip(section)
         _w.same_line()
-        field_w = max(width - swatch - 6.0, 24.0)
+        field_w = max(width - swatch - _gap_beside(6.0), 24.0)
     spin = _has_stepper(section)
     stepper_w = _core.get_frame_height() * 0.6 if spin else 0.0
     shown = state.buffers.get(name, shown_value)
@@ -857,7 +857,7 @@ def _draw_value(section: dict, model: Any, state: FormState, width: float) -> No
         lo = 0.0 if lo is None else float(lo)
         hi = lo if hi is None else max(float(hi), lo)
         _w.same_line()
-        _w.set_next_item_width(max(width - field_w - 8.0, 16.0))
+        _w.set_next_item_width(max(width - field_w - _gap_beside(8.0), 16.0))
         current = value if value is not None else lo
         if kind == "int":
             changed, new = _w.slider_int(f"##{name}.slider", int(current), int(lo), int(hi))
@@ -938,6 +938,12 @@ def _slider_format(section: dict, kind: str) -> str:
         return "%d" + suffix
     decimals = section.get("decimals")
     return ("%%.%df" % int(decimals) if decimals is not None else "%g") + suffix
+
+
+def _gap_beside(classic: float) -> float:
+    """The gap between the two parts of a field (a number and its slider, a colour and its text), so
+    that they end where the other fields end. Classic themes leave *classic* pixels."""
+    return _core.get_style().item_spacing[0] if _style.METRICS["form_columns"] > 1 else classic
 
 
 def _draw_bare_slider(section: dict, model: Any, state: FormState, width: float,

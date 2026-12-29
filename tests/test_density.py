@@ -259,6 +259,15 @@ def test_a_sheet_says_how_wide_a_number_is():
     assert app.rows(Driver(app, (460, 200))) == [["start"], ["stop"], ["step"]]
 
 
+def test_fields_of_two_parts_end_where_the_others_end(round_look):
+    app = Form([{"type": "value", "attr": "path", "label": "Path", "kind": "str"},
+                _number("start", minimum=0.0, maximum=1.0, style="slider"),
+                {"type": "value", "attr": "colour", "label": "Colour", "kind": "color"}], colour="#ff8800")
+    Driver(app, (420, 200)).frame(3)
+    ends = [box[0] + box[2] for box in (app.form.rects[name] for name in ("path", "start.slider", "colour"))]
+    assert max(ends) - min(ends) < 0.6, ends
+
+
 def _choice(name, options, **more):
     return {"type": "choice", "attr": name, "label": name.title(), "options": options, **more}
 
