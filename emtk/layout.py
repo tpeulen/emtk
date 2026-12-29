@@ -298,6 +298,15 @@ class Layout:
         self._max_y = max(max_y, self._max_y)
         self._last_item = last_item
 
+    def snap_cursor(self) -> float:
+        """Let the next item begin on a whole pixel, as the rows after it do; returns how far it moved left.
+
+        Unlike :meth:`move_cursor_to` it leaves the left edge of the rows below alone.
+        """
+        x = self._cursor_x
+        self._cursor_x = _trunc(x)
+        return x - self._cursor_x
+
     def reset(
         self,
         x: float | None = None,

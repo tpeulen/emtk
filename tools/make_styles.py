@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 
 from emtk import style, theme  # noqa: E402
 from emtk.stylesheet import to_stylesheet  # noqa: E402
+from emtk.theme_adjust import like  # noqa: E402
 
 #: name -> (hue of the greys, their saturation, hue of the accent, its saturation), hues in degrees
 TINTS = {
@@ -25,16 +26,6 @@ TINTS = {
     "dark_orange": (28.0, 0.07, 25.0, 0.66),
     "dark_violet": (268.0, 0.11, 264.0, 0.46),
 }
-
-
-def like(colour, hue: float, saturation: float) -> tuple:
-    """The colour of *hue* and *saturation* that is as bright as *colour*."""
-    wanted, low, high = style.relative_luminance(colour), 0.0, 1.0
-    for _ in range(24):
-        level = (low + high) / 2.0
-        found = tuple(round(255.0 * v) for v in colorsys.hls_to_rgb(hue / 360.0, level, saturation))
-        low, high = (level, high) if style.relative_luminance(found) < wanted else (low, level)
-    return (*found, *tuple(colour)[3:])
 
 
 def tinted(colour, tint) -> tuple:

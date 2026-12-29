@@ -2790,6 +2790,7 @@
      "same_line": "def(self, offset=0.0, spacing=None)",
      "separator": "def(self, thickness=None)",
      "settle_fills": "def(self)",
+     "snap_cursor": "def(self)",
      "spacing": "def(self)",
      "text_drop": "@property def(self)",
      "unindent": "def(self, width=None)"
@@ -4015,6 +4016,7 @@
    "get_texture": "def(source, filter='linear', cache=None)"
   },
   "emtk.theme": {
+   "Adjustments": "from .theme_adjust import Adjustments",
    "DEFAULT": "value",
    "ENV": "value",
    "TEXT_SURFACES": "value",
@@ -4033,6 +4035,7 @@
      "ui_font": "field="
     }
    },
+   "adjustments": "def()",
    "apply_default": "def()",
    "apply_stylesheet": "def(source_or_path, name='custom', styles=())",
    "apply_theme": "def(name, styles=())",
@@ -4042,10 +4045,32 @@
    "look": "@contextlib.contextmanager def(theme)",
    "on_change": "def(callback)",
    "palette_names": "def()",
-   "register_theme": "def(name, palette, frame_border=None, base=DEFAULT, **changes)"
+   "register_theme": "def(name, palette, frame_border=None, base=DEFAULT, **changes)",
+   "set_adjustments": "def(changes)"
+  },
+  "emtk.theme_adjust": {
+   "Adjustments": {
+    "bases": [],
+    "decorators": [
+     "dataclass(frozen=True)"
+    ],
+    "members": {
+     "accent": "field=",
+     "compact": "field=",
+     "corners": "field=",
+     "outlines": "field=",
+     "shadows": "field=",
+     "table_lines": "field=",
+     "tint": "field="
+    }
+   },
+   "adjusted": "def(theme, changes, roomy, usual)",
+   "like": "def(colour, hue, saturation, strongest=1.0)",
+   "recoloured": "def(theme, accent=None, tint=None)"
   },
   "emtk.theme_preview": {
    "CARD_SIZE": "value",
+   "card_size": "def()",
    "theme_card": "def(label, theme, size=None, selected=False)"
   },
   "emtk.tk_host": {
@@ -6677,6 +6702,6 @@
    }
   }
  },
- "sha256": "34ef12805a04a45ab1b9feb768a9c26744aa911eb3a91291600ea59f404089f1",
+ "sha256": "3df26a94dfbbf5e38f08ca20784076ce804baab2b4f93d65ea20d00c386a59c1",
  "version": "0.1.63"
 }
