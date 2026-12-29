@@ -261,10 +261,17 @@ def test_a_window_keeps_its_content_off_its_edge(every):
 # --------------------------------------------------------------------------- #
 # What has no style of its own follows the theme
 # --------------------------------------------------------------------------- #
-def test_plots_have_the_room_the_theme_gives_and_keep_what_a_program_set(dark):
+@pytest.fixture
+def plots3d_context():
+    """A context of 3D plots for one test; left behind, every later test would share its plots."""
+    context = implot3d.create_context()
+    yield context
+    implot3d.destroy_context(context)
+
+
+def test_plots_have_the_room_the_theme_gives_and_keep_what_a_program_set(dark, plots3d_context):
     fields = {"plot_padding": "plot_padding", "label_padding": "plot_label_padding",
               "legend_padding": "legend_padding", "legend_inner_padding": "legend_inner_padding"}
-    implot3d.create_context()
     for module in (implot, implot3d):
         plots = module.get_style()
         try:
