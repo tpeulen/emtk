@@ -145,17 +145,17 @@ clip. Setting either size to zero disables that effect. ``stroke_rect`` accepts
 ``width=`` on every shipped painter; ``ScaledPainter`` scales it with geometry.
 
 Hosts honor ``control.window_size`` and optional ``control.window_pos``.
-The size is a width/height pair or a callable returning one. Both Qt and
-native hosts use this same declaration; ``preferred_size`` is no longer read.
+The size is a width/height pair or a callable returning one. The
+native host uses this declaration; ``preferred_size`` is no longer read.
 Missing, malformed, nonfinite or nonpositive sizes use the host default.
-Qt clamps initial dimensions to the available display. An explicit native
+Initial dimensions are clamped to the available display. An explicit
 ``--size`` overrides the declaration; without it the host resolves the
 application size, including saved geometry restored by the application.
-Qt reports moves through ``window_moved(x, y)``. The native GLFW backend
+Moves are reported through ``window_moved(x, y)``. The GLFW backend
 reports and restores position when its window APIs are available; offscreen
 and other backends omit position support. ``window_screen_changed(rect)``
 lets clients validate saved coordinates against the primary work area.
-Closing a Qt host calls the app's ``close()`` once, releasing workers and
+Closing the window calls the app's ``close()`` once, releasing workers and
 persisting state. Text and navigation input schedule a frame even before a
 control has acquired keyboard focus.
 
@@ -172,12 +172,10 @@ horizontal, vertical and inverted axes in narrow views.
 Scientific image orientation
 ----------------------------
 
-Qt image painting supports reversed UV coordinates for horizontal and vertical
-reflections, including cropped images. Source rectangles retain positive
-extents; a saved destination transform supplies the reflection. This matches
-the software painter's corner orientation. Tint multiplies RGB channels and
-alpha without mutating the texture, and opacity composes with the caller's
-painter state. Clipping, transforms and render hints are restored after drawing.
+Images accept reversed UV coordinates for horizontal and vertical
+reflections, including cropped images; every painter puts the corners in the
+same place. Tint multiplies RGB channels and alpha without changing the
+texture.
 
 Recorded visible text bounds
 ----------------------------

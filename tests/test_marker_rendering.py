@@ -116,32 +116,6 @@ def test_marker_and_coverage_optional_capabilities_translate_with_child_offset(m
     assert target.glyphs[0][:2] == (19.25, 29.75)
 
 
-@pytest.mark.parametrize("alpha", [80, 255])
-@pytest.mark.parametrize("antialias", [False, True])
-def test_qt_cached_glyph_is_byte_identical_to_original_marker_operations(qt_app, monkeypatch, alpha, antialias):
-    from emtk.qt_painter import QtPainter, image_bytes
-    from qtpy import QtCore, QtGui
-
-    pictures = []
-    points = [(4.25, 5.75), (6.75, 5.25), (16.125, 18.875), (24.5, 26.5)]
-    sizes = [0.7, 1.5, 3.25, 5.0]
-    fill, outline = (40, 90, 180, alpha), (190, 60, 30, alpha)
-    for accelerated in (False, True):
-        image = QtGui.QImage(50, 50, QtGui.QImage.Format_ARGB32_Premultiplied)
-        image.fill(QtCore.Qt.transparent)
-        qp = QtGui.QPainter(image)
-        qp.setRenderHint(QtGui.QPainter.Antialiasing, antialias)
-        painter = QtPainter(qp)
-        painter.push_clip(2, 2, 45, 45)
-        if accelerated:
-            render(monkeypatch, painter, points, fill=fill, outline=outline, size=sizes)
-        else:
-            reference(painter, points, fill=fill, outline=outline, size=sizes, weight=1.0)
-        qp.end()
-        pictures.append(image_bytes(image))
-    assert pictures[0] == pictures[1]
-
-
 def test_zero_legacy_marker_outline_keeps_the_plot_line_weight():
     from emtk import implot
 
@@ -182,36 +156,6 @@ def test_default_and_positive_legacy_marker_weights_remain_unchanged(weight, exp
     implot._apply_legacy_styles(spec)
     assert spec.marker_line_color == (40, 50, 60, 255)
     assert spec.line_weight == expected
-
-
-@pytest.mark.parametrize("device_ratio,dpi", [(1.0, 96), (2.0, 192)])
-def test_qt_marker_cache_respects_device_scale_transform_and_outer_opacity(qt_app, monkeypatch, device_ratio, dpi):
-    from emtk.qt_painter import QtPainter, image_bytes
-    from qtpy import QtCore, QtGui
-
-    buffers = []
-    for accelerated in (False, True):
-        image = QtGui.QImage(100, 100, QtGui.QImage.Format_ARGB32_Premultiplied)
-        image.setDevicePixelRatio(device_ratio)
-        image.setDotsPerMeterX(round(dpi / 0.0254))
-        image.setDotsPerMeterY(round(dpi / 0.0254))
-        image.fill(QtCore.Qt.transparent)
-        qp = QtGui.QPainter(image)
-        qp.setRenderHint(QtGui.QPainter.Antialiasing, True)
-        qp.setOpacity(0.45)
-        qp.translate(0.25, 0.75)
-        qp.scale(1.15, 1.15)
-        painter = QtPainter(qp)
-        painter.push_clip(2, 2, 35, 35)
-        points = [(12.25, 14.75), (14.75, 14.25), (36, 36)]
-        fill, outline = (40, 90, 180, 180), (190, 60, 30, 120)
-        if accelerated:
-            render(monkeypatch, painter, points, fill=fill, outline=outline, size=3.25)
-        else:
-            reference(painter, points, fill=fill, outline=outline, size=3.25, weight=1.0)
-        qp.end()
-        buffers.append(image_bytes(image))
-    assert buffers[0] == buffers[1]
 
 
 def test_zero_radius_and_degenerate_opaque_polygons_remain_empty(monkeypatch):

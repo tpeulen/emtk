@@ -176,9 +176,9 @@ class Painter(Protocol):
     """What the chrome needs in order to draw itself.
 
     :data:`REQUIRED_OPERATIONS` is the list to implement;
-    :data:`OPTIONAL_OPERATIONS` may be left out. Two implementations ship and
-    must agree: the Qt one, which is the reference, and the GPU one, which
-    emits quads.
+    :data:`OPTIONAL_OPERATIONS` may be left out. The painters that ship must
+    agree: :class:`~emtk.testing.PixelPainter`, which is the reference, and the
+    GPU one, which emits quads.
     """
 
     def fill_rect(self, x: float, y: float, w: float, h: float, colour: Colour) -> None:
@@ -769,9 +769,8 @@ def subdivide_gradient(fill, p0, p1, p2, c0, c1, c2,
     than *tolerance* levels on any channel, or its longest edge is under two
     pixels, or *max_depth* halvings have been made; each piece is filled with
     the mean of its corners. This is what a painter with no per-vertex colour
-    draws, and what the Qt painter draws natively: ``QPainter`` has no vertex
-    colours, and at the size a surface cell is on screen the steps are below
-    what the eye resolves.
+    draws; at the size a surface cell is on screen the steps are below what
+    the eye resolves.
     """
     c0, c1, c2 = _rgba255(c0), _rgba255(c1), _rgba255(c2)
     stack = [(p0, p1, p2, c0, c1, c2, 0)]

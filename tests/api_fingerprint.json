@@ -716,7 +716,6 @@
    "button_from_dom": "def(button)",
    "button_name": "def(button)",
    "buttons_from_dom": "def(buttons)",
-   "flag_value": "def(flag)",
    "modifier_name": "def(modifiers)",
    "modifiers_from_canvas": "def(modifiers, mac=None)"
   },
@@ -2932,7 +2931,6 @@
    "configure_surface": "def(context, device, format, transparent=False)",
    "event_types": "def(canvas)",
    "fit_to_screen": "def(size, workarea)",
-   "launch_qt_first": "def()",
    "main": "def(argv=None)",
    "open_canvas": "def(module, size=DEFAULT_WINDOW_SIZE, title='emtk', max_fps=DEFAULT_MAX_FPS, present_method='auto', decorated=True, floating=False, transparent=False, centred=False)",
    "screen_rect": "def(module)",
@@ -3228,42 +3226,6 @@
    "remember": "def(path)",
    "remove": "def(label)",
    "toggle_favourite": "def(path)"
-  },
-  "emtk.qt_host": {
-   "ControlHost": "def(control, **kwargs)",
-   "DEFAULT_WINDOW_SIZE": "value",
-   "host_class": "def()",
-   "make_control_host": "value"
-  },
-  "emtk.qt_painter": {
-   "QtPainter": {
-    "bases": [],
-    "decorators": [],
-    "members": {
-     "__init__": "def(self, painter, font_pt=DEFAULT_FONT_PT)",
-     "fill_rect": "def(self, x, y, w, h, colour)",
-     "fill_triangle": "def(self, p0, p1, p2, colour)",
-     "gradient_rect": "def(self, x, y, w, h, stops, edge=None)",
-     "gradient_triangle": "def(self, p0, p1, p2, c0, c1, c2)",
-     "image": "def(self, x, y, w, h, handle, uv0=(0.0, 0.0), uv1=(1.0, 1.0), tint=(255, 255, 255, 255))",
-     "image_triangle": "def(self, p0, p1, p2, handle, uv0=(0.0, 0.0), uv1=(1.0, 0.0), uv2=(1.0, 1.0), tint=(255, 255, 255, 255))",
-     "line_height": "def(self)",
-     "marker": "def(self, x, y, fill_shape, line_shape, fill, outline, radius, weight)",
-     "markers": "def(self, points, marker, fill_shape, line_shape, fill, outline, radius, weight)",
-     "polyline": "def(self, points, width, colour, closed=False)",
-     "polylines": "def(self, runs, width, colour)",
-     "pop_clip": "def(self)",
-     "push_clip": "def(self, x, y, w, h)",
-     "set_font": "def(self, font=None, size=0.0)",
-     "set_font_scale": "def(self, scale)",
-     "stroke_rect": "def(self, x, y, w, h, edge, fill=None, *, width=1.0)",
-     "text": "def(self, x, y, w, h, align, string, colour, bold=False)",
-     "text_rotated": "def(self, x, y, w, h, align, string, colour, degrees=0.0)",
-     "text_width": "def(self, string)"
-    }
-   },
-   "image_bytes": "def(image)",
-   "png_decode": "def(data)"
   },
   "emtk.quad_painter": {
    "FLOATS_PER_VERTEX": "value",
@@ -4091,7 +4053,7 @@
    },
    "key_from_tk": "def(keysym, char='')",
    "modifiers_from_tk": "def(state, platform=None)",
-   "qt_application_exists": "def()"
+   "tk_can_start": "def()"
   },
   "emtk.tooltip": {
    "CURSOR_OFFSET": "value",
@@ -4295,7 +4257,6 @@
    "TEXTURE_FORMAT": "value",
    "UI_SHADER": "from .wgsl import UI_SHADER",
    "UNIFORM_FLOATS": "value",
-   "WgpuControlHost": "def(control, **kwargs)",
    "WgpuRenderer": {
     "bases": [],
     "decorators": [],
@@ -4315,12 +4276,10 @@
    "image_texel": "from .gpu_atlas import image_texel",
    "image_u": "from .gpu_atlas import image_u",
    "is_lost": "def(device)",
-   "make_wgpu_control_host": "value",
    "replace_device": "def(lost)",
    "ui_bind_group_entries": "def(uniform_buffer, atlas_view, image_view, linear_sampler, nearest_sampler)",
    "ui_bind_group_layout_entries": "def()",
-   "ui_samplers": "def(device)",
-   "wgpu_host_class": "def()"
+   "ui_samplers": "def(device)"
   },
   "emtk.wgsl": {
    "UI_SHADER": "value",
@@ -6703,6 +6662,6 @@
    }
   }
  },
- "sha256": "128080bcd36c1c780440a39cadb0e40c9602bc2520ca299ca3318044edda2b13",
+ "sha256": "a6442a27015ad56676fc3447071a056b2fb56506740c1ea35e2cf6a22f49e0bf",
  "version": "0.1.63"
 }

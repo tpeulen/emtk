@@ -304,41 +304,6 @@ def test_text_field_paint_draws_the_preedit_and_keeps_the_fields_positions():
     assert field.text == "açb"
 
 
-# --------------------------------------------------------------- Qt host
-def test_qt_host_routes_the_input_method_to_the_control(monkeypatch):
-    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    pytest.importorskip("qtpy")
-    from qtpy import QtCore, QtGui, QtWidgets
-
-    from emtk.qt_host import ControlHost
-
-    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    state = {"value": ""}
-    control = _field_app(state)
-    host = ControlHost(control)
-    host.resize(420, 220)
-    assert host.testAttribute(QtCore.Qt.WA_InputMethodEnabled)
-    assert host.inputMethodQuery(QtCore.Qt.ImEnabled) is True
-    host.grab()
-    # Focus the field the way a click does.
-    control.pointer_press(*_centre(state), 1, 0)
-    control.pointer_release(*_centre(state), 1, 0)
-    host.grab()
-    attrs = [QtGui.QInputMethodEvent.Attribute(QtGui.QInputMethodEvent.Cursor, 2, 1, None)]
-    QtWidgets.QApplication.sendEvent(host, QtGui.QInputMethodEvent("にほ", attrs))
-    assert control.io.preedit == "にほ" and control.io.preedit_cursor == 2
-    host.grab()
-    assert host.inputMethodQuery(QtCore.Qt.ImCursorRectangle).isValid()
-    event = QtGui.QInputMethodEvent("", [])
-    event.setCommitString("日本")
-    QtWidgets.QApplication.sendEvent(host, event)
-    host.grab()
-    assert control.io.preedit == ""
-    assert state["value"] == "日本"
-    host.close()
-    del app
-
-
 def _centre(state):
     x, y, w, h = state["rect"]
     return x + w / 2, y + h / 2

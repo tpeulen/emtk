@@ -6,7 +6,7 @@ emtk, in ``dark`` and ``light``, and the packaged ``monospace`` face in the clas
 themes and in a painter used without a theme. Selecting no font, or calling
 ``painter.set_font(None)``, goes back to it. The native GPU, Pillow and reference Pixel painters also support real
 system font families when Pillow's existing FreeType support is available.
-No Qt import or new dependency is needed by the font-selection code.
+The font-selection code needs no new dependency.
 
 Discover choices instead of assuming a family exists::
 
@@ -21,7 +21,7 @@ geometry. New fonts installed after discovery require restarting the process.
 
 ``set_font`` accepts a family string, ``None``, or a dictionary containing
 ``family``, ``size``, ``bold`` and ``italic``. Sizes are points at 96 logical
-pixels per inch, matching QtPainter's existing convention. Its optional second
+pixels per inch. Its optional second
 size argument overrides the dictionary size; omitted, zero and ``None`` mean
 the baked default size. ``set_font_scale`` scales ink and measured dimensions
 together. The CPU painters additionally retain their existing text device-scale

@@ -19,8 +19,6 @@ the operating system so the candidate window opens beside the text.
 
 What each host can see
 ----------------------
-* **Qt** (:mod:`emtk.qt_host`) receives ``QInputMethodEvent``: the commit and
-  the preedit with its cursor, and asks the control for the caret rectangle.
 * **glfw** (:mod:`emtk.native`) delivers committed text through its ``char``
   callback, one code point at a time, whatever the layout, input method or dead
   key produced it. GLFW 3.4 exposes no preedit: on macOS its view keeps the

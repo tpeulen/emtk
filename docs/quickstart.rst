@@ -17,8 +17,8 @@ whatever painter you gave it::
 
 ``RecordingPainter`` records every operation instead of performing them, so
 this runs with no window and no toolkit. The same widget code, unchanged, runs
-against a Qt painter on the desktop, the quad painter on a wgpu surface, or
-the Pyodide build in a browser.
+in a desktop window, on a wgpu surface of your own, or in a browser under
+Pyodide.
 
 .. image:: _screenshots/hello_world.png
    :width: 320px

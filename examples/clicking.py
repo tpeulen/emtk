@@ -7,7 +7,7 @@ Run it::
 There is no window here and no toolkit. A host gives emtk three things -- where
 the pointer is, which buttons went down or up, and how much time passed -- and
 gets back the drawing. That is the whole contract, and it is why the same
-widgets run under Qt, under a browser and under a test.
+widgets run in a window, in a browser and under a test.
 """
 import emtk
 from emtk.testing import RecordingPainter

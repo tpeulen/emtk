@@ -7,9 +7,8 @@ process, so a "Copy as CSV" that should reach a spreadsheet needs the
 ``navigator.clipboard``, and a desktop has a command per platform.
 :func:`copy` tries them in that order and says whether one worked;
 :func:`paste` reads it back the same way. A host that owns a clipboard of
-its own (Tk, Qt, glfw) registers it with :func:`set_hook` and is asked first
-(:func:`use_tk`, :func:`use_glfw`, and ``emtk.qt_host.use_qt_clipboard`` --
-Qt is only ever named in the Qt modules).
+its own (Tk, glfw) registers it with :func:`set_hook` and is asked first
+(:func:`use_tk`, :func:`use_glfw`).
 
 A page cannot *read* the clipboard synchronously (``readText`` is a promise
 behind a permission prompt), so ``boot.js`` forwards the DOM's ``paste``
@@ -250,8 +249,7 @@ def image_commands(path: str) -> list[tuple[list[str], bytes | None]]:
 def copy_image(png: bytes) -> bool:
     """Put the PNG *png* on the system clipboard as an image; returns whether it got there.
 
-    Tried in order: the host's image hook (:func:`set_image_hook`; the Qt host
-    registers ``QClipboard.setImage``), then the platform's command
+    Tried in order: the host's image hook (:func:`set_image_hook`), then the platform's command
     (:func:`image_commands`). A page has no synchronous way to write an image
     (``navigator.clipboard.write`` is a promise behind a permission), so under
     Pyodide only a hook can.

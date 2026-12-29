@@ -40,7 +40,6 @@ __all__ = [
     "button_from_dom",
     "button_name",
     "buttons_from_dom",
-    "flag_value",
     "modifier_name",
     "modifiers_from_canvas",
 ]
@@ -136,15 +135,6 @@ _CANVAS_MODIFIERS: dict[str, int] = {
     "Alt": ALT_MODIFIER,
     "Meta": META_MODIFIER,
 }
-
-
-def flag_value(flag) -> int:
-    """The number behind an enum member or a set of flags of a toolkit.
-
-    The bindings of Qt differ: PyQt5 and PySide2 give a class ``int()`` reads, PySide6 and PyQt6 an
-    ``enum.Flag`` it refuses.
-    """
-    return int(getattr(flag, "value", flag))
 
 
 def button_from_canvas(button) -> int:

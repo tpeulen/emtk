@@ -3,7 +3,7 @@
 **Dear ImGui for Python — with nothing to compile.**
 
 *emtk* is the **E**mbeddable i**M**mediate-mode **T**ool**K**it: it embeds into whatever
-hosts it (Qt, a wgpu surface, a browser, ChiSurf). It was called *cmtk* until
+hosts it (a desktop window, a wgpu surface, a browser, ChiSurf). It was called *cmtk* until
 2026-09; that name belongs to an unrelated project on PyPI.
 
 An immediate-mode GUI toolkit that draws through a *painter*: six operations, no
@@ -92,11 +92,10 @@ Three things to notice, because they are the three that surprise people:
 
 ### 2. The same frame, in a window
 
-`emtk.qt_host.ControlHost` is a `QWidget` that paints anything with a
+`emtk.native.NativeHost` opens a window for anything with a
 `draw(painter, x, y, w, h)` method and forwards pointer and key events to it.
-It was written for emtk's *retained* controls, so an immediate-mode gui needs a
-dozen-line adapter — which is also the clearest statement of what a host owes
-emtk:
+An immediate-mode gui needs a dozen-line adapter — which is also the clearest
+statement of what a host owes emtk:
 
 ```python
 import emtk
@@ -130,24 +129,17 @@ The adapter only ever *sets* the one-shot edges (`mouse_clicked`,
 that, which is why a button fires once on release and not again on the next
 repaint.
 
-Then the usual Qt three lines — this part needs a Qt binding
-(`pip install qtpy PySide6`), which emtk itself does not:
+Then two lines open the window (`pip install glfw rendercanvas wgpu`):
 
 ```python
-from qtpy import QtWidgets
-from emtk.qt_host import ControlHost
+from emtk.native import NativeHost
 
-app = QtWidgets.QApplication([])
-host = ControlHost(App(gui))       # `gui` from step 1
-host.resize(320, 140)
-host.show()
-app.exec()
+NativeHost(App(gui), title="gui", size=(320, 140)).run()      # `gui` from step 1
 ```
 
-No Qt? `emtk.tk_host.TkHost` hosts the same adapter in a `tkinter` window
-(standard library) and draws it with `emtk.pil_painter.PilPainter` (needs
-Pillow) — the whole toolkit of a small application, and what a frozen app
-ships instead of a Qt binding:
+No graphics card? `emtk.tk_host.TkHost` hosts the same adapter in a `tkinter`
+window (standard library) and draws it with `emtk.pil_painter.PilPainter` (needs
+Pillow) — the whole toolkit of a small application:
 
 ```python
 from emtk.tk_host import TkHost
@@ -155,7 +147,7 @@ from emtk.tk_host import TkHost
 TkHost(App(gui), title="gui", size=(320, 140)).run()
 ```
 
-### 3. In a browser tab, or a window with no toolkit at all
+### 3. In a browser tab, or a window from the command line
 
 The adapter above ships as `emtk.app.ImApp`, and any control -- or a `gui()`
 wrapped in `ImApp` -- is an *app* the two GPU hosts run from a factory
@@ -168,7 +160,7 @@ python -m emtk.web.serve --app emtk.implot_demo:make_app
 python -m emtk.web.serve --app myapp.main:make_app --package ./myapp \
     --extra-packages somepurelib --pyodide-packages numpy,scipy --wheels dist/*.whl
 
-# A desktop window through rendercanvas + wgpu, no Qt (pip install glfw wgpu):
+# A desktop window through rendercanvas + wgpu (pip install glfw rendercanvas wgpu):
 python -m emtk.native --app emtk.implot_demo:make_app
 ```
 
@@ -418,11 +410,9 @@ io.mouse_down[0] = io.mouse_clicked[0] = True
 # ...draw again, then release, and the button reports its click.
 ```
 
-`examples/clicking.py` is that, end to end. `pytest` runs the suite — 1,108
-tests, in about a minute, no display required and **no toolkit installed**.
-The one test that exercises the optional Qt painter skips when Qt is absent;
-everything else runs on an interpreter where importing Qt raises, which is
-what `tests/test_emtk_is_its_own_library.py` checks rather than assumes.
+`examples/clicking.py` is that, end to end. `pytest` runs the suite, no display
+required and **no toolkit installed**. `tests/test_emtk_is_its_own_library.py`
+checks that nothing here imports one.
 
 ## Status
 
@@ -434,8 +424,7 @@ out once its own tests, examples and documentation stood on their own.
 
 ## Dense scatter and stable column visibility (0.1.6)
 
-Qt marker rendering caches exact triangle commands in a bounded QPicture
-cache. Software rendering uses equivalent opaque spans and skips an opaque
+Software rendering uses equivalent opaque spans and skips an opaque
 marker only when every conservatively covered pixel already has the same
 colour. Source coordinates, arrays and hover records remain available; alpha,
 clip, transform and DPI behavior are verified against the original primitives.
@@ -446,12 +435,6 @@ Repeated `DataTable.set_column_hidden` calls with unchanged membership preserve
 horizontal scrolling, selection and revision. Real visibility changes still
 reset the cursor and emit one change notification; the last visible column
 stays visible.
-
-65 focused renderer/painter/plot/visibility tests pass. The measured FCS scene
-retains 183,657 source photons and plots its existing 183,648 positive delta-time
-points. The original ready-to-PNG capture took 41.81 seconds; final draw timings
-are 4.44 seconds in Qt and 7.08 seconds in software. These timings have different
-start/end scopes; source and selection hashes are identical.
 
 ## Table editing shortcuts (0.1.7)
 

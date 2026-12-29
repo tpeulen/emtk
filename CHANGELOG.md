@@ -73,6 +73,14 @@ What a program that uses emtk gains or has to know, newest version first.
 - `emtk.boxes` draws fields, cards, rows, shadows and pop-ups with the corners of the theme, for widgets of one's own.
 - The generic font family `theme` is the interface face of the theme. A face chosen in the font settings goes before it.
 
+### Removed
+
+- **Qt.** `emtk.qt_host` (`ControlHost`), `emtk.qt_painter` (`QtPainter`), the Qt window of `emtk.wgpu_host`
+  (`WgpuControlHost`, `make_wgpu_control_host`, `wgpu_host_class`), `emtk.native.launch_qt_first` and
+  `emtk.tk_host.qt_application_exists` are gone. A program opens its window with `emtk.native.NativeHost(app).run()`,
+  or with `emtk.tk_host.TkHost` on a machine without a graphics card; both take the same `app`. On macOS `TkHost`
+  raises an error where glfw already has a window; Python aborted (`emtk.tk_host.tk_can_start`).
+
 ### Changed
 
 - The content of a window (`im.begin`) keeps `window_padding` from its edge in the new themes; a table stood at the
@@ -128,8 +136,6 @@ What a program that uses emtk gains or has to know, newest version first.
 - The lowest number beside a plot touched the first number under it.
 - The right border of a field was cut in a child window whose width is not a whole number of pixels.
 - A slider and the text of a colour end where the other fields of a form end.
-- With PySide6 6.4 and later, and with PyQt6, a click or a key in a control hosted by Qt raised an error, and plots with
-  markers failed on the Qt painter. `emtk.events.flag_value` reads the enums of every binding.
 - `im.heading` is set in the bold cut of the interface's face, not in another sans-serif.
 - `implot.export_plot_svg` ends a line at a missing value, as the plot does; it drew over the gap.
 - Pictograms that are a sign in one dark grey (`➕`, `➖`, `〰`) are drawn in the text colour; on a dark button they were

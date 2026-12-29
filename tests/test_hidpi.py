@@ -225,34 +225,6 @@ def test_the_page_follows_device_pixel_ratio_the_same_way(device):
 
 
 # --------------------------------------------------------------------------- #
-# Qt: QPainter on an image with a device pixel ratio, as a Retina widget has
-# --------------------------------------------------------------------------- #
-def test_qt_text_is_one_logical_size_at_every_ratio(qt_app):
-    from qtpy import QtGui
-
-    from emtk.qt_painter import QtPainter, image_bytes
-
-    shots = {}
-    for ratio in (1.0, 2.0):
-        image = QtGui.QImage(int(SIZE[0] * ratio), int(SIZE[1] * ratio),
-                             QtGui.QImage.Format_RGBA8888)
-        image.setDevicePixelRatio(ratio)
-        image.fill(QtGui.QColor(*BACKGROUND))
-        qt = QtGui.QPainter(image)
-        try:
-            probe = _Probe()
-            probe.draw(QtPainter(qt, DEFAULT_FONT_PT), 0.0, 0.0, *SIZE)
-        finally:
-            qt.end()
-        w, h, raw = image_bytes(image)
-        shots[ratio] = _measure(np.frombuffer(raw, np.uint8).reshape(h, w, 4))
-    _check_pair(shots[1.0], shots[2.0], probe.advance)
-    # The same logical size as the GPU hosts: a Qt point is not an emtk point
-    # (72 dpi on macOS and on a QImage), and the painter must not care.
-    assert shots[2.0]["cap"] / 2.0 == pytest.approx(CAP, rel=CAP_TOLERANCE)
-
-
-# --------------------------------------------------------------------------- #
 # Tk: Pillow, one pixel per logical pixel
 # --------------------------------------------------------------------------- #
 def test_the_tk_frame_draws_the_same_logical_text():

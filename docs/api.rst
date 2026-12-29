@@ -142,22 +142,10 @@ Modal backdrop: ``emtk.backdrop``
 .. automodule:: emtk.backdrop
    :noindex:
 
-Qt painter: ``emtk.qt_painter``
-----------------------------------
-
-.. automodule:: emtk.qt_painter
-   :noindex:
-
 Quad painter: ``emtk.quad_painter``
 --------------------------------------
 
 .. automodule:: emtk.quad_painter
-   :noindex:
-
-Qt host: ``emtk.qt_host``
------------------------------
-
-.. automodule:: emtk.qt_host
    :noindex:
 
 Pillow painter: ``emtk.pil_painter``

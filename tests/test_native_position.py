@@ -82,7 +82,7 @@ def test_offscreen_has_no_window_position_capability():
 
 
 def test_native_host_uses_remembered_size_unless_explicitly_overridden(monkeypatch):
-    """A direct NativeHost launch honors the same saved size as the Qt host."""
+    """A direct NativeHost launch honors the saved size."""
     import emtk.app
     import emtk.native
 
