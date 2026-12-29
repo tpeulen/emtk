@@ -59,6 +59,8 @@ What a program that uses emtk gains or has to know, newest version first.
 
 - A GPU painter without a place for glyphs raised an error when a font was set for the interface. It keeps the baked
   face now for text nobody chose a face for.
+- A row of buttons that got exactly the width of its labels drew each as wide as the row, so the last were cut; which
+  labels did so depended on the last digit of a sum.
 - A link whose colour has no brighter shade did not change under the pointer.
 - The label of a table's selector cell stands at the left also when its value is a number; it lay under the arrow.
 - `im.heading` is set in the bold cut of the interface's face, not in another sans-serif.

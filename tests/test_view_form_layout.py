@@ -58,6 +58,19 @@ def test_a_button_row_does_not_stretch_across_a_wide_window():
     assert x + w == pytest.approx(300.0, abs=1.0)
 
 
+def test_a_row_given_exactly_its_own_width_draws_every_button_at_its_width(monkeypatch):
+    """73.8125 + 73.5208333 + 104.7708333 is more than the same sum taken in another order, by one
+    last digit: each of the three buttons was then as wide as the row, and the third was cut."""
+    natural = {"HMM Matrix": 73.8125, "Dwell Times": 73.52083333333333, "FRET Distributions": 104.77083333333333}
+    monkeypatch.setattr(view_form, "_button_natural", lambda label: natural[label])
+    row, state = _buttons(*natural), FormState()
+    with emtk.frame(RecordingPainter(), (0, 0, 800, 100)):
+        gaps = emtk.get_style().item_inner_spacing[0] * 2
+        for last_digit in (0.0, 5e-14):
+            view_form._draw_buttons(row, Model(), state, sum(natural.values()) + gaps - last_digit)
+            assert [state.rects[f"go_{i}"][2] for i in range(3)] == pytest.approx(list(natural.values()), abs=0.01)
+
+
 def test_a_long_label_still_shows_whole_and_a_row_can_ask_for_the_width():
     label = "Export every selected measurement as one table"
     _p, state = _draw([_buttons(label)], width=1200.0)

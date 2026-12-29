@@ -1325,9 +1325,10 @@ def _draw_buttons(section: dict, model: Any, state: FormState, width: float) -> 
         need = sum(natural[i] for i in line)
         for k, i in enumerate(line):
             item = buttons[i]
-            # Extra room is shared evenly, so equal labels make equal buttons.
+            # Extra room is shared evenly, so equal labels make equal buttons. The half point is
+            # _flow's: a row given exactly its own width must not fail on the last digit.
             button_w = max(natural[i] + (room - need) / len(line), BUTTON_MIN_WIDTH) \
-                if need <= room else room
+                if need <= room + 0.5 else room
             button_w = min(button_w, max(natural[i], most))
             if k:
                 _w.same_line(0.0, spacing)
