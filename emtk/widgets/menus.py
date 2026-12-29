@@ -670,8 +670,8 @@ class MenuItem:
 
     @property
     def display_label(self) -> str:
-        """The current locale's label; the source remains the stable identity."""
-        return tr(self.label)
+        """The current locale's label, without an id behind ``##``; the source remains the stable identity."""
+        return tr(self.label.split("##", 1)[0])
 
     def toggle(self) -> bool:
         """Flip the tick and return its new state.
@@ -857,8 +857,8 @@ class Menu:
 
     @property
     def display_label(self) -> str:
-        """The current locale's menu title; ``label`` remains its stable ID."""
-        return tr(self.label)
+        """The current locale's menu title, without an id behind ``##``; ``label`` remains its stable ID."""
+        return tr(self.label.split("##", 1)[0])
 
     # ------------------------------------------------------------------ #
     def set_viewport(self, width: float, height: float) -> None:

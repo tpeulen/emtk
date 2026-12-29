@@ -52,6 +52,7 @@ What a program that uses emtk gains or has to know, newest version first.
 - A link whose colour has no brighter shade did not change under the pointer.
 - The settings list showed a text cursor in every text field, a broken frame, and numbers that touched their buttons.
   A press beside the buttons of a number lowered it, and a number above 100 without an upper limit was shown as 100.
+- A menu showed the id behind a label (`im.menu_item("Open##b")` was drawn as "Open##b").
 
 ## 0.1.62
 

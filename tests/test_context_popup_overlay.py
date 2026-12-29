@@ -56,3 +56,40 @@ def test_context_menu_is_an_overlay_and_dispatches_selection_next_frame():
     painter = draw(gui, io, storage)
     assert actions == ["remove"]
     assert "Remove row" not in painter.strings
+
+
+def test_a_menu_hides_the_id_behind_a_label_and_tells_two_equal_labels_apart():
+    """``"Open##b"`` is drawn as *Open*; the row picked is the one pressed, not the first called *Open*."""
+    storage, io, picked = {}, IO(), []
+
+    def gui():
+        if im.button("menu"):
+            left, top, _width, height = im.get_item_rect()
+            im.get_current_context().open_context_popup("files", (left, top + height))
+        if im.begin_popup("files"):
+            for name in ("a", "b"):
+                if im.menu_item(f"Open##{name}"):
+                    picked.append(name)
+            if im.begin_menu("More##files"):
+                im.menu_item("Close##files")
+                im.end_menu()
+            im.end_popup()
+        im.button("below")
+
+    def press(x, y):
+        io.mouse_pos, io.mouse_clicked_pos[0] = (x, y), (x, y)
+        io.mouse_down[0] = io.mouse_clicked[0] = True
+        draw(gui, io, storage)
+        io.mouse_down[0] = io.mouse_clicked[0] = False
+        io.mouse_released[0] = True
+        draw(gui, io, storage)
+        io.mouse_released[0] = False
+        return draw(gui, io, storage)
+
+    draw(gui, io, storage)
+    shown = press(8, 8).strings
+    assert shown.count("Open") == 2 and "More" in shown
+    assert not [text for text in shown if "##" in text]
+    row = storage[("__state__", ("context_popup", "files"))]["popup"].row_rect(1)
+    press(row[0] + row[2] / 2, row[1] + row[3] / 2)
+    assert picked == ["b"]
