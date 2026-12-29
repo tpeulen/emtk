@@ -13,6 +13,7 @@ colour it names.
 """
 from __future__ import annotations
 
+import pytest
 
 from emtk.widgets import text_editor as te
 from emtk.testing import RecordingPainter
@@ -221,6 +222,35 @@ def test_swatch_colours_the_token_text_for_contrast():
     _drawn(editor)
     swatch = editor.color_swatches()[0]
     assert swatch.text_colour is not None
+
+
+@pytest.mark.parametrize("look", ["dark", "light"])
+def test_the_text_on_a_swatch_can_be_read_whole_and_on_what_is_seen(look):
+    """The chip was two thirds of the line high, and ``#ffffff16`` counted as white."""
+    from emtk import style, theme
+
+    before = theme.current_theme()
+    try:
+        theme.apply_theme(look)
+        editor = te.TextEditor("a { x: #ffffff16; y: #00000016; z: #1c1c1c; }", te.Language.css())
+        _drawn(editor)
+        for swatch in editor.color_swatches():
+            seen = style.composite(swatch.colour, style.FRAME_BG)
+            assert style.contrast_ratio(swatch.text_colour, seen) >= 4.5, swatch.text
+            assert swatch.rect[3] >= editor._line_h - 1.0
+    finally:
+        theme.apply_theme(before or "classic_dark")
+
+
+@pytest.mark.parametrize(("palette", "ground"), [(te.DARK_PALETTE, (30, 30, 30)), (te.LIGHT_PALETTE, (255, 255, 255))])
+def test_every_token_colour_stands_out_from_its_ground(palette, ground):
+    from emtk import style
+
+    quiet = {te.Token.WHITESPACE}
+    weak = {te.Token(i).name: round(style.contrast_ratio(c, ground), 1)
+            for i, c in enumerate(palette) if te.Token(i) not in quiet
+            and style.contrast_ratio(c, ground) < 2.6}
+    assert not weak
 
 
 def test_disabled_swatch_config_draws_no_chips():

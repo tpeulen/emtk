@@ -164,7 +164,7 @@ LIGHT_PALETTE: tuple[Colour, ...] = (
     (16, 96, 96),
     (35, 135, 5),
     (180, 180, 180),
-    (246, 222, 36),
+    (150, 105, 0),
     (66, 120, 198),
     (213, 96, 213),
     (198, 8, 32),
@@ -3397,13 +3397,13 @@ class TextEditor:
             if left + width <= x + gutter or left >= x + w:
                 self._swatches[position] = swatch._replace(visible=True, rect=None)
                 continue
-            top = row_y + self._line_h * 0.18
-            height = self._line_h * 0.64
+            top = row_y + 0.5  # the whole line: letters that stand out of the chip look cut
+            height = self._line_h - 1.0
             draw_left = max(left, x + gutter)
             draw_w = min(width - (draw_left - left), x + w - draw_left)
             p.fill_rect(draw_left, top, draw_w, height, swatch.colour)
             p.stroke_rect(draw_left, top, draw_w, height, _style.BORDER)
-            text_colour = _contrast_text(swatch.colour)
+            text_colour = _contrast_text(_style.composite(swatch.colour, _style.FRAME_BG))
             self._swatches[position] = swatch._replace(
                 rect=(draw_left, top, draw_w, height),
                 text_colour=text_colour,

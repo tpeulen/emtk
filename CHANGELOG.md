@@ -41,6 +41,8 @@ What a program that uses emtk gains or has to know, newest version first.
   greyed as long as there is no message.
 - In the light themes: the marked line, its number and the second and further cursors of the text editor, the byte
   being typed and a highlighted range in the memory editor, and the small plot of a tooltip can be seen.
+- The colour field behind `#rrggbb` in the text editor is as high as the line, and the ink on a translucent colour is
+  chosen for what is seen; brackets are dark enough for the light palette.
 - `implot.plot_text(..., backed=True)` lays a translucent field in the plot's background colour under a label, for labels
   on images and heat maps; in a light theme they were dark on dark.
 - The memory editor draws in the face of the role `code`, and a click on a letter selects the byte under it; at the end
