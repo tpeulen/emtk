@@ -357,7 +357,7 @@ class MemoryEditor:
                 self._draw_background(p, here, column, cell_x, row_y, preview_size)
                 if here == self.editing_address and not self.read_only:
                     p.stroke_rect(cell_x - 1.0, row_y, self._glyph_w * 2.0 + 2.0,
-                                  self._line_h, _style.TEXT, (40, 60, 90))
+                                  self._line_h, _style.TEXT, _style.FRAME_BG)
                     shown = self._edit_digits or fmt.format(value)
                 else:
                     shown = fmt.format(value)

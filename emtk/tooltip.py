@@ -30,6 +30,8 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from . import style as _style
+
 __all__ = ["CURSOR_OFFSET", "MARGIN", "PAD", "update", "place", "wrap"]
 
 #: Where the box sits from the pointer, so the cursor does not cover its first
@@ -212,7 +214,7 @@ def draw_curve(p, data, box) -> None:
     x0, x1, y0, y1 = float(x.min()), float(x.max()), float(y.min()), float(y.max())
     if x1 == x0 or y1 == y0:
         return
-    p.stroke_rect(left, top, width, height, (100, 105, 120, 255), (24, 27, 35, 255))
+    p.stroke_rect(left, top, width, height, _style.PLOT_AXIS_LINE, _style.PLOT_BG)
     points = np.column_stack((left + (x - x0) * width / (x1 - x0),
                               top + height - (y - y0) * height / (y1 - y0)))
     polyline(p, points, 1.2, (106, 166, 245, 255))

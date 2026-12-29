@@ -39,6 +39,8 @@ What a program that uses emtk gains or has to know, newest version first.
 - `CirclePlot` takes the colours of its labels from the theme.
 - The buttons of the chat (`draw_chat_input_bar`) and of the help window have the button colours of the theme, and Send is
   greyed as long as there is no message.
+- In the light themes: the marked line and the second and further cursors of the text editor, the byte being typed in
+  the memory editor and the small plot of a tooltip can be seen.
 - Text and small buttons beside a button, a field or a check box (`im.same_line`) are level with its label, as in Dear
   ImGui; they stood a few pixels higher. `Layout.text_drop` tells how far below the cursor that is.
 - `gallery.picture` draws at twice the size in the interface face, as a sharp screen shows it.

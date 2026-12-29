@@ -3332,7 +3332,8 @@ class TextEditor:
             row_y = y + row * self._line_h
 
             if self.config.highlight_current_line and number in caret_lines:
-                p.fill_rect(x, row_y, w, self._line_h, self.config.current_line_color or (255, 255, 255, 12))
+                p.fill_rect(x, row_y, w, self._line_h,
+                            self.config.current_line_color or (*_style.TEXT[:3], 12))
             overrides = self._draw_swatches(p, number, row_y, w, x, gutter, swatch_rows)
             self._draw_selections(p, number, row_y, w, x)
             if self.config.show_line_numbers:
@@ -3448,7 +3449,7 @@ class TextEditor:
             left = max(left, self._text_x)
             if left < x + w:
                 p.fill_rect(left, row_y, min(width, x + w - left), self._line_h,
-                            self.config.selection_color or (32, 96, 160, 160))
+                            self.config.selection_color or _style.TEXT_SELECTED_BG)
 
     def _draw_line(
         self,
@@ -3639,7 +3640,7 @@ class TextEditor:
                 y + row * self._line_h + self._line_h * 0.1,
                 max(1.0, self._glyph_w * 0.12),
                 self._line_h * 0.8,
-                self.config.caret_color or (_style.TEXT if one.main else (200, 200, 210)),
+                self.config.caret_color or (_style.TEXT if one.main else _style.DIM),
             )
 
 

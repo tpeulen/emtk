@@ -286,3 +286,56 @@ def test_a_node_graph_takes_the_colours_of_every_theme():
     theme.apply_theme("classic_dark")
     nodes.sync_theme(look)
     assert look.colors == nodes._DARK
+
+
+#: Fixed colours that are right in every theme: scrims and shades over anything, white and black ink
+#: for glyph images and prints, and mid tones that read on light and on dark.
+FIXED_COLOURS = {
+    "dynamic_font.py": {(255, 255, 255, 255)},
+    "figure.py": {(255, 255, 255, 255), (0, 0, 0, 255)},
+    "font_render.py": {(255, 255, 255, 255)},
+    "help_guide.py": {(0, 0, 0, 110), (0, 0, 0, 95), (60, 90, 160, 200)},
+    "icons.py": {(255, 255, 255, 255)},
+    "implot.py": {(255, 255, 255, 25), (255, 255, 255, 51)},  # over a colour map
+    "tooltip.py": {(106, 166, 245, 255)},
+    "widgets/memory_editor.py": {(0, 0, 0, 40)},
+    "widgets/progress.py": {(0, 0, 0, 140)},
+    "widgets/text_editor.py": {(140, 140, 140)},
+}
+
+
+def test_no_widget_draws_with_a_colour_of_one_theme():
+    """A dark fill written into a call hid the dark text on it in the light themes."""
+    import ast
+    import pathlib
+
+    import emtk
+
+    calls = {
+        "fill_rect", "stroke_rect", "text", "line", "polyline", "fill_triangle", "add_rect_filled",
+        "add_rect", "add_text", "add_line", "add_circle_filled", "add_circle", "push_style_color",
+        "text_colored",
+    }
+    own = {"style.py", "theme.py", "gallery.py", "testing.py", "testing_realistic.py"}
+    root = pathlib.Path(emtk.__file__).parent
+    found = []
+    for path in sorted(root.rglob("*.py")):
+        name = path.relative_to(root).as_posix()
+        if name in own or "demo" in name:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call):
+                continue
+            called = getattr(node.func, "attr", getattr(node.func, "id", ""))
+            if called not in calls:
+                continue
+            for argument in [*node.args, *(k.value for k in node.keywords)]:
+                for part in ast.walk(argument):
+                    if not isinstance(part, ast.Tuple) or len(part.elts) not in (3, 4):
+                        continue
+                    colour = tuple(getattr(e, "value", None) for e in part.elts)
+                    if not all(type(c) is int and 0 <= c <= 255 for c in colour) or max(colour) < 2:
+                        continue
+                    if colour[3:] != (0,) and colour not in FIXED_COLOURS.get(name, ()):
+                        found.append(f"{name}:{node.lineno} {called} {colour}")
+    assert not found, "take a name of emtk.style, read while drawing:\n" + "\n".join(found)
