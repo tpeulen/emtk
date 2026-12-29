@@ -37,7 +37,8 @@ import struct
 from collections.abc import Callable
 from typing import Protocol, runtime_checkable
 
-from ..painter import ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Colour, Painter
+from ..fonts import role_font
+from ..painter import ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Colour, Painter, painter_font
 from .. import style as _style
 from ..style import clamp, hit
 from .basic import ScrollBar
@@ -178,7 +179,8 @@ class MemoryEditor:
         self.mid_columns_count = 8
         #: 0 means "as many digits as the highest address needs".
         self.address_digits = 0
-        self.highlight_colour: Colour = (255, 255, 255, 50)
+        #: Behind a highlighted range; ``None`` is a shade of the text colour.
+        self.highlight_colour: Colour | None = None
 
         # -- state -------------------------------------------------------- #
         self.first_visible_row = 0
@@ -198,6 +200,7 @@ class MemoryEditor:
         self.background_of: Callable[[int], Colour | None] | None = None
 
         self._glyph_w = 8.0
+        self._char_w = 7.0
         self._line_h = 14.0
         self._body_y = 0.0
         self._hex_x = 0.0
@@ -251,7 +254,8 @@ class MemoryEditor:
         the hex column and the ASCII column stop agreeing about which byte is
         which.
         """
-        self._glyph_w = max(p.text_width("F"), 1.0) + 1.0
+        self._char_w = max(p.text_width("F"), 1.0)  # of the ASCII pane, drawn as one text
+        self._glyph_w = self._char_w + 1.0
         self._line_h = max(p.line_height(), 1.0)
         self._hex_cell_w = float(int(self._glyph_w * 2.5))
         self._mid_gap = float(int(self._hex_cell_w * 0.25))
@@ -295,6 +299,11 @@ class MemoryEditor:
         x, y, w, h : float
             The box to draw in.
         """
+        with painter_font(p, role_font("code")):  # bytes stand in columns
+            self._draw(p, x, y, w, h)
+
+    def _draw(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
+        """Paint the dump in the painter's current, monospaced face."""
         self._calc_sizes(p)
         p.fill_rect(x, y, w, h, _style.FRAME_BG)
         p.push_clip(x, y, w, h)
@@ -422,7 +431,9 @@ class MemoryEditor:
         ) or (
             0 <= self.preview_address <= address < self.preview_address + preview_size
         )
-        colour: Colour | None = self.highlight_colour if highlighted else None
+        colour: Colour | None = None
+        if highlighted:
+            colour = self.highlight_colour or (*_style.TEXT[:3], 50)
         if colour is None and self.background_of is not None:
             colour = self.background_of(address)
         if colour is None:
@@ -481,7 +492,7 @@ class MemoryEditor:
             return -1
         base = (self.first_visible_row + row) * self.columns
         if self.show_ascii and px >= self._ascii_x:
-            column = int((px - self._ascii_x) / max(self._glyph_w, 1e-6))
+            column = int((px - self._ascii_x) / max(self._char_w, 1e-6))
         elif px >= self._hex_x:
             column = int((px - self._hex_x) / max(self._hex_cell_w + self._mid_gap
                                                  / max(self.mid_columns_count, 1), 1e-6))

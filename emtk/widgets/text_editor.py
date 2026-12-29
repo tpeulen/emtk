@@ -3418,7 +3418,7 @@ class TextEditor:
     ) -> None:
         """Draw one right-aligned line number, in the marker's colour if any."""
         current = any(one.end.line == number for one in self.cursors)
-        colour: Colour = self.config.line_number_color or ((224, 224, 240) if current else (128, 128, 144))
+        colour: Colour = self.config.line_number_color or (_style.TEXT if current else _style.DIM)
         if line.marker is not None:
             colour = line.marker[0]
         p.text(

@@ -177,10 +177,35 @@ def test_a_press_on_either_pane_selects_the_same_byte():
     _drawn(editor)
     from_hex = editor.press(editor._byte_x(3) + 2.0, 4.0, 0.0, 0.0, 640.0, 300.0)
     from_ascii = editor.press(
-        editor._ascii_x + 3.5 * editor._glyph_w, 4.0, 0.0, 0.0, 640.0, 300.0
+        editor._ascii_x + 3.5 * editor._char_w, 4.0, 0.0, 0.0, 640.0, 300.0
     )
     assert from_hex == 3
     assert from_ascii == 3
+
+
+def test_a_press_on_a_letter_selects_its_byte_in_every_theme():
+    """The letters are one text; they stood closer than the cells the click was counted in."""
+    from emtk import theme
+    from emtk.testing import PixelPainter
+
+    before = theme.current_theme()
+    try:
+        for name in ("classic_dark", "dark", "light"):
+            theme.apply_theme(name)
+            drawn = {}
+
+            class Painter(PixelPainter):
+                def text(self, x, y, w, h, align, string, *args, **kwargs):
+                    if len(string) == 16:
+                        drawn.update(x=x, last=x + self.text_width(string[:15]) + 2.0)
+                    super().text(x, y, w, h, align, string, *args, **kwargs)
+
+            editor = me.MemoryEditor(me.BufferSource(b"iiiiWWWWiiiiWWWW" * 4, "t"), columns=16)
+            editor.draw(Painter(640, 300), 0.0, 0.0, 640.0, 300.0)
+            assert editor.address_at(drawn["x"] + 2.0, 4.0) == 0
+            assert editor.address_at(drawn["last"], 4.0) == 15, name
+    finally:
+        theme.apply_theme(before or "classic_dark")
 
 
 def test_a_press_outside_the_data_selects_nothing():
