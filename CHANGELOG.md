@@ -130,6 +130,8 @@ What a program that uses emtk gains or has to know, newest version first.
 - A slider and the text of a colour end where the other fields of a form end.
 - With PySide6 6.4 and later, and with PyQt6, a click or a key in a control hosted by Qt raised an error, and plots with
   markers failed on the Qt painter. `emtk.events.flag_value` reads the enums of every binding.
+- On Linux and Windows a control hosted by Qt could draw all its text in the system's emoji font: Qt took it where Menlo
+  is not installed. The usual text faces of these systems come first.
 - `im.heading` is set in the bold cut of the interface's face, not in another sans-serif.
 - `implot.export_plot_svg` ends a line at a missing value, as the plot does; it drew over the gap.
 - Pictograms that are a sign in one dark grey (`➕`, `➖`, `〰`) are drawn in the text colour; on a dark button they were
