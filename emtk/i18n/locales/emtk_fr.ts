@@ -567,6 +567,11 @@
             <translation>Afficher {title}</translation>
         </message>
         <message>
+            <location filename="emtk/docking.py" line="3549" />
+            <source>Close {title}</source>
+            <translation>Fermer {title}</translation>
+        </message>
+        <message>
             <location filename="emtk/help_guide.py" line="218" />
             <source>Start Guided Tour</source>
             <translation>Lancer la visite guidée</translation>

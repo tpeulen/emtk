@@ -33,6 +33,10 @@ What a program that uses emtk gains or has to know, newest version first.
   for its limits and its value. Check boxes, texts and rows of buttons begin where the captions begin. A field gives up
   to half of its declared `width` before its caption goes on a line of its own.
 - The tabs of a workspace (`Region(workspace=True)`) stand in the row of its buttons Tile, Cascade, Tabbed and Windows.
+- A dock manager inside a window of another one: `DockWindow.nested`. The buttons of its workspace stand in the tab
+  strip of the outer manager, right of the tabs, so that one strip is above the documents and not two or three; a
+  single docked document has no tab. The windows of both managers are kept in drawing order.
+- The menu *Windows* of a workspace shows the documents that were closed.
 - Every measure of density is the theme's, in one table (`emtk.style.METRICS`; the manual lists them): `indent`,
   `group_spacing`, `rule_padding`, `window_padding`, `dock_padding`, `dock_gap`, `dialog_padding`, `scrollbar_size`,
   `menu_padding`, `tooltip_padding`, `cell_padding`, `plot_padding`, `plot_label_padding`, `legend_padding`,

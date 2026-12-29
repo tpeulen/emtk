@@ -90,6 +90,16 @@ window's ``_`` minimizes it to the strip along the workspace's bottom, where
 a click brings it back; Ctrl+Tab (:meth:`DockManager.handle_key`) cycles the
 children. Without a workspace region floating windows range over the whole box.
 
+A manager inside a window of another one is that window's ``nested``::
+
+    docks.add_window("workspace", "Workspace", nested=documents, dock="center")
+
+While that window is docked and on top, the buttons of the inner workspace stand
+in the strip of the outer one, right of its tabs, and the inner manager begins
+with its windows: it has no tool bar, and no tab strip until a second window is
+docked in it. *Windows* also closes the only one, which has no tab, and shows
+the documents that were closed.
+
 :meth:`DockManager.state` / :meth:`DockManager.restore` are the whole layout
 -- floating boxes, what is docked where, tab order, the selected tabs, split
 ratios, visibility, and the application's own values (:meth:`DockManager.set_extra`)
@@ -720,7 +730,8 @@ class DockWindow:
         The edge or corner of the dock box a floating window is glued to.
     min_size : (float, float)
     padding : float, optional
-        Space between the frame and the content box; the theme's (``dock_padding``) when not given.
+        Space between the frame and the content box; the theme's (``dock_padding``) when not given,
+        none round a :attr:`nested` manager.
     tooltip : str
         What the window shows, on hovering its tab or title (before the move hint).
     accent : emtk.style.Accent, emtk.style.ThemedAccent or None
@@ -737,6 +748,11 @@ class DockWindow:
         A document of the workspace (``Region(..., workspace=True)``): it floats
         inside the workspace or is its tab, and docks nowhere else. ``False`` (a
         dock): it docks in any other region and floats over the whole box.
+    nested : DockManager, optional
+        A manager with a workspace that fills this window (:attr:`draw` may be left out). While
+        this window is docked and on top, the buttons of that workspace (Tile, Cascade, Tabbed,
+        Windows) stand at the right end of this window's own tab strip, and the inner manager has no
+        tool bar; it has no tab strip either while at most one of its windows is docked.
     frame, content : (x, y, w, h) or None
         Where it was drawn last frame (``None`` when not drawn).
     """
@@ -761,6 +777,7 @@ class DockWindow:
     header_tint: bool = False
     minimized: bool = False
     workspace: bool = False
+    nested: Optional["DockManager"] = None
     frame: Optional[Rect] = None
     content: Optional[Rect] = None
     title_buttons: Sequence[Any] = ()
@@ -946,6 +963,9 @@ class DockManager:
     See the module docstring for the whole picture.
     """
 
+    #: Where the buttons of the workspace were drawn last frame.
+    _workspace_buttons: Dict[str, Rect] = {}
+
     def __init__(self, layout: Optional[Node] = None, store: Optional[LayoutStore] = None,
                  on_change: Optional[Callable[["DockManager"], Any]] = None,
                  snapping: bool = True, name: str = "dock") -> None:
@@ -999,6 +1019,11 @@ class DockManager:
         self._title_h = 16.0
         #: Whether the tabs of the workspace stand in the row of its tool bar (last frame).
         self._workspace_joined = False
+        #: Whether the manager around this one draws the buttons of its workspace (last frame): it is
+        #: the :attr:`DockWindow.nested` of a window that is docked there and on top.
+        self._hosted = False
+        #: The names of the windows submitted last frame, back to front, those of nested managers too.
+        self._drawn: List[str] = []
         #: The layout changed since it was last written; flushed by :meth:`draw`.
         self._dirty = False
         #: A viewport-specific declaration is chosen once, before any saved,
@@ -1570,13 +1595,16 @@ class DockManager:
 
     def tab_rect(self, key: str) -> Optional[Rect]:
         """Where the window *key* can be grabbed or picked, as drawn last frame: its tab in a region's tab strip,
-        else its title bar (a lone or floating window); ``None`` if it is not drawn. For a guided tour or a test that
+        else its title bar (a lone or floating window), or all of it where it has neither (the only document of a
+        :attr:`DockWindow.nested` workspace); ``None`` if it is not drawn. For a guided tour or a test that
         points at "the Positions tab" without knowing how the user arranged the windows."""
         for rects in self._tab_rects.values():
             for k, rect in rects:
                 if k == key:
                     return rect
         win = self.windows.get(key)
+        if win is not None and win.visible and self._without_strip() == key:
+            return win.frame
         frame, content = getattr(win, "frame", None), getattr(win, "content", None)
         if win is None or not win.visible or not frame or not content:
             return None
@@ -1646,6 +1674,14 @@ class DockManager:
             rect = self.compute_layout(self.box)[0].get(region)
         return rect
 
+    def _without_strip(self) -> Optional[str]:
+        """The only docked window of a workspace whose buttons the manager around it draws: it needs
+        no tab. ``None`` where there is a tab strip or nothing is docked."""
+        if not self._hosted or self.workspace is None:
+            return None
+        shown = [k for k in self.tabs.get(self.workspace, []) if self.windows[k].visible]
+        return shown[0] if len(shown) == 1 else None
+
     def _tabs_height(self, region: str) -> float:
         """The height of a region's tab strip: a title height for each row its tabs take."""
         return max(self._strip_heights.get(region, 0.0), self._title_h)
@@ -1664,8 +1700,9 @@ class DockManager:
         if rect is None:
             return self.box
         x, y, w, h = rect
-        top = self._title_h
-        if any(self.windows[k].visible for k in self.tabs.get(self.workspace, [])):
+        top = 0.0 if self._hosted else self._title_h
+        if (any(self.windows[k].visible for k in self.tabs.get(self.workspace, []))
+                and self._without_strip() is None):
             tabs = self._tabs_height(self.workspace)
             top = tabs if self._workspace_joined else top + tabs
         bottom = self._strip_height(minimized)
@@ -2429,7 +2466,7 @@ class DockManager:
             strip = self.drop_targets().get(region_name, (None, None, None))[2]
             if strip and _hit(px, py, strip):
                 rects = self._tab_rects.get(region_name) or []
-                index = _slot_at(rects, px, py)
+                index = _slot_at(rects, px, py) if rects else None
             self.dock(key, region_name, index)
         elif zone in ("left", "right", "top", "bottom"):
             new_r = self.split_region(region_name, zone)
@@ -2592,7 +2629,11 @@ class DockManager:
                         tooltip=tr("Bring the other panels back (or double-click the title).",
                                    domain="emtk")):
             self.toggle_maximized(None)
-        title_rect = (x, y, max(button[0] - x - 2.0, 0.0), th)
+        right = button[0] - 2.0
+        hosting = win.nested is not None and win.nested._can_be_hosted(ctx, th, w)
+        if hosting:
+            right = win.nested._draw_workspace_buttons(ctx, right, y)
+        title_rect = (x, y, max(right - x, 0.0), th)
         item = self._id("max_title", win.key)
         hovered = self._mouse_item(ctx, title_rect, item)
         if hovered:
@@ -2604,7 +2645,7 @@ class DockManager:
         draw.add_text((x + style.frame_padding[0] + 2.0, y + (th - text_h) / 2.0), ink, tr(win.title))
         ctx.p.pop_clip()
         win.frame = box
-        self._draw_content(ctx, win, (x, y + th, w, max(h - th, 1.0)))
+        self._draw_content(ctx, win, (x, y + th, w, max(h - th, 1.0)), hosting)
 
     def _focus_pressed(self, ctx) -> None:
         """A press lands in a floating window or in a docked region: that window becomes :attr:`focused`."""
@@ -2630,14 +2671,28 @@ class DockManager:
         says: a raised window is drawn last *and* hit first. The manager's
         windows go right after those submitted before it (*before*, ids) and
         ahead of everything else -- a dialog the application draws after the
-        docks is in front of them however early it was first opened.
+        docks is in front of them however early it was first opened. The windows of a
+        :attr:`DockWindow.nested` manager follow the one they are drawn in, so that a
+        window that floats here is in front of them.
         """
+        hosts = {self._window_name(key): win.nested for key, win in self.windows.items()
+                 if win.nested is not None and win.frame is not None}
+        names = [each for name in names
+                 for each in (name, *(hosts[name]._drawn if name in hosts else ()))]
+        self._drawn = names
         wanted = set(names)
         by_name = {w.name: w for w in ctx.windows if w.name in wanted}
         mine = [by_name[n] for n in names if n in by_name]
         earlier = [w for w in ctx.windows if w.name not in wanted and id(w) in before]
         later = [w for w in ctx.windows if w.name not in wanted and id(w) not in before]
         ctx.windows[:] = earlier + mine + later
+
+    def _window_name(self, key: str) -> str:
+        """The name of the :mod:`emtk.im` window that *key* is drawn in."""
+        if self.maximized == key:
+            return f"##{self.name}.max"
+        region = self.region_of(key)
+        return f"##{self.name}.region.{region}" if region is not None else f"##{self.name}.win.{key}"
 
     @staticmethod
     def _mouse_item(ctx, rect: Rect, item) -> bool:
@@ -2679,6 +2734,42 @@ class DockManager:
     #: The least room left and right of a title before the tabs go on a further row.
     MIN_TAB_PAD = 3.0
 
+    def _draw_title_buttons(self, ctx, win: DockWindow, right: float, y: float) -> float:
+        """The application's buttons (:attr:`DockWindow.title_buttons`) of *win* in a tab strip whose
+        first row begins at *y*, the first at *right*; returns where the room left of them ends."""
+        draw, style = ctx.draw, ctx.style
+        win.title_button_rects.clear()
+        pad_x_btn = style.frame_padding[0] + 4.0
+        for idx, btn in enumerate(win.title_buttons or ()):
+            if isinstance(btn, dict):
+                label_val = btn.get("label", "")
+                action_val = btn.get("action")
+                tip_val = btn.get("tooltip", "")
+            elif isinstance(btn, (tuple, list)):
+                label_val = btn[0]
+                action_val = btn[1]
+                tip_val = btn[2] if len(btn) > 2 else ""
+            else:
+                label_val = getattr(btn, "label", "")
+                action_val = getattr(btn, "action", None)
+                tip_val = getattr(btn, "tooltip", "")
+
+            label_str = label_val() if callable(label_val) else str(label_val)
+            tip_str = tip_val() if callable(tip_val) else (str(tip_val) if tip_val else "")
+
+            bw = ctx.p.text_width(label_str) + pad_x_btn * 2.0
+            btn_rect = (right - bw, y + 1.0, bw, self._title_h - 2.0)
+            right = btn_rect[0] - 2.0
+            win.title_button_rects[idx] = btn_rect
+            draw.add_rect_filled((btn_rect[0], btn_rect[1]),
+                                 (btn_rect[0] + btn_rect[2], btn_rect[1] + btn_rect[3]),
+                                 style.color(_core.Col.BUTTON), boxes.corner(2.0))
+            if self._button(ctx, btn_rect, self._id("title_btn", win.key, idx), label_str, tooltip=tip_str):
+                if callable(action_val):
+                    action_val()
+                self._changed()
+        return right
+
     def _draw_region(self, ctx, region: str, rect: Rect, reserve: float = 0.0) -> None:
         """A region: its tab strip and the panel on top. *reserve*: what the first row of the strip
         leaves free at its right end, for the buttons of the workspace."""
@@ -2697,37 +2788,16 @@ class DockManager:
 
         right = x + w - 2.0 - reserve
 
+        hosting = False
         if top_win is not None:
-            top_win.title_button_rects.clear()
-            pad_x_btn = style.frame_padding[0] + 4.0
-            for idx, btn in enumerate(top_win.title_buttons or ()):
-                if isinstance(btn, dict):
-                    label_val = btn.get("label", "")
-                    action_val = btn.get("action")
-                    tip_val = btn.get("tooltip", "")
-                elif isinstance(btn, (tuple, list)):
-                    label_val = btn[0]
-                    action_val = btn[1]
-                    tip_val = btn[2] if len(btn) > 2 else ""
-                else:
-                    label_val = getattr(btn, "label", "")
-                    action_val = getattr(btn, "action", None)
-                    tip_val = getattr(btn, "tooltip", "")
-
-                label_str = label_val() if callable(label_val) else str(label_val)
-                tip_str = tip_val() if callable(tip_val) else (str(tip_val) if tip_val else "")
-
-                bw = ctx.p.text_width(label_str) + pad_x_btn * 2.0
-                btn_rect = (right - bw, y + 1.0, bw, th - 2.0)
-                right = btn_rect[0] - 2.0
-                top_win.title_button_rects[idx] = btn_rect
-                draw.add_rect_filled((btn_rect[0], btn_rect[1]),
-                                     (btn_rect[0] + btn_rect[2], btn_rect[1] + btn_rect[3]),
-                                     style.color(_core.Col.BUTTON), boxes.corner(2.0))
-                if self._button(ctx, btn_rect, self._id("title_btn", top_win.key, idx), label_str, tooltip=tip_str):
-                    if callable(action_val):
-                        action_val()
-                    self._changed()
+            nested = top_win.nested
+            hosting = nested is not None and nested._can_be_hosted(ctx, th, w)
+            if hosting:
+                right = nested._draw_workspace_buttons(ctx, right, y)
+                only = nested.windows.get(nested._without_strip())
+                if only is not None:    # it has no strip of its own for them
+                    right = nested._draw_title_buttons(ctx, only, right, y)
+            right = self._draw_title_buttons(ctx, top_win, right, y)
 
         from .i18n import tr
 
@@ -2893,7 +2963,7 @@ class DockManager:
         if top_win is None or not top_win.visible:
             return
         top_win.frame = rect
-        self._draw_content(ctx, top_win, (x, y + strip_h, w, h - strip_h))
+        self._draw_content(ctx, top_win, (x, y + strip_h, w, h - strip_h), hosting)
 
     def _tab_rows(self, widths: List[float], first: float, room: float, height: float) -> List[int]:
         """The row of each tab of a strip that is too narrow for one row.
@@ -2941,16 +3011,9 @@ class DockManager:
         finally:
             ctx.p.pop_clip()
 
-    def _draw_workspace(self, ctx, region: str, rect: Rect) -> None:
-        """The workspace region: its tool bar, its tabs and content, and its minimized strip."""
-        io = ctx.io
-        draw = ctx.draw
-        style = ctx.style
-        x, y, w, h = rect
-        th = self._title_h
-        pad_x = style.frame_padding[0]
-        children = self.workspace_children()
-        buttons = [
+    def _workspace_tools(self) -> list:
+        """The buttons of the workspace: ``(key, label, tooltip, action)``."""
+        return [
             ("tile", tr("Tile", domain="emtk"),
              tr("Arrange the workspace's windows side by side in a grid.", domain="emtk"),
              self.tile_workspace),
@@ -2964,34 +3027,39 @@ class DockManager:
              tr("List the workspace's windows and bring one to the front.", domain="emtk"),
              None),
         ]
-        minimized = [k for k in self.z if self.windows[k].visible and self.windows[k].minimized]
-        strip_h = self._strip_height(bool(minimized))
-        # Compact: the tabs of the workspace stand in the row of its tool bar.
-        taken = sum(ctx.p.text_width(label) + pad_x * 2.0 + 2.0 for _, label, _, _ in buttons) \
-            + th * 0.6 + 2.0
-        top = self.active_tab(region)
-        self._workspace_joined = (top is not None and _style.METRICS["area_rounding"] > 0.0
-                                  and taken < 0.5 * w)
-        if self._workspace_joined:
-            inner = (x, y, w, max(h - strip_h, th))
-            self._draw_workspace_background(ctx, (x, y + th, w, max(h - th - strip_h, 0.0)))
-            self._draw_region(ctx, region, inner, taken)
-        else:
-            inner = (x, y + th, w, max(h - th - strip_h, th))
-            boxes.fill(ctx.p, x, y, w, th, style.color(_core.Col.MENU_BAR_BG), "area_rounding", boxes.TOP)
-            if _style.METRICS["area_border"] > 0.0:
-                draw.add_line((x, y + th - 1.0), (x + w, y + th - 1.0), style.color(_core.Col.BORDER))
-        self._inner_boxes[region] = inner
-        right = x + w - 2.0
-        self._workspace_buttons: Dict[str, Rect] = {}
-        for key, label, tip, action in reversed(buttons):
+
+    def _workspace_buttons_width(self, ctx, height: float) -> float:
+        """The room the buttons of the workspace take at the right end of a strip *height* high."""
+        return sum(ctx.p.text_width(label) + ctx.style.frame_padding[0] * 2.0 + 2.0
+                   for _, label, _, _ in self._workspace_tools()) + height * 0.6 + 2.0
+
+    def _can_be_hosted(self, ctx, height: float, width: float) -> bool:
+        """Whether a strip of a manager around this one has the room for the buttons of the
+        workspace, and there is one."""
+        self._title_h = height
+        return self.workspace is not None and self._workspace_buttons_width(ctx, height) < 0.5 * width
+
+    def _closed_documents(self) -> List[str]:
+        """The windows of the workspace that are closed: its menu brings them back."""
+        return [key for key, win in self.windows.items() if win.workspace and not win.visible]
+
+    def _draw_workspace_buttons(self, ctx, right: float, y: float) -> float:
+        """Tile, Cascade, Tabbed and Windows in a strip that begins at *y*, the last ending at
+        *right*; returns where the room left of them ends."""
+        draw = ctx.draw
+        style = ctx.style
+        th = self._title_h
+        pad_x = style.frame_padding[0]
+        children = self.workspace_children()
+        self._workspace_buttons = {}
+        for key, label, tip, action in reversed(self._workspace_tools()):
             arrow = th * 0.6 if action is None else 0.0
             bw = ctx.p.text_width(label) + pad_x * 2.0 + arrow
             right -= bw
             button = (right, y + 1.0, bw, th - 2.0)
             right -= 2.0
             self._workspace_buttons[key] = button
-            enabled = bool(children)
+            enabled = bool(children) or (action is None and bool(self._closed_documents()))
             corner = boxes.corner(3.0)
             boxes.fill(ctx.p, *button, style.color(_core.Col.BUTTON), corner)
             if style.frame_border_size > 0.0:
@@ -3013,6 +3081,7 @@ class DockManager:
                     self._open_context(ctx, "workspace", None)
                     self._context_positions["workspace"] = (button[0], button[1] + th)
                 else:
+                    self.maximized = None
                     action()
                     self._changed()
             tw = ctx.p.text_width(label)
@@ -3020,6 +3089,48 @@ class DockManager:
                            y + (th - ctx.p.line_height()) / 2.0),
                           style.color(_core.Col.TEXT if enabled else _core.Col.TEXT_DISABLED),
                           label)
+        return right
+
+    def _draw_workspace(self, ctx, region: str, rect: Rect) -> None:
+        """The workspace region: its tool bar, its tabs and content, and its minimized strip."""
+        io = ctx.io
+        draw = ctx.draw
+        style = ctx.style
+        x, y, w, h = rect
+        th = self._title_h
+        pad_x = style.frame_padding[0]
+        minimized = [k for k in self.z if self.windows[k].visible and self.windows[k].minimized]
+        strip_h = self._strip_height(bool(minimized))
+        top = self.active_tab(region)
+        only = self._without_strip()
+        if self._hosted:
+            # The manager around this one has the buttons in its own strip.
+            self._workspace_joined = True
+            tabs = th if top is not None and only is None else 0.0
+            inner = (x, y, w, max(h - strip_h, th))
+            self._draw_workspace_background(ctx, (x, y + tabs, w, max(h - tabs - strip_h, 0.0)))
+            if only is not None:
+                self._draw_only_document(ctx, region, only, inner)
+            elif top is not None:
+                self._draw_region(ctx, region, inner)
+        else:
+            # Compact: the tabs of the workspace stand in the row of its tool bar.
+            taken = self._workspace_buttons_width(ctx, th)
+            self._workspace_joined = (top is not None and _style.METRICS["area_rounding"] > 0.0
+                                      and taken < 0.5 * w)
+            if self._workspace_joined:
+                inner = (x, y, w, max(h - strip_h, th))
+                self._draw_workspace_background(ctx, (x, y + th, w, max(h - th - strip_h, 0.0)))
+                self._draw_region(ctx, region, inner, taken)
+            else:
+                inner = (x, y + th, w, max(h - th - strip_h, th))
+                boxes.fill(ctx.p, x, y, w, th, style.color(_core.Col.MENU_BAR_BG), "area_rounding",
+                           boxes.TOP)
+                if _style.METRICS["area_border"] > 0.0:
+                    draw.add_line((x, y + th - 1.0), (x + w, y + th - 1.0),
+                                  style.color(_core.Col.BORDER))
+            right = self._draw_workspace_buttons(ctx, x + w - 2.0, y)
+        self._inner_boxes[region] = inner
         if not self._workspace_joined:
             caption = tr("Workspace", domain="emtk")
             caption_rect = (x, y, max(right - x, 0.0), th)
@@ -3079,6 +3190,16 @@ class DockManager:
             if pressed:
                 self.focus(key)
                 self._changed()
+
+    def _draw_only_document(self, ctx, region: str, key: str, rect: Rect) -> None:
+        """The only docked window of a workspace without a strip of its own: it fills *rect*."""
+        self._tab_rects[region] = []
+        self._strip_heights[region] = 0.0
+        for other in self.tabs[region]:
+            if other != key:
+                self.windows[other].frame = self.windows[other].content = None
+        self.windows[key].frame = rect
+        self._draw_content(ctx, self.windows[key], rect)
 
     def _draw_floating(self, ctx, win: DockWindow, frame: Rect, front: bool) -> None:
         io = ctx.io
@@ -3299,7 +3420,8 @@ class DockManager:
 
         children = self.workspace_children()
         width = min(280.0, self.box[2])
-        height = self._context_heights.get(scope) or (4 + len(children)) * self._title_h + 16.0
+        height = self._context_heights.get(scope) or (
+            (5 + len(children) + len(self._closed_documents())) * self._title_h + 16.0)
         height = min(height, self.box[3])
         px, py = self._context_positions[scope]
         px = max(self.box[0], min(px, self.box[0] + self.box[2] - width))
@@ -3314,7 +3436,7 @@ class DockManager:
         if ((ctx.io.mouse_clicked[0] or ctx.io.mouse_clicked[1])
                 and not _hit(*ctx.io.mouse_pos, menu_box)
                 and not any(_hit(*ctx.io.mouse_pos, r)
-                            for r in getattr(self, "_workspace_buttons", {}).values())):
+                            for r in self._workspace_buttons.values())):
             ctx.close_current_popup(popup)
             return
         ctx.begin(f"##{self.name}.context-window.{scope}", menu_box)
@@ -3342,19 +3464,40 @@ class DockManager:
             if win.minimized:
                 title = tr("{title} (minimized)", domain="emtk").format(title=title)
             if im.menu_item(f"{title}##workspace.{key}", selected=key == self.focused):
+                self.maximized = None
                 self.focus(key)
                 self._changed()
                 im.close_current_popup()
             im.set_item_tooltip(tr("Bring this window to the front.", domain="emtk"))
+        only = self.windows.get(self._without_strip())
+        closed = self._closed_documents()
+        if closed or (only is not None and only.closable):
+            im.separator()
+        if only is not None and only.closable:      # it has no tab with a close box
+            if im.menu_item(tr("Close {title}", domain="emtk").format(title=tr(only.title))
+                            + f"##workspace.close.{only.key}"):
+                self.hide(only.key)
+                im.close_current_popup()
+        for key in closed:
+            if im.menu_item(tr("Show {title}", domain="emtk").format(title=tr(self.windows[key].title))
+                            + f"##workspace.show.{key}"):
+                self.show(key)
+                self.focus(key)
+                im.close_current_popup()
         last = im.get_item_rect()
         if last is not None:
             self._context_heights[scope] = last[1] + last[3] + 8.0 - menu_box[1]
         ctx.end()
         ctx.end_popup()
 
-    def _draw_content(self, ctx, win: DockWindow, body: Rect) -> None:
+    def _draw_content(self, ctx, win: DockWindow, body: Rect, hosting: bool = False) -> None:
+        """The content of *win*. *hosting*: the strip above has the buttons of its nested workspace."""
         x, y, w, h = body
-        p = _style.METRICS["dock_padding"] if win.padding is None else win.padding
+        p = win.padding
+        if p is None:
+            p = _style.METRICS["dock_padding"] if win.nested is None else 0.0
+        if win.nested is not None:
+            win.nested._hosted = hosting
         content = (x + p, y + p, max(w - 2.0 * p, 1.0), max(h - 2.0 * p, 1.0))
         win.content = content
         # Keyed by the window, not by where the content box is: a box that moves by a pixel (a
@@ -3370,6 +3513,8 @@ class DockManager:
         try:
             if win.draw is not None:
                 win.draw(content)
+            elif win.nested is not None:
+                win.nested.draw(content)
         except Exception as error:  # noqa: BLE001 - one window must not take the frame down
             from .frame_errors import draw_error_panel, report_frame_error  # noqa: PLC0415
 

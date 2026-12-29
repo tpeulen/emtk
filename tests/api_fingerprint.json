@@ -437,6 +437,7 @@
      "min_size": "field=",
      "minimized": "field=",
      "movable": "field=",
+     "nested": "field=",
      "padding": "field=",
      "resizable": "field=",
      "scrollable": "field=",
@@ -6676,6 +6677,6 @@
    }
   }
  },
- "sha256": "3e136d5b4b3897631db2b16e0060fc1be091ab3a27ff34949f24191b2233c656",
+ "sha256": "34ef12805a04a45ab1b9feb768a9c26744aa911eb3a91291600ea59f404089f1",
  "version": "0.1.63"
 }
