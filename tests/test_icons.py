@@ -71,6 +71,28 @@ def test_a_glyph_no_colour_font_has_is_a_mask_tinted_with_the_text():
     assert painter.images[-1][5] == (10, 20, 30, 255)
 
 
+@pytest.mark.parametrize("icon", ["➕", "➖", "〰️"])
+def test_a_sign_in_one_dark_grey_takes_the_text_colour(icon):
+    """Noto draws these in dark grey for white paper: on a dark button they were all but lost."""
+    texture, colour = icons.icon_texture(icon, 32)
+    assert colour and texture.sign, "a picture of the colour band, and a sign"
+    image = _pixels(texture)
+    inked = {(r, g, b) for r, g, b, a in zip(*(band.tobytes() for band in image.split())) if a > 200}
+    assert inked == {(255, 255, 255)}
+    painter = RecordingPainter()
+    assert icons.draw_icon(painter, icon, 0, 0, 12, (230, 231, 232, 255))
+    assert painter.images[-1][5] == (230, 231, 232, 255)
+
+
+@pytest.mark.parametrize("icon", ["🎚️", "🔬", "🎲", "📈"])
+def test_a_picture_keeps_its_colours_also_a_grey_one(icon):
+    texture, colour = icons.icon_texture(icon, 32)
+    assert colour and not texture.sign
+    painter = RecordingPainter()
+    icons.draw_icon(painter, icon, 0, 0, 12, (10, 20, 30, 255))
+    assert painter.images[-1][5] == (255, 255, 255, 255)
+
+
 def test_an_outline_glyph_of_a_colour_font_is_not_a_colour_icon(monkeypatch):
     """Segoe UI Emoji draws ✕ and ◐ as plain outlines: they take the text colour."""
     from emtk import font_render, type_scale

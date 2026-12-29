@@ -153,6 +153,26 @@ def _ink(canvas):
     return canvas.crop(box) if box else None
 
 
+def _is_dark_sign(ink) -> bool:
+    """Whether the pictogram is a sign in one dark grey (``➕``, ``➖``, ``〰``): Noto draws them for
+    white paper, and on a dark button they are all but lost."""
+    from PIL import ImageStat  # noqa: PLC0415
+
+    seen = ImageStat.Stat(ink.convert("RGB"), ink.getchannel("A").point(lambda a: 255 * (a > 128)))
+    if not seen.count[0]:
+        return False
+    return max(seen.mean) < 130 and max(seen.mean) - min(seen.mean) < 12 and max(seen.stddev) < 26
+
+
+def _whitened(ink):
+    """*ink* in white with its own transparency: a mask to tint."""
+    from PIL import Image  # noqa: PLC0415
+
+    white = Image.new("RGBA", ink.size, (255, 255, 255, 255))
+    white.putalpha(ink.getchannel("A"))
+    return white
+
+
 def _is_outline_only(canvas, draw) -> bool:
     """Whether the glyph on *canvas* has no colour of its own.
 
@@ -358,13 +378,14 @@ class IconTexture(Texture):
     """A :class:`~emtk.texture.Texture` that knows which pictogram it shows.
 
     ``icon`` is what a recording painter reports, so a test can ask "was the 📉
-    drawn" of an image as it asks it of a string.
+    drawn" of an image as it asks it of a string. ``sign`` says that the picture is
+    a mask to draw in the text colour, although a colour font has it.
     """
 
-    __slots__ = ("icon",)
+    __slots__ = ("icon", "sign")
 
 
-def _fit(ink, pixels: int, icon: str):
+def _fit(ink, pixels: int, icon: str, sign: bool = False):
     """*ink* scaled to fit a ``pixels`` square, aspect preserved, centred, as a texture."""
     from PIL import Image  # noqa: PLC0415
 
@@ -376,14 +397,16 @@ def _fit(ink, pixels: int, icon: str):
     square.paste(small, ((pixels - w) // 2, (pixels - h) // 2))
     texture = IconTexture(pixels, pixels, square.tobytes())
     texture.icon = icon
+    texture.sign = sign
     return texture
 
 
 def icon_texture(icon: str, pixels: int):
     """*icon* rasterised into a ``pixels`` square: ``(Texture, colour)`` or ``(None, False)``.
 
-    ``colour`` is ``True`` for a colour emoji (draw it untinted) and ``False``
-    for a mask (tint it with the text colour). Cached per ``(icon, pixels)``.
+    ``colour`` is ``True`` for a colour emoji (draw it untinted, unless the texture's
+    ``sign`` is set) and ``False`` for a mask (tint it with the text colour). Cached per
+    ``(icon, pixels)``.
     """
     pixels = max(4, int(pixels))
     key = (icon, pixels)
@@ -405,7 +428,8 @@ def icon_texture(icon: str, pixels: int):
         if ink is None:
             ink = _rasterise_mask(icon)
         if ink is not None:
-            result = (_fit(ink, pixels, icon), colour)
+            sign = colour and _is_dark_sign(ink)
+            result = (_fit(_whitened(ink) if sign else ink, pixels, icon, sign), colour)
     except ImportError:
         logger.debug("no PIL: icons draw as text")
     _CACHE[key] = result
@@ -458,7 +482,7 @@ def draw_icon(p, icon: str, x: float, y: float, size: float, colour=(255, 255, 2
     if texture is None:
         return False
     r, g, b, a = (tuple(colour) + (255,))[:4]
-    if is_colour:
+    if is_colour and not texture.sign:
         tint = (255, 255, 255, int(a if enabled else a * 0.4))
     else:
         tint = (int(r), int(g), int(b), int(a))
