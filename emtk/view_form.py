@@ -2275,6 +2275,10 @@ def _fold(section: dict, state: FormState) -> bool:
         state.used(f"{title}.fold")
     state.rects[f"{title}.fold"] = tuple(box)
     _tooltip(section)
+    if _style.METRICS["panel_headers"]:
+        # the title is the key of the fold in the spec and drawn translated
+        _w._panel_header(ctx, box, ctx.get_id(f"##fold-{title}"), tr(title), is_open, hovered, held)
+        return is_open
     x, y, w, h = box
     draw = _core.get_window_draw_list()
     role, share = ((_core.Col.HEADER_ACTIVE, 0.5) if held else

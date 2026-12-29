@@ -18,6 +18,10 @@ What a program that uses emtk gains or has to know, newest version first.
   with every colour and measure by its name. `stylesheet.to_stylesheet(theme)` writes such a sheet, and a sheet can
   set every measure (`--window-rounding: 4px`) and the colours of the main button (`--primary: #3c629e`).
 - Text looks the same on every computer: PIL's Raqm layout, which only some Linux installations have, is not used.
+- Accents of docked windows are a line on the tab in the new themes; how far they colour the tab, its headings and
+  its buttons is a measure of the theme (`accent_tint`).
+- The folding sections of a form are drawn like `im.collapsing_header`, which takes a `width`; the node editor takes
+  its colours from the theme.
 - `emtk.boxes` draws fields, cards, rows, shadows and pop-ups with the corners of the theme, for widgets of one's own.
 - The generic font family `theme` is the interface face of the theme. A face chosen in the font settings goes before it.
 

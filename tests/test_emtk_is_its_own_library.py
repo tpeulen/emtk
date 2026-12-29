@@ -26,6 +26,7 @@ from __future__ import annotations
 import ast
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 
@@ -324,16 +325,21 @@ EXAMPLE_TIMEOUT = 120
 
 
 @pytest.mark.parametrize("example", [p.name for p in _examples()])
-def test_every_example_runs(example):
+def test_every_example_runs(example, tmp_path):
     """Run it. An example that does not run is documentation that is wrong.
 
     Headless: an example that opens a window (``emtk.native``) would otherwise
     get a real one wherever glfw and a display are there, and pump its loop
     until somebody closes it -- the run never returns. On the offscreen canvas
     the native host draws one frame and exits, which is what is checked here.
+
+    A copy runs: an example writes its picture beside itself, and a test must not change files
+    of the repository.
     """
-    env = {**os.environ, "EMTK_CANVAS": "offscreen"}
-    out = subprocess.run([sys.executable, str(EXAMPLES / example)], cwd=ROOT,
+    copy = shutil.copytree(EXAMPLES, tmp_path / "examples", ignore=shutil.ignore_patterns("*.png"))
+    path = os.pathsep.join(filter(None, (str(ROOT), os.environ.get("PYTHONPATH"))))
+    env = {**os.environ, "EMTK_CANVAS": "offscreen", "PYTHONPATH": path}
+    out = subprocess.run([sys.executable, str(copy / example)], cwd=ROOT,
                          capture_output=True, text=True, env=env,
                          timeout=EXAMPLE_TIMEOUT)
     if out.returncode != 0 and (

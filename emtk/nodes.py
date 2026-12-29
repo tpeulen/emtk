@@ -453,7 +453,7 @@ class Style:
         #: as the editor begins; :func:`style_colors_dark` / :func:`style_colors_light`
         #: choose one for good and turn this off.
         self.follow_theme: bool = True
-        self._theme_dark: bool | None = None
+        self._theme_seen: tuple | None = None
         self.colors: dict = dict(_DARK)
         sync_theme(self)
 
@@ -464,10 +464,38 @@ def sync_theme(style: "Style") -> None:
         return
     from . import style as _emtk_style  # noqa: PLC0415
 
-    dark = _emtk_style.is_dark(_emtk_style.WINDOW_BG)
-    if dark != style._theme_dark:
+    # what the palette is made of, so that another theme is noticed and nothing is made per frame
+    seen = (_emtk_style.METRICS["panel_headers"], _emtk_style.WINDOW_BG, _emtk_style.PLOT_BG,
+            _emtk_style.PANEL_HEADER, _emtk_style.CHECK_MARK)
+    if seen != style._theme_seen:
+        dark = _emtk_style.is_dark(_emtk_style.WINDOW_BG)
         style.colors = dict(_DARK if dark else _LIGHT)
-        style._theme_dark = dark
+        if seen[0]:
+            style.colors.update(_theme_colours(_emtk_style))
+        style._theme_seen = seen
+
+
+def _theme_colours(s) -> dict:
+    """The colours of the canvas and of a node from the window theme: panels on the plot's ground."""
+    def rgba(colour, alpha: int = 255) -> tuple:
+        return (*s.parse_colour(colour)[:3], alpha)
+
+    accent = rgba(s.CHECK_MARK)
+    return {
+        Col.GRID_BACKGROUND: rgba(s.PLOT_BG),
+        Col.NODE_BACKGROUND: rgba(s.WINDOW_BG),
+        Col.NODE_BACKGROUND_HOVERED: rgba(s.PANEL_HEADER),
+        Col.NODE_BACKGROUND_SELECTED: rgba(s.PANEL_HEADER),
+        Col.NODE_OUTLINE: rgba(s.BORDER),
+        Col.TITLE_BAR: rgba(s.PANEL_HEADER_HOVERED),
+        Col.TITLE_BAR_HOVERED: rgba(s.HEADER),
+        Col.TITLE_BAR_SELECTED: rgba(s.HEADER_ACTIVE),
+        Col.NODE_LABEL: rgba(s.TEXT),
+        Col.NODE_LABEL_PLATE: rgba(s.PLOT_BG, 190),
+        Col.LINK_HOVERED: accent,
+        Col.LINK_SELECTED: accent,
+        Col.STICK_HINT: (*accent[:3], 220),
+    }
 
 
 def style_colors_dark(style: "Style") -> None:

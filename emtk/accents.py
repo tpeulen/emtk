@@ -15,6 +15,9 @@ which kind; this module and the controls that take an ``accent`` do the drawing:
 * :func:`headers`, :func:`caption`, :func:`mark_item` -- a tree or list of tools: a header
   tinted, a caption written in the colour, a bar beside an item.
 
+How strong the tints are is the theme's choice (``accent_tint``): the themes ``dark`` and
+``light`` have none, and show the accent as a line on the tab only.
+
 Every tint keeps the theme's text readable: it backs off until the text has a WCAG contrast
 of 4.5, or at least the contrast the theme's own colour had
 (:meth:`emtk.style.Accent.mute_readable`).
@@ -101,12 +104,15 @@ def _tint(base: tuple, accent: _style.Accent, share: float, text: tuple,
 def header_colours(style, accent: AnyAccent) -> dict[int, tuple]:
     """Section-header colours (``Col.HEADER*``, ``Col.BUTTON*``) of *style*, tinted with *accent*.
 
-    Each role keeps its alpha (a resting header is translucent).
+    Each role keeps its alpha (a resting header is translucent). Empty in a theme without tints.
     """
+    strength = _style.METRICS["accent_tint"]
+    if strength <= 0.0:
+        return {}
     accent = resolve(accent, style)
     text = _style.parse_colour(style.color(_core.Col.TEXT))
     behind = _style.parse_colour(style.color(_core.Col.WINDOW_BG))
-    return {role: _tint(_style.parse_colour(style.color(role)), accent, 0.55, text, behind)
+    return {role: _tint(_style.parse_colour(style.color(role)), accent, 0.55 * strength, text, behind)
             for role in _HEADER_ROLES}
 
 
@@ -118,10 +124,14 @@ def region_colours(style, accent: AnyAccent) -> dict[int, tuple]:
     """
     accent = resolve(accent, style)
     out = header_colours(style, accent)
+    strength = _style.METRICS["accent_tint"]
+    if strength <= 0.0:
+        return out
     text = _style.parse_colour(style.color(_core.Col.TEXT))
     behind = _style.parse_colour(style.color(_core.Col.WINDOW_BG))
     for role, share in _REGION_SHARES:
-        out[role] = _tint(_style.parse_colour(style.color(role)), accent, share, text, behind)
+        out[role] = _tint(_style.parse_colour(style.color(role)), accent, share * strength, text,
+                          behind)
     return out
 
 

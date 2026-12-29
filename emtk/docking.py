@@ -2814,7 +2814,7 @@ class DockManager:
                               "start": tuple(io.mouse_pos), "grab_x": 40.0}
                 ctx.set_active_id(item)
         top_accent = resolve(top_win.accent, style) if top_win is not None else None
-        if top_accent is not None:
+        if top_accent is not None and _style.METRICS["accent_tint"] > 0.0:
             draw.add_rect_filled((x, y + th - ACCENT_STRIPE / 2.0),
                                  (x + w, y + th + ACCENT_STRIPE / 2.0), top_accent.fill)
         else:
@@ -3286,7 +3286,10 @@ class DockManager:
                     else _style.TAB_HOVERED if hovered else style.color(_core.Col.TITLE_BG))
             if accent is None:
                 return base, text if active or hovered else _style.DIM
-            background = accent.mute(base, accent.muted * (1.0 if active or hovered else 0.6))
+            strength = _style.METRICS["accent_tint"]
+            if strength <= 0.0:
+                return base, text if active or hovered else _style.DIM
+            background = accent.mute(base, accent.muted * strength * (1.0 if active or hovered else 0.6))
             return background, accent.muted_text(background, text)
         if accent is None:
             role = (_core.Col.TAB_SELECTED if active

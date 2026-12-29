@@ -402,6 +402,9 @@ METRICS: dict = {
     #: A plot lies on its window, and its dark (or white) part is the area of the data, instead of
     #: a frame of its own round an area in the window's colour.
     "plot_on_window": False,
+    #: How far the accent of a docked window (:mod:`emtk.accents`) colours its tab, its headings and
+    #: its buttons: 0 leaves them alone, and only a line on the tab has the colour.
+    "accent_tint": 1.0,
     #: Tabs of a panel are marked by a line under the chosen one, instead of by boxes.
     "tab_underline": False,
     #: A folding section has a bar of its own colour (``PANEL_HEADER``) with an open arrow head,

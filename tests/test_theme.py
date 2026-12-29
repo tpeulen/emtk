@@ -244,12 +244,45 @@ def test_a_surface_without_a_background_is_cleared_in_the_theme():
 def test_a_node_editor_takes_the_theme_unless_a_palette_was_chosen():
     from emtk import nodes
 
+    theme.apply_theme("classic_dark")
     style = nodes.Style()
     assert style.colors[nodes.Col.GRID_BACKGROUND] == nodes._DARK[nodes.Col.GRID_BACKGROUND]
-    theme.apply_theme("light")
+    theme.apply_theme("classic_light")
     nodes.sync_theme(style)
     assert style.colors[nodes.Col.GRID_BACKGROUND] == nodes._LIGHT[nodes.Col.GRID_BACKGROUND]
     chosen = nodes.Style()
     nodes.style_colors_dark(chosen)
     nodes.sync_theme(chosen)
     assert chosen.colors[nodes.Col.GRID_BACKGROUND] == nodes._DARK[nodes.Col.GRID_BACKGROUND]
+
+
+def test_the_accent_of_a_dock_colours_what_is_inside_only_as_far_as_the_theme_says():
+    from emtk import accents, im
+    from emtk.style import Accent, use_metrics
+    from emtk.testing import MetricPainter
+
+    accent = Accent(fill="#00727C", text="#FFFFFF", ink="#6FD3DC")
+    theme.apply_theme("dark")
+    with im.frame(MetricPainter(), (0, 0, 200, 100)):
+        style = im.get_style()
+        assert accents.region_colours(style, accent) == {} == accents.header_colours(style, accent)
+        use_metrics({"accent_tint": 0.5})
+        half = accents.header_colours(style, accent)
+        use_metrics({"accent_tint": 1.0})
+        full = accents.header_colours(style, accent)
+    grey = im.Col.BUTTON
+    assert half[grey][0] > full[grey][0] and half.keys() == full.keys()
+
+
+def test_a_node_graph_takes_the_colours_of_every_theme():
+    from emtk import nodes, style
+
+    theme.apply_theme("dark")
+    look = nodes.Style()
+    assert look.colors[nodes.Col.GRID_BACKGROUND] == style.PLOT_BG
+    theme.apply_stylesheet("dark_blue")
+    nodes.sync_theme(look)
+    assert look.colors[nodes.Col.NODE_BACKGROUND] == style.WINDOW_BG
+    theme.apply_theme("classic_dark")
+    nodes.sync_theme(look)
+    assert look.colors == nodes._DARK

@@ -372,6 +372,7 @@ METRICS: dict = {
     "slider_fill": True,
     "tab_underline": True,
     "plot_on_window": True,
+    "accent_tint": 0.0,
     "panel_headers": True,
 }
 

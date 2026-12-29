@@ -2180,7 +2180,20 @@ def _chevron(ctx, cx: float, cy: float, half: float, is_open: bool) -> None:
     ctx.draw.add_polyline(points, _col(Col.TEXT), 0, 1.3)
 
 
-def collapsing_header(label: str, open_: "Optional[bool | int]" = None) -> bool:
+def _panel_header(ctx, box, item_id, title: str, is_open: bool, hovered: bool, held: bool) -> None:
+    """Draw the bar of a folding section: its own quiet colour, an open arrow head and the title."""
+    x, y, w, h = box
+    fill = _col_of(ctx, _style.PANEL_HEADER_ACTIVE if held else
+                   _style.PANEL_HEADER_HOVERED if hovered else _style.PANEL_HEADER)
+    boxes.fill(ctx.draw.p, x, y, w, h, fill, ctx.style.frame_rounding)
+    _nav_ring(ctx, box, item_id, fill)
+    pad_x, room = ctx.style.frame_padding[0], _chevron_room(ctx)
+    _chevron(ctx, x + pad_x + room * 0.4, y + h * 0.5, room * 0.27, is_open)
+    ctx.draw.add_text((x + pad_x + room, y + (h - ctx.p.line_height()) * 0.5), _col(Col.TEXT),
+                      _elided(ctx, title, w - 2.0 * pad_x - room))
+
+
+def collapsing_header(label: str, open_: "Optional[bool | int]" = None, width: float = 0.0) -> bool:
     """``ImGui::CollapsingHeader``: returns whether the body should be drawn.
 
     Parameters
@@ -2195,6 +2208,9 @@ def collapsing_header(label: str, open_: "Optional[bool | int]" = None) -> bool:
         so such a header could never be toggled.) The literal ``1`` that older callers pass
         for "open" is accepted as ``DEFAULT_OPEN``. ``None`` leaves the state alone; a header
         nobody opened starts closed.
+    width : float
+        Width of the bar; ``0`` is the width of the line. A narrower one leaves room for a
+        control beside it (:func:`same_line`).
     """
     ctx = get_current_context()
     item_id = ctx.get_id(label)
@@ -2205,7 +2221,7 @@ def collapsing_header(label: str, open_: "Optional[bool | int]" = None) -> bool:
         store["open"] = bool(int(open_) & 32) or int(open_) == 1    # DEFAULT_OPEN (32), or legacy 1
     is_open = bool(store.get("open", False))
     height = _frame_height(ctx)
-    box = ctx.layout.row(height=height)
+    box = ctx.layout.row(height, width or None)
     hovered, held, pressed = ctx.button_behavior(box, item_id)
     if pressed:
         is_open = not is_open
@@ -2213,14 +2229,7 @@ def collapsing_header(label: str, open_: "Optional[bool | int]" = None) -> bool:
         ctx._toggled = item_id
     pad_x = ctx.style.frame_padding[0]
     if _style.METRICS["panel_headers"]:
-        fill = _col_of(ctx, _style.PANEL_HEADER_ACTIVE if held else
-                       _style.PANEL_HEADER_HOVERED if hovered else _style.PANEL_HEADER)
-        boxes.fill(ctx.draw.p, *box, fill, ctx.style.frame_rounding)
-        _nav_ring(ctx, box, item_id, fill)
-        room = _chevron_room(ctx)
-        _chevron(ctx, box[0] + pad_x + room * 0.4, box[1] + height * 0.5, room * 0.27, is_open)
-        ctx.draw.add_text((box[0] + pad_x + room, box[1] + ctx.style.frame_padding[1]), _col(Col.TEXT),
-                          _elided(ctx, _visible_label(label), box[2] - 2.0 * pad_x - room))
+        _panel_header(ctx, box, item_id, _visible_label(label), is_open, hovered, held)
         return is_open
     fill = _col(Col.BUTTON_ACTIVE if held else Col.BUTTON_HOVERED if hovered else Col.BUTTON)
     ctx.draw.add_rect_filled((box[0], box[1]), (box[0] + box[2], box[1] + box[3]), fill,

@@ -14,7 +14,7 @@ from __future__ import annotations
 import pathlib
 
 import emtk
-from emtk import im, nodes
+from emtk import im, nodes, style, theme
 from emtk.testing import PixelPainter, save_png
 
 #: The graph this example draws. Ids are the editor's only handle on a node, so
@@ -94,6 +94,7 @@ def draw(state: dict) -> None:
 
 def main() -> None:
     """Draw one frame and write it out."""
+    theme.apply_default()    # a window does this itself; here there is none
     state = {
         "editor": nodes.EditorContext(),
         "values": {1: 2.5, 2: 4.0},
@@ -104,7 +105,7 @@ def main() -> None:
     # The second node is selected so the screenshot shows both node states.
     nodes.select_node(state["editor"], 2)
 
-    painter = PixelPainter(820, 400, background=(30, 32, 38, 255))
+    painter = PixelPainter(820, 400, background=style.WINDOW_BG)
     with emtk.frame(painter, (0, 0, 820, 400), io=state["io"], storage=state["storage"]):
         draw(state)
 
