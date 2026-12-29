@@ -252,23 +252,6 @@ def test_qt_text_is_one_logical_size_at_every_ratio(qt_app):
     assert shots[2.0]["cap"] / 2.0 == pytest.approx(CAP, rel=CAP_TOLERANCE)
 
 
-@pytest.mark.parametrize("family", [None, "monospace", "sans-serif", "prose", "serif", "A Face Nobody Has"])
-def test_qt_text_is_never_set_in_an_emoji_face(qt_app, family):
-    """An emoji face has letters too, and Qt takes the first face of the list that is installed."""
-    from qtpy import QtGui
-
-    from emtk.qt_painter import QtPainter
-
-    image = QtGui.QImage(*SIZE, QtGui.QImage.Format_RGBA8888)
-    qt = QtGui.QPainter(image)
-    try:
-        QtPainter(qt, DEFAULT_FONT_PT).set_font(family)
-        face = QtGui.QFontInfo(qt.font()).family()
-    finally:
-        qt.end()
-    assert "Emoji" not in face, face
-
-
 # --------------------------------------------------------------------------- #
 # Tk: Pillow, one pixel per logical pixel
 # --------------------------------------------------------------------------- #

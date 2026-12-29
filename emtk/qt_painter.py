@@ -29,9 +29,6 @@ from .painter import (
 
 __all__ = ["QtPainter", "png_decode", "image_bytes"]
 
-#: The faces of the interface and of code, the first one that is installed: macOS, Windows, Linux.
-_MONOSPACE_FACES = ("Menlo", "Consolas", "DejaVu Sans Mono", "Noto Sans Mono", "Liberation Mono", "Courier New")
-
 
 def qt_point_size(font_pt: float, device=None) -> float:
     """The Qt point size that draws emtk's *font_pt* at emtk's pixel size.
@@ -212,10 +209,7 @@ class QtPainter:
 
         import sys
 
-        from .font_render import GENERIC_FAMILIES  # noqa: PLC0415
-
         family = self._font_family
-        sans = GENERIC_FAMILIES["sans-serif"]
         font = QtGui.QFont()
         emoji_fallbacks = ["Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Segoe UI Symbol"]
 
@@ -223,20 +217,19 @@ class QtPainter:
             font.setStyleHint(QtGui.QFont.SansSerif)
             default_fam = QtGui.QFont().defaultFamily()
             main_fam = default_fam if default_fam else ("Helvetica Neue" if sys.platform == "darwin" else "Segoe UI")
-            families = [main_fam, "Helvetica Neue", *sans, *emoji_fallbacks]
+            families = [main_fam, "Helvetica Neue", "Arial", *emoji_fallbacks]
         elif family == "prose":
             font.setStyleHint(QtGui.QFont.SansSerif)
-            families = [*GENERIC_FAMILIES["prose"], *emoji_fallbacks]
+            families = ["Verdana", "DejaVu Sans", "Bitstream Vera Sans", "Tahoma",
+                        "Lucida Grande", "Arial", *emoji_fallbacks]
         elif family in ("serif", "times"):
             font.setStyleHint(QtGui.QFont.Serif)
-            families = [*GENERIC_FAMILIES["serif"], *emoji_fallbacks]
+            families = ["Times New Roman", "Times", *emoji_fallbacks]
         elif family in ("monospace", "mono", "code"):
             font.setStyleHint(QtGui.QFont.Monospace)
-            families = [*_MONOSPACE_FACES, *emoji_fallbacks]
+            families = ["Menlo", "Consolas", "Courier New", *emoji_fallbacks]
         else:
-            # An emoji face has digits and letters too: Qt takes it for all text where no face before it is there.
-            others = _MONOSPACE_FACES if family in _MONOSPACE_FACES else sans
-            families = [family, *(f for f in others if f != family), *emoji_fallbacks]
+            families = [family, *emoji_fallbacks]
 
         if hasattr(font, "setFamilies"):
             font.setFamilies(families)
