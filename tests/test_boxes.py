@@ -84,6 +84,8 @@ def test_the_soft_shadow_adds_up_to_the_colour_of_the_theme(round_look):
     assert seen[40, 40] == pytest.approx(255 * (1.0 - alpha), abs=6)
     beside = seen[40, 60:75]
     assert (np.diff(beside) >= 0).all() and beside[-1] == 255, "it fades to nothing"
+    fades = beside[beside > beside[0] + 1]
+    assert 255 - fades.min() > 10 and 255 - beside[beside < 255].max() <= 4, "no step where it ends"
 
 
 def test_a_field_is_outlined_when_the_theme_says_so_or_the_colour_does():

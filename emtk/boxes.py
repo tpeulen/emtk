@@ -175,11 +175,15 @@ def shadow(p, x, y, w, h, rounding: float = 0.0, size: float | None = None, colo
         return
     r, g, b = colour[:3]
     alpha = (colour[3] if len(colour) > 3 else 255) / 255.0
-    steps = 4
-    # each layer lets through what the ones before let through; together they reach *alpha*
-    each = round(255.0 * (1.0 - (1.0 - alpha) ** (1.0 / steps)))
-    for step in range(steps, 0, -1):
-        out = size * (step - 0.5) / steps
+    # A layer for each pixel, the outer ones the thinnest, so that no step is seen at the edge. Each
+    # lets through what the ones before let through; together they reach *alpha*.
+    steps = max(4, min(math.ceil(size), 12))
+    light = 1.0         # what the layers so far let through
+    for layer in range(1, steps + 1):
+        share = layer * (layer + 1) / (steps * (steps + 1.0))
+        each = max(round(255.0 * (1.0 - (1.0 - alpha) ** share / light)), 0)
+        light *= 1.0 - each / 255.0
+        out = size * (steps - layer + 0.5) / steps
         fill(p, x - out, y - out + size * 0.3, w + 2.0 * out, h + 2.0 * out, (r, g, b, each),
              rounding + out)
 

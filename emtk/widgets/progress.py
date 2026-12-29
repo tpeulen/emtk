@@ -283,7 +283,8 @@ class ProgressOverlay:
         if not self.active:
             return
 
-        pad = self.PAD * scale
+        round_look = style.METRICS["window_rounding"] > 0.0
+        pad = (2.0 * style.METRICS["dialog_padding"] if round_look else self.PAD) * scale
         bar_h = self.BAR_H * scale
         line = painter.line_height()
 
@@ -301,7 +302,7 @@ class ProgressOverlay:
         # not accepting input.
         painter.fill_rect(0, 0, width, height, (0, 0, 0, 140))
 
-        if style.METRICS["window_rounding"] > 0.0:
+        if round_look:
             boxes.popup(painter, px, py, panel_w, panel_h, style.BORDER, style.WINDOW_BG)
         else:
             painter.fill_rect(px, py, panel_w, panel_h, style.WINDOW_BG)
@@ -342,7 +343,7 @@ class ProgressOverlay:
         if self.cancellable:
             label = "Cancelling…" if self.cancelled else "Cancel"
             btn_w = painter.text_width(label) + pad * 2
-            btn_h = line + pad * 0.4
+            btn_h = line + (6.0 * scale if round_look else pad * 0.4)
             bx = px + panel_w - pad - btn_w
             by = py + panel_h - pad - btn_h + pad * 0.35
             boxes.fill(painter, bx, by, btn_w, btn_h, style.BUTTON, "frame_rounding")
