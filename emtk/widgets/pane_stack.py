@@ -138,7 +138,7 @@ class PaneStack(Control):
                         p.pop_clip()
         for i, (bx, by, bw, bh) in enumerate(self._bar_boxes):
             colour = (_style.SEPARATOR_ACTIVE if self._held_bar == i
-                      else _style.SEPARATOR_HOVERED if self.hovered_bar == i else _style.SEPARATOR)
+                      else _style.SEPARATOR_HOVERED if self.hovered_bar == i else _style.SPLITTER)
             if self.axis:
                 p.fill_rect(bx, by + bh * 0.5 - 1.0, bw, 2.0, colour)
             else:

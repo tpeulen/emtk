@@ -169,7 +169,7 @@ class Splitter(Control):
         bar = max(2.0, span - self.bar_margin * 2.0)
         inset = (span - bar) * 0.5
         colour = (_style.SEPARATOR_ACTIVE if self.held
-                  else _style.SEPARATOR_HOVERED if self.hovered else _style.SEPARATOR)
+                  else _style.SEPARATOR_HOVERED if self.hovered else _style.SPLITTER)
         if self.axis:
             p.fill_rect(x, y + inset, w, bar, colour)
         else:

@@ -231,7 +231,7 @@ from ..keys import (
     mac_behaviors,
 )
 from ..layout import Fill
-from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Painter, bold_font, fill_convex
+from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Painter, bold_font, fill_convex, regular_font
 from ..script_text import draw_script_text, script_width
 from ..style import fit_text
 from .basic import ScrollBar, TextInput
@@ -1509,7 +1509,8 @@ class DataTable:
         shown_top = body_top + pin                 # below the pinned filter and header
         self._body_box = (x, shown_top, list_w, max(body_h - pin, 0.0))
 
-        p.stroke_rect(x, cursor, list_w, header_h, _style.BORDER, _style.HEADER_BG)
+        lines = _style.METRICS["table_lines"]
+        boxes.area(p, x, cursor, list_w, header_h, _style.BORDER, _style.HEADER_BG)
         p.push_clip(x, cursor, list_w, header_h)
         col_x = x
         for position, (column, width) in enumerate(zip(columns, self._widths)):
@@ -1523,18 +1524,22 @@ class DataTable:
                    ALIGN_VCENTER | (ALIGN_RIGHT if right else ALIGN_LEFT),
                    fit_text(p, title, width - self.CELL_PAD_X * 2.0, bold=True), _style.TABLE_HEADER_TEXT,
                    bold=True)
-            if position:
+            if position and lines:
                 p.fill_rect(col_x, cursor + 3.0, 1.0, header_h - 6.0, _style.BORDER)
             col_x += width
         p.pop_clip()
 
-        p.stroke_rect(x, shown_top, list_w, max(body_h - pin, 1.0), _style.BORDER, _style.TABLE_ROW_BG)
+        boxes.area(p, x, shown_top, list_w, max(body_h - pin, 1.0), _style.BORDER, _style.TABLE_ROW_BG)
         p.push_clip(x, shown_top, list_w, max(body_h - pin, 0.0))
         self._elided = {}
         top = self.bar.top
         row_y = body_top
         for position in range(top, min(top + self._visible + 1, len(order))):
-            self._draw_row(p, position, order[position], columns, order, x, row_y, row_h)
+            if self.muted is not None and self.muted(order[position]):
+                with regular_font(p):       # lighter as well as dimmer
+                    self._draw_row(p, position, order[position], columns, order, x, row_y, row_h)
+            else:
+                self._draw_row(p, position, order[position], columns, order, x, row_y, row_h)
             row_y += row_h
         if self.placeholder and not self.row_count():
             from ..i18n import tr
@@ -1546,7 +1551,9 @@ class DataTable:
                        ALIGN_CENTER, text, _style.DIM)
         p.pop_clip()
         # over the rows: their fills reach the edge and would leave the outline in pieces
-        p.stroke_rect(x, shown_top, list_w, max(body_h - pin, 1.0), _style.BORDER)
+        boxes.area(p, x, shown_top, list_w, max(body_h - pin, 1.0), _style.BORDER)
+        if not lines:           # one hair line between the header and the rows
+            p.fill_rect(x, shown_top - 1.0, list_w, 1.0, _style.TABLE_BORDER_STRONG)
         if bar_w:
             self.bar.draw(p, x + list_w, shown_top, max(body_h - pin, 1.0))
         if self._hbar_box is not None:
@@ -1597,14 +1604,17 @@ class DataTable:
                 or key in self.also_selected:
             background = _style.ROW_SEL
         elif position == self.hovered:
-            background = _style.HEADER
+            background = _style.ROW_HOVERED
         else:
             background = _style.TABLE_ROW_BG_ALT if position % 2 else None
         target = self.highlight_key is not None and key == self.highlight_key
         if target:
             background = _style.ROW_SEL
         if background is not None:
-            p.fill_rect(x, y, sum(self._widths), h, background)
+            wide = sum(self._widths)
+            if not _style.METRICS["table_lines"] and self._body_box is not None:
+                wide = max(wide, self._body_box[2])     # the whole line, also right of the last column
+            p.fill_rect(x, y, wide, h, background)
         if target:
             p.stroke_rect(x + 1.0, y + 1.0, max(sum(self._widths) - 2.0, 1.0), max(h - 2.0, 1.0),
                           _style.CHECK_MARK)
@@ -1689,11 +1699,16 @@ class DataTable:
         """The sideways scrollbar: the thumb covers the columns in view."""
         assert self._hbar_box is not None
         bx, by, bw, bh = self._hbar_box
-        p.fill_rect(bx, by, bw, bh, _style.TABLE_ROW_BG_ALT)
+        quiet = _style.METRICS["scrollbar_rest"] > 0.0
+        p.fill_rect(bx, by, bw, bh, _style.TABLE_ROW_BG if quiet else _style.TABLE_ROW_BG_ALT)
         total = max(sum(widths), 1.0)
         start = sum(widths[:self.first_column])
         span = max(bw * min(list_w / total, 1.0), 12.0)
         at = bx + (bw - span) * min(start / max(total - list_w, 1.0), 1.0)
+        if quiet:
+            boxes.scroll_bar(p, bx, by, bw, bh, at - bx, span, self._hbar_held, _style.SCROLL_THUMB,
+                             _style.SCROLL_THUMB_HOT, _style.SCROLL_TRACK, across=True)
+            return
         p.fill_rect(at, by + 1.0, span, max(bh - 2.0, 1.0),
                     _style.CHECK_MARK if self._hbar_held else _style.DIM)
 
@@ -1739,7 +1754,8 @@ class DataTable:
         """A check box centred in the cell."""
         side = max(8.0, min(h - 6.0, p.line_height() * 0.95))
         bx, by = x + (w - side) / 2.0, y + (h - side) / 2.0
-        boxes.frame(p, bx, by, side, side, _style.BORDER, _style.CHECK_BG_ON if on else _style.FRAME_BG,
+        boxes.frame(p, bx, by, side, side, _style.CHECK_BG_ON if on and _style.CHECK_BORDER != _style.BORDER
+                    else _style.CHECK_BORDER, _style.CHECK_BG_ON if on else _style.FRAME_BG,
                     rounding=min(_style.METRICS["frame_rounding"], side * 0.3))
         if on:
             _style.check_mark(p, bx, by, side, _style.CHECK_MARK_ON)

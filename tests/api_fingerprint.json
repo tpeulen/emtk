@@ -168,6 +168,7 @@
    "LEFT": "value",
    "RIGHT": "value",
    "TOP": "value",
+   "area": "def(p, x, y, w, h, edge, inside=None)",
    "corner": "def(most, measure='frame_rounding')",
    "fill": "def(p, x, y, w, h, colour, rounding=0.0, corners=ALL)",
    "frame": "def(p, x, y, w, h, edge, inside=None, *, rounding='frame_rounding', width=1.0, corners=ALL)",
@@ -177,6 +178,7 @@
    "popup": "def(p, x, y, w, h, edge, inside)",
    "rounded_points": "def(x, y, w, h, rounding, corners=ALL)",
    "row": "def(p, x, y, w, h, colour)",
+   "scroll_bar": "def(p, x, y, w, h, start, span, held, thumb, hot, track, across=False)",
    "shadow": "def(p, x, y, w, h, rounding=0.0, size=None, colour=None)"
   },
   "emtk.clipboard": {
@@ -2763,6 +2765,7 @@
      "advance": "def(self, width, height)",
      "avail": "def(self)",
      "begin_group": "def(self)",
+     "begin_section": "def(self)",
      "column_count": "@property def(self)",
      "column_index": "@property def(self)",
      "columns": "def(self, count)",
@@ -2772,6 +2775,7 @@
      "dummy": "def(self, w, h)",
      "end_columns": "def(self)",
      "end_group": "def(self)",
+     "end_section": "def(self)",
      "fill_box": "def(self, fill, first, minimum=0.0, width=None)",
      "indent": "def(self, width=None)",
      "indent_x": "@property def(self)",
@@ -3549,11 +3553,13 @@
      "disabled_share": "field=",
      "fill": "field",
      "hovered": "field",
+     "quiet": "field=",
      "text": "field="
     }
    },
    "CARD_BG": "value",
    "CHECK_BG_ON": "value",
+   "CHECK_BORDER": "value",
    "CHECK_MARK": "value",
    "CHECK_MARK_ON": "value",
    "CHECK_ON": "value",
@@ -3576,6 +3582,7 @@
    "HEADING_3": "value",
    "HEADING_4": "value",
    "HOST_BG": "value",
+   "LABEL": "value",
    "LINKED": "value",
    "MENU_BAR_BG": "value",
    "MENU_ITEM_HOVERED": "value",
@@ -3597,6 +3604,7 @@
    "PLOT_TICK_TEXT": "value",
    "POPUP_BG": "value",
    "ROLE_ALIASES": "value",
+   "ROW_HOVERED": "value",
    "ROW_SEL": "value",
    "SCROLLBAR_BG": "value",
    "SCROLLBAR_GRAB": "value",
@@ -3611,6 +3619,7 @@
    "SHADOW": "value",
    "SLIDER_GRAB": "value",
    "SLIDER_GRAB_ACTIVE": "value",
+   "SPLITTER": "value",
    "TAB": "value",
    "TABLE_BAR": "value",
    "TABLE_BAR_NEGATIVE": "value",
@@ -6667,6 +6676,6 @@
    }
   }
  },
- "sha256": "e26c25eae49e7e59a5443058fba497d2cbe49448cd3a8401d8c582c2512bd7f1",
+ "sha256": "3e136d5b4b3897631db2b16e0060fc1be091ab3a27ff34949f24191b2233c656",
  "version": "0.1.63"
 }

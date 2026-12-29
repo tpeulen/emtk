@@ -879,9 +879,11 @@ def _grip_colour(style, hot: bool):
     return style.color(_core.Col.BUTTON_HOVERED if hot else _core.Col.HEADER)
 
 
-def _accent_line(p, box: Rect, colour, rounding: float) -> None:
-    """The line of an accent's colour along the top of a tab or a title bar."""
+def _accent_line(p, box: Rect, colour, ground, rounding: float) -> None:
+    """The line of an accent's colour along the top of a tab or a title bar, as strong as the theme
+    has it on its *ground*."""
     x, y, w, _h = box
+    colour = _style.lerp_colour(ground, colour, _style.METRICS["accent_line"])
     inset = rounding if rounding > 0.0 else 0.0    # the round corners keep the bar's colour
     p.fill_rect(x + inset, y, max(w - 2.0 * inset, 0.0), ACCENT_STRIPE, colour)
 
@@ -899,6 +901,8 @@ def _docked_look(style) -> Iterator[None]:
         yield
     finally:
         style.window_rounding, style.window_border_size, style.window_shadow_size = kept
+
+
 _MISSING = object()
 
 
@@ -2847,9 +2851,12 @@ class DockManager:
             accent = resolve(win.accent, style)
             fill, ink = self._tab_colours(style, accent, active, hovered)
             boxes.fill(ctx.p, *tab, fill, "tab_rounding", boxes.TOP)
-            if accent is not None and (not active or _style.METRICS["tab_rounding"] > 0.0):
-                # A muted tab keeps a line of its full colour, so the kind still reads at a glance.
-                _accent_line(ctx.p, tab, accent.fill, _style.METRICS["tab_rounding"])
+            # A muted tab keeps a line of its full colour, so the kind still reads at a glance; where
+            # that line is quiet, only the tab that is shown has one.
+            quiet = _style.METRICS["accent_line"] < 1.0
+            if accent is not None and (active if quiet else
+                                       not active or _style.METRICS["tab_rounding"] > 0.0):
+                _accent_line(ctx.p, tab, accent.fill, fill, _style.METRICS["tab_rounding"])
             text_h = ctx.p.line_height()
             draw.add_text((tab[0] + pad_x, tab[1] + (tab[3] - text_h) / 2.0), ink,
                           shown_title)
@@ -2972,7 +2979,8 @@ class DockManager:
         else:
             inner = (x, y + th, w, max(h - th - strip_h, th))
             boxes.fill(ctx.p, x, y, w, th, style.color(_core.Col.MENU_BAR_BG), "area_rounding", boxes.TOP)
-            draw.add_line((x, y + th - 1.0), (x + w, y + th - 1.0), style.color(_core.Col.BORDER))
+            if _style.METRICS["area_border"] > 0.0:
+                draw.add_line((x, y + th - 1.0), (x + w, y + th - 1.0), style.color(_core.Col.BORDER))
         self._inner_boxes[region] = inner
         right = x + w - 2.0
         self._workspace_buttons: Dict[str, Rect] = {}
@@ -3059,8 +3067,8 @@ class DockManager:
             accent = resolve(win.accent, style)
             fill, ink = self._tab_colours(style, accent, False, hovered or held)
             boxes.fill(ctx.p, *chip, fill, style.frame_rounding)
-            if accent is not None:
-                _accent_line(ctx.p, chip, accent.fill, style.frame_rounding)
+            if accent is not None and _style.METRICS["accent_line"] >= 1.0:
+                _accent_line(ctx.p, chip, accent.fill, fill, style.frame_rounding)
             ctx.p.push_clip(*chip)
             draw.add_text((chip[0] + pad_x + 2.0, chip[1] + (th - ctx.p.line_height()) / 2.0),
                           ink, title)
@@ -3088,8 +3096,9 @@ class DockManager:
         rounding = style.window_rounding
         corners = boxes.ALL if win.collapsed else boxes.TOP
         boxes.fill(ctx.p, x, y, w, th, title_bg, rounding, corners)
-        if accent is not None and (not front or rounding > 0.0):
-            _accent_line(ctx.p, (x, y, w, th), accent.fill, rounding)
+        quiet = _style.METRICS["accent_line"] < 1.0
+        if accent is not None and (front if quiet else not front or rounding > 0.0):
+            _accent_line(ctx.p, (x, y, w, th), accent.fill, title_bg, rounding)
         # The resize bands first: the outermost pixels of every edge resize the window
         # (the first item to claim the pointer keeps it); the buttons and the title own
         # everything inside them.

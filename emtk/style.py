@@ -48,6 +48,7 @@ __all__ = [
     "use_palette",
     "TEXT",
     "DIM",
+    "LABEL",
     "GOLD",
     "VALUE",
     "TEXT_DISABLED",
@@ -133,6 +134,9 @@ __all__ = [
     "PANEL_HEADER_HOVERED",
     "PANEL_HEADER_ACTIVE",
     "CHECK_BG_ON",
+    "CHECK_BORDER",
+    "ROW_HOVERED",
+    "SPLITTER",
     "CHECK_MARK_ON",
     "MENU_ITEM_HOVERED",
     "AREA_GAP",
@@ -182,6 +186,8 @@ Colour = tuple[int, int, int] | tuple[int, int, int, int]
 # reference's).
 TEXT = (235, 235, 240)
 DIM = (150, 150, 160)
+#: The caption beside a field; the value in the field has ``TEXT``.
+LABEL = TEXT
 #: A row whose value is borrowed from another (a linked parameter): dimmer than TEXT, bluer than DIM.
 LINKED = (140, 150, 235)
 GOLD = (245, 225, 128)
@@ -363,10 +369,16 @@ PANEL_HEADER_HOVERED = BUTTON_HOVERED
 PANEL_HEADER_ACTIVE = BUTTON_ACTIVE
 #: The box of a check box and the disc of a radio button that is on.
 CHECK_BG_ON = FRAME_BG
+#: The outline of the same box and disc while they are off.
+CHECK_BORDER = BORDER
 #: The tick, the dot and the dash on it.
 CHECK_MARK_ON = CHECK_MARK
 #: A menu's row under the pointer.
 MENU_ITEM_HOVERED = HEADER_HOVERED
+#: A row of a table under the pointer.
+ROW_HOVERED = HEADER
+#: The bar between two panes until the pointer is on it.
+SPLITTER = SEPARATOR
 #: Between docked areas, and what their rounded corners show.
 AREA_GAP = HOST_BG
 #: The shadow under menus, tooltips and floating windows, at its darkest.
@@ -408,11 +420,19 @@ METRICS: dict = {
     #: How far the accent of a docked window (:mod:`emtk.accents`) colours its tab, its headings and
     #: its buttons: 0 leaves them alone, and only a line on the tab has the colour.
     "accent_tint": 1.0,
+    #: How strong that line is, and the line under a group of a ribbon: 1 is the full colour, less mixes
+    #: it into the ground; below 1 only the tab that is shown has one.
+    "accent_line": 1.0,
     #: Tabs of a panel are marked by a line under the chosen one, instead of by boxes.
     "tab_underline": False,
     #: A folding section has a bar of its own colour (``PANEL_HEADER``) with an open arrow head,
     #: instead of a button with a ``v``.
     "panel_headers": False,
+    #: The outline of what lies in another surface: a tool bar, a list, a table, a status bar, a window
+    #: without a title. ``0``: its tone alone sets it off.
+    "area_border": 1.0,
+    #: Lines between the columns of a table, and round it.
+    "table_lines": True,
     #: The interface -- captions, labels, tabs, menus, fields -- is set in the bold face of its
     #: family. The font settings of the user (:mod:`emtk.fonts`, ``ui``) come first.
     "bold_text": False,
@@ -433,6 +453,9 @@ METRICS: dict = {
     "number_digits": 0,
     #: What :func:`emtk.im.spacing` leaves between two groups of rows, besides the spacing of the rows.
     "group_spacing": 0.0,
+    #: The room above a folding section and above the title of a group, besides the spacing of the
+    #: rows; none at the top of a panel and below another folding section.
+    "section_spacing": 0.0,
     #: The room above and below a rule (:func:`emtk.im.separator`), besides the spacing of the rows.
     "rule_padding": 0.0,
     #: The room between the edge of a window (:func:`emtk.im.begin`) and its content.
@@ -443,6 +466,8 @@ METRICS: dict = {
     "dock_gap": 4.0,
     #: The scroll bar of a region, of a list and of a table.
     "scrollbar_size": 8.0,
+    #: How wide it is until the pointer is near; ``0``: as wide as always.
+    "scrollbar_rest": 0.0,
     #: The room inside a dialog (:class:`emtk.dialog_window.DialogWindow`), inside a menu or a list
     #: that opens, and inside a tooltip.
     "dialog_padding": 8.0,
@@ -1024,6 +1049,10 @@ class ButtonRole:
     :attr:`active` while held, :attr:`text` on all three. Each must keep :attr:`text` at
     WCAG AA (4.5:1) -- ``tests/test_button_roles.py`` holds every shipped role to it.
 
+    With :attr:`quiet` the button is a neutral one at rest, its label in that colour, and takes
+    :attr:`fill` under the pointer and with the keyboard focus: a panel has one filled button, its
+    main action.
+
     A disabled role button does not keep its colour: :meth:`disabled_fill` mixes only
     :attr:`disabled_share` of :attr:`fill` into the neutral button colour, so a primary
     action that cannot run reads as unavailable, not as a live button drawn faintly.
@@ -1034,8 +1063,11 @@ class ButtonRole:
     active: Colour
     text: Colour = (255, 255, 255, 255)
     disabled_share: float = 0.3
+    quiet: Colour | None = None
 
     def __post_init__(self) -> None:
+        if self.quiet is not None:
+            object.__setattr__(self, "quiet", parse_colour(self.quiet))
         for name in ("fill", "hovered", "active", "text"):
             object.__setattr__(self, name, parse_colour(getattr(self, name)))
 

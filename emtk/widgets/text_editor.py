@@ -66,7 +66,7 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import NamedTuple
 
-from .. import grapheme, icons
+from .. import boxes, grapheme, icons
 from ..painter import ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Colour, Painter
 from .. import style as _style
 from ..style import clamp, hit
@@ -3354,7 +3354,7 @@ class TextEditor:
         if bar_w:
             self.vbar.draw(p, x + w - bar_w, y, h)
         p.pop_clip()
-        p.stroke_rect(x, y, w, h, _style.BORDER)
+        boxes.area(p, x, y, w, h, _style.BORDER)
 
     def _draw_fold_control(
         self, p: Painter, number: int, row_y: float, x: float, gutter: float

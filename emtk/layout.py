@@ -250,6 +250,10 @@ class Layout:
         #: ``(fill, bottom, height)`` in the order they were placed. A frame
         #: :meth:`reset` keeps them -- they are settled by whoever ends the region.
         self._fills: list[tuple[Fill, float, float]] = []
+        #: Where the line below the last folding section begins (:meth:`end_section`).
+        self._section_end: float | None = None
+        #: ... and the line below the last rule (:meth:`separator`).
+        self._rule_end: float | None = None
         self.reset()
 
     # ------------------------------------------------------------------ #
@@ -457,6 +461,29 @@ class Layout:
         self._line_item = box
         return box
 
+    def begin_section(self) -> bool:
+        """Leave the room of the theme (``section_spacing``) above a folding section or the title of a
+        group: none at the top of a panel, a group or a cell, beside another control, and directly below
+        a folding section, so that closed ones stand close.
+
+        Returns whether the heading draws a line of its own: not directly below a rule."""
+        room, at = _style.METRICS["section_spacing"], self._cursor_y
+        ruled = room > 0.0 and self._rule_end is not None and abs(at - self._rule_end) < 0.5
+        if room <= 0.0 or self._same_line or ruled or at <= self._origin_y + 0.5:
+            return not ruled
+        tops = [group.cursor_y for group in self._groups[-1:]]
+        if self._columns is not None:
+            tops.append(self._columns.line_min_y)
+        if self._section_end is not None:
+            tops.append(self._section_end)
+        if all(abs(at - top) >= 0.5 for top in tops):
+            self._cursor_y = at + room
+        return True
+
+    def end_section(self) -> None:
+        """The heading of a folding section is laid out: what comes next stands below it."""
+        self._section_end = self._cursor_y
+
     def spacing(self) -> None:
         """Leave a gap between two groups of rows: ``group_spacing`` of the theme and the spacing of
         the rows. The reference's ``Spacing()`` -- ``ItemSize(0, 0)``."""
@@ -527,6 +554,7 @@ class Layout:
         box = (self._cursor_x, self._cursor_y + above,
                max(self._work_right() - self._cursor_x, 0.0), rule)
         self.advance(0.0, rule + 2.0 * above)
+        self._rule_end = self._cursor_y
         self._last_item = box
         self._line_item = box
         return box

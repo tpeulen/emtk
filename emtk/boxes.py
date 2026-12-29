@@ -14,8 +14,11 @@ from functools import lru_cache
 from . import style as _style
 from .painter import fill_convex, line, polyline
 
-__all__ = ["ALL", "BOTTOM", "LEFT", "RIGHT", "TOP", "corner", "fill", "frame", "grip", "outline", "part", "popup",
-           "row", "rounded_points", "shadow"]
+__all__ = ["ALL", "BOTTOM", "LEFT", "RIGHT", "TOP", "area", "corner", "fill", "frame", "grip", "outline", "part",
+           "popup", "row", "rounded_points", "scroll_bar", "shadow"]
+
+#: How near the pointer comes to a scroll bar before it has its full width, in pixels.
+SCROLL_NEAR = 14.0
 
 _TL, _TR, _BL, _BR, _NONE = 1 << 4, 1 << 5, 1 << 6, 1 << 7, 1 << 8
 TOP, BOTTOM, LEFT, RIGHT = _TL | _TR, _BL | _BR, _TL | _BL, _TR | _BR
@@ -109,6 +112,49 @@ def frame(p, x, y, w, h, edge, inside=None, *, rounding: float | str = "frame_ro
         outline(p, x, y, w, h, edge, rounding, width, corners)
 
 
+def area(p, x, y, w, h, edge, inside=None) -> None:
+    """What lies in another surface: a list, a table, a tool bar. Its tone sets it off; it has an outline
+    only in a theme with ``area_border``."""
+    width = _style.METRICS["area_border"]
+    if width <= 0.0:
+        if inside is not None:
+            p.fill_rect(x, y, w, h, inside)
+    elif inside is None:
+        outline(p, x, y, w, h, edge, 0.0, width)
+    else:
+        _square(p, x, y, w, h, edge, inside, width)
+
+
+def scroll_bar(p, x, y, w, h, start: float, span: float, held: bool, thumb, hot, track,
+               across: bool = False) -> None:
+    """A scroll bar in the box: its thumb from *start*, *span* long, along the box.
+
+    It is ``scrollbar_rest`` wide and has no track until the pointer is near or it is *held*.
+    """
+    from . import im_core  # noqa: PLC0415 - this module is below it
+
+    context = im_core._CURRENT
+    near, over = True, False
+    if context is not None:
+        mx, my = context.io.mouse_pos
+        near = x - SCROLL_NEAR <= mx <= x + w + SCROLL_NEAR and y - SCROLL_NEAR <= my <= y + h + SCROLL_NEAR
+        along = mx - x if across else my - y
+        over = x <= mx <= x + w and y <= my <= y + h and start <= along <= start + span
+    side = h if across else w
+    if near or held:
+        if len(track) < 4 or track[3] > 0:
+            fill(p, x, y, w, h, track, "frame_rounding")
+        width = max(side - 2.0, 1.0)
+    else:
+        width = min(_style.METRICS["scrollbar_rest"], max(side - 2.0, 1.0))
+    colour = hot if held or over else thumb
+    at = side - 1.0 - width         # it stays at the outer edge
+    if across:
+        fill(p, x + start, y + at, span, width, colour, "frame_rounding")
+    else:
+        fill(p, x + at, y + start, width, span, colour, "frame_rounding")
+
+
 def row(p, x, y, w, h, colour) -> None:
     """The bar behind a selected or hovered row."""
     rounding = _style.METRICS["row_rounding"]
@@ -166,7 +212,7 @@ def grip(p, right: float, bottom: float, size: float, colour) -> None:
 
 
 def popup(p, x, y, w, h, edge, inside) -> None:
-    """A menu, a list that opens or a tooltip: shadow, round corners, outline."""
+    """A menu, a list that opens or a tooltip: the same shadow, corners and outline for all."""
     rounding = _style.METRICS["window_rounding"]
     if rounding <= 0.0:
         p.stroke_rect(x, y, w, h, edge, inside)

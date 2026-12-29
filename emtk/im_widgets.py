@@ -254,7 +254,8 @@ def separator() -> None:
         return
     box = ctx.layout.separator()
     x, y, w, h = box
-    ctx.draw.add_line((x, y + h * 0.5), (x + w, y + h * 0.5), _col(Col.TEXT_DISABLED), 1.0)
+    ink = _col(Col.TEXT_DISABLED if _style.METRICS["area_border"] > 0.0 else Col.SEPARATOR)
+    ctx.draw.add_line((x, y + h * 0.5), (x + w, y + h * 0.5), ink, 1.0)
 
 
 def _has_alpha(colour) -> bool:
@@ -288,6 +289,13 @@ def _as_box(box) -> tuple[float, float, float, float]:
                 float(hi[0]) - float(lo[0]), float(hi[1]) - float(lo[1]))
     x, y, w, h = box
     return (float(x), float(y), float(w), float(h))
+
+
+def _splitter_ink(ctx):
+    """The bar between two panes at rest: that of the theme, or the ``SEPARATOR`` a program pushed."""
+    pushed = tuple(ctx.style.color(Col.SEPARATOR))
+    own = _style.parse_colour(_style.SEPARATOR)
+    return _col_of(ctx, _style.SPLITTER) if _style.parse_colour(pushed) == own else _col(Col.SEPARATOR)
 
 
 def splitter_behavior(box, item_id, axis, size1: float, size2: float,
@@ -493,7 +501,7 @@ def splitter(str_id: str, axis, thickness: float, long_axis_size: float,
         by, bh = by + inset, bar
     colour = (_col(Col.SEPARATOR_ACTIVE) if held
               else _col(Col.SEPARATOR_HOVERED) if hovered
-              else _col(Col.SEPARATOR))
+              else _splitter_ink(ctx))
     ctx.draw.add_rect_filled((bx, by), (bx + bw, by + bh), colour)
     return (changed, size1, size2)
 
@@ -965,6 +973,13 @@ def _ink_on(ctx, *fills, preferred=None):
     return _col(Col.TEXT)
 
 
+def _shows_focus(ctx, item_id) -> bool:
+    """Whether the control has the keyboard focus, and it is to be seen."""
+    return bool(ctx.is_nav_focused(item_id) and ctx.nav_visible
+                and ctx.state(("nav",)).get("visible", True)
+                and not ctx.item_flags & ItemFlags.DISABLED)
+
+
 def _nav_ring(ctx, box, item_id, *fills, outside: float = 0.0):
     """Outline the control holding keyboard focus, inside its drawn bounds.
 
@@ -972,9 +987,7 @@ def _nav_ring(ctx, box, item_id, *fills, outside: float = 0.0):
     them the ring takes the text colour. *outside* moves the ring out by so many pixels, for a
     control that is text alone and has no room for it.
     """
-    if (ctx.is_nav_focused(item_id) and ctx.nav_visible
-            and ctx.state(("nav",)).get("visible", True)
-            and not ctx.item_flags & ItemFlags.DISABLED):
+    if _shows_focus(ctx, item_id):
         x, y, w, h = box
         at = 1.0 - outside
         colour = _col(Col.NAV_HIGHLIGHT)
@@ -1011,12 +1024,20 @@ def _paint_field(ctx, box, item_id=None, hovered: bool = False, held: bool = Fal
     return fill
 
 
+def _label_ink(ctx):
+    """The colour of the caption of a field: that of the theme, or the text colour a program pushed."""
+    text = tuple(ctx.style.color(Col.TEXT))
+    if text[:3] != tuple(_style.TEXT[:3]):
+        return _col(Col.TEXT)
+    return _col_of(ctx, _style.LABEL)
+
+
 def _field_caption(ctx, field, caption: str) -> None:
     """The caption right of a field, on the line of the field's own text."""
     if caption:
         ctx.draw.add_text((field[0] + field[2] + ctx.style.item_inner_spacing[0],
                            field[1] + (_frame_height(ctx) - ctx.p.line_height()) * 0.5),
-                          _col(Col.TEXT), caption)
+                          _label_ink(ctx), caption)
 
 
 def _paint_bar(ctx, box, x: float, w: float, colour) -> None:
@@ -1087,10 +1108,12 @@ def _stepper_arrows(ctx, box, hot: int = 0, held: int = 0) -> None:
     _arrow(ctx, x + w * 0.5, y + h * 0.73, half, Dir.DOWN, ink)
 
 
-def _role_colours(ctx, role):
+def _role_colours(ctx, role, live: bool = False):
     """``(fill, hovered, active, text, ring)`` of button *role* in the current style; ``None`` if neutral.
 
-    The theme is read from the window background (:func:`emtk.style.button_role`). Disabled,
+    The theme is read from the window background (:func:`emtk.style.button_role`). A role with a
+    :attr:`~emtk.style.ButtonRole.quiet` colour is a neutral button with a label in that colour
+    until it is *live*: under the pointer, held or with the keyboard focus. Disabled,
     the fill is mostly the neutral button colour (:meth:`emtk.style.ButtonRole.disabled_fill`)
     and dimmed like any disabled item, the text the theme's own: the main action that cannot
     run must not look like one that can.
@@ -1099,9 +1122,14 @@ def _role_colours(ctx, role):
     if colours is None:
         return None
     if ctx.item_flags & ItemFlags.DISABLED:
+        if colours.quiet is not None:       # it was neutral before, and is now
+            return None
         fill = colours.disabled_fill(ctx.style.color(Col.BUTTON))
         dim = (*fill[:3], int(255 * ctx.style.disabled_alpha))
         return dim, dim, dim, _col(Col.TEXT), None
+    if colours.quiet is not None and not live:
+        neutral = ctx.style.color(Col.BUTTON)
+        return neutral, neutral, neutral, colours.quiet, colours.quiet
     return colours.fill, colours.hovered, colours.active, colours.text, colours.text
 
 
@@ -1116,7 +1144,7 @@ def button(label: str, size=None, role: str | None = None) -> bool:
     """
     ctx = get_current_context()
     shown = _visible_label(label)
-    roled = _role_colours(ctx, _style.role_for(shown, role))
+    role = _style.role_for(shown, role)
     width, height = _calc_item_size(
         size,
         ctx.draw.calc_text_size(shown)[0] + ctx.style.frame_padding[0] * 2.0,
@@ -1133,6 +1161,7 @@ def button(label: str, size=None, role: str | None = None) -> bool:
         shown = _elided(ctx, shown, width - ctx.style.frame_padding[0] * 2.0)
     box = ctx.layout.row(height=height, width=width)
     hovered, held, pressed = ctx.button_behavior(box, ctx.get_id(label))
+    roled = _role_colours(ctx, role, hovered or held or _shows_focus(ctx, ctx.get_id(label)))
     if roled is None:
         colour = _col(Col.BUTTON_ACTIVE) if held else (_col(Col.BUTTON_HOVERED) if hovered else _col(Col.BUTTON))
         text_colour = _col(Col.TEXT)
@@ -1298,6 +1327,8 @@ def checkbox(label: str, value: bool) -> tuple[bool, bool]:
         boxes.fill(ctx.draw.p, *mark, fill, ctx.style.frame_rounding)
     else:
         fill = _paint_field(ctx, mark, None, hovered, held)
+        if _style.CHECK_BORDER != _style.BORDER:
+            boxes.outline(ctx.draw.p, *mark, _col_of(ctx, _style.CHECK_BORDER), ctx.style.frame_rounding)
     _nav_ring(ctx, box, ctx.get_id(label), outside=2.0)
     if value:
         _check_mark(ctx, mark, _on_ink(ctx, fill))
@@ -1331,9 +1362,11 @@ def radio_button(label: str, active, value=None):
     lit = active and _style.CHECK_BG_ON != _style.FRAME_BG
     fill = _on_fill(ctx, hovered) if lit else _field_fill(hovered, held)
     ctx.draw.add_circle_filled(centre, side * 0.46, fill)
-    if ctx.style.frame_border_size > 0.0 and not lit:
-        ctx.draw.add_circle(centre, side * 0.46 - ctx.style.frame_border_size * 0.5,
-                            _col(Col.BORDER), 0, ctx.style.frame_border_size)
+    own = _style.CHECK_BORDER != _style.BORDER
+    if (own or ctx.style.frame_border_size > 0.0) and not lit:
+        width = max(ctx.style.frame_border_size, 1.0) if own else ctx.style.frame_border_size
+        ctx.draw.add_circle(centre, side * 0.46 - width * 0.5,
+                            _col_of(ctx, _style.CHECK_BORDER) if own else _col(Col.BORDER), 0, width)
     if active:
         ctx.draw.add_circle_filled(centre, side * (0.18 if lit else 0.22),
                                    _on_ink(ctx, fill))
@@ -2187,17 +2220,25 @@ def _chevron(ctx, cx: float, cy: float, half: float, is_open: bool) -> None:
     ctx.draw.add_polyline(points, _col(Col.TEXT), 0, 1.3)
 
 
-def _panel_header(ctx, box, item_id, title: str, is_open: bool, hovered: bool, held: bool) -> None:
+def _panel_header(ctx, box, item_id, title: str, is_open: bool, hovered: bool, held: bool,
+                  ruled: bool = True) -> None:
     """Draw the bar of a folding section: its own quiet colour, an open arrow head and the title."""
     x, y, w, h = box
     fill = _col_of(ctx, _style.PANEL_HEADER_ACTIVE if held else
                    _style.PANEL_HEADER_HOVERED if hovered else _style.PANEL_HEADER)
-    boxes.fill(ctx.draw.p, x, y, w, h, fill, ctx.style.frame_rounding)
-    _nav_ring(ctx, box, item_id, fill)
-    pad_x, room = ctx.style.frame_padding[0], _chevron_room(ctx)
+    flat = fill[3] == 0
+    if not flat:
+        boxes.fill(ctx.draw.p, x, y, w, h, fill, ctx.style.frame_rounding)
+    _nav_ring(ctx, box, item_id, ctx.style.color(Col.WINDOW_BG) if flat else fill)
+    # without a bar of its own the arrow stands on the line the captions and fields begin at
+    pad_x, room = 0.0 if _style.PANEL_HEADER[3:] == (0,) else ctx.style.frame_padding[0], _chevron_room(ctx)
     _chevron(ctx, x + pad_x + room * 0.4, y + h * 0.5, room * 0.27, is_open)
-    ctx.draw.add_text((x + pad_x + room, y + (h - ctx.p.line_height()) * 0.5), _col(Col.TEXT),
-                      _elided(ctx, title, w - 2.0 * pad_x - room))
+    shown = _elided(ctx, title, w - 2.0 * pad_x - room)
+    ctx.draw.add_text((x + pad_x + room, y + (h - ctx.p.line_height()) * 0.5), _col(Col.TEXT), shown)
+    if flat and ruled:
+        left = x + room + ctx.draw.calc_text_size(shown)[0] + 2.0 * ctx.style.item_inner_spacing[0]
+        if left < x + w:
+            ctx.draw.add_line_h((left, round(y + h * 0.5)), x + w - left, _col(Col.SEPARATOR), 1.0)
 
 
 def collapsing_header(label: str, open_: "Optional[bool | int]" = None, width: float = 0.0) -> bool:
@@ -2228,7 +2269,9 @@ def collapsing_header(label: str, open_: "Optional[bool | int]" = None, width: f
         store["open"] = bool(int(open_) & 32) or int(open_) == 1    # DEFAULT_OPEN (32), or legacy 1
     is_open = bool(store.get("open", False))
     height = _frame_height(ctx)
+    ruled = ctx.layout.begin_section()
     box = ctx.layout.row(height, width or None)
+    ctx.layout.end_section()
     hovered, held, pressed = ctx.button_behavior(box, item_id)
     if pressed:
         is_open = not is_open
@@ -2236,7 +2279,7 @@ def collapsing_header(label: str, open_: "Optional[bool | int]" = None, width: f
         ctx._toggled = item_id
     pad_x = ctx.style.frame_padding[0]
     if _style.METRICS["panel_headers"]:
-        _panel_header(ctx, box, item_id, _visible_label(label), is_open, hovered, held)
+        _panel_header(ctx, box, item_id, _visible_label(label), is_open, hovered, held, ruled)
         return is_open
     fill = _col(Col.BUTTON_ACTIVE if held else Col.BUTTON_HOVERED if hovered else Col.BUTTON)
     ctx.draw.add_rect_filled((box[0], box[1]), (box[0] + box[2], box[1] + box[3]), fill,
@@ -2328,13 +2371,14 @@ def separator_text(label: str) -> None:
             entries.append(None)
         entries.append(MenuItem(label, enabled=False))
         return
+    ruled = ctx.layout.begin_section()
     box = ctx.layout.row()
     ctx.item_add(box)
     tw, th = ctx.draw.calc_text_size(label)
     mid = box[1] + box[3] * 0.5
     ctx.draw.add_text((box[0], box[1] + (box[3] - th) * 0.5), _col(Col.TEXT), label)
     left = box[0] + tw + ctx.style.item_inner_spacing[0]
-    if box[0] + box[2] > left:
+    if ruled and box[0] + box[2] > left:
         ctx.draw.add_line((left, mid), (box[0] + box[2], mid), _col(Col.SEPARATOR), 1.0)
 
 
@@ -3517,7 +3561,8 @@ def end_menu_bar() -> None:
         ctx.layout.new_line()
         left = ctx.layout.cursor[0]
         right = left + ctx.layout.avail()[0] + pad_x
-        ctx.draw.add_line((rect[0], y), (right, y), _col(Col.BORDER), 1.0)
+        if _style.METRICS["area_border"] > 0.0:
+            ctx.draw.add_line((rect[0], y), (right, y), _col(Col.BORDER), 1.0)
         set_cursor_screen_pos((left, y + 1.0 + (pad_y or ctx.style.item_spacing[1])))
     ctx._menu_bar_first = True
     ctx.pop_id()
@@ -4064,6 +4109,8 @@ class _Table:
         self.row_heights: list = []
         self.shade_next = False
         self.in_header = False
+        #: Where the header row ends, once a row below it has begun.
+        self.header_bottom: Optional[float] = None
         self.bg: dict = {}
         self.sort: SortSpecs | None = None
         self.header_boxes: list = []
@@ -4251,6 +4298,18 @@ def _table_borders(table: _Table) -> None:
     colour = _col(Col.BORDER)
     columns = table.visible_columns()
     height = max(bottom - top, 1.0)
+    if not _style.METRICS["table_lines"]:
+        # the shades of the rows and the room between the columns set the cells apart: a hair line
+        # below the header, and between the rows where they have no shades
+        between = table.flags & TableFlags.BORDERS_INNER_H and not table.flags & TableFlags.ROW_BG
+        below = [table.header_bottom] if table.header_bottom is not None else []
+        if columns:
+            left = table.box[0] + columns[0].offset
+            width = columns[-1].offset + columns[-1].width - columns[0].offset
+            for y in {*below, *(rules if between else ())}:
+                if top <= y <= bottom + 1.0:
+                    ctx.draw.add_line_h((left, y), width, _col_of(ctx, _style.TABLE_BORDER_STRONG), 1.0)
+        return
     # `add_line_v`, not `add_line`: a rule between columns is axis-aligned by
     # construction, so it is one rectangle rather than two triangles.
     for index, column in enumerate(columns):
@@ -4450,6 +4509,8 @@ def _open_row(table: _Table, header: bool = False) -> None:
             ctx.p.push_clip(*body)
             ctx.clip_rect = _intersect_rects(ctx.clip_rect, body)
     table.row_tops.append(table.row_top)
+    if table.in_header and not header:
+        table.header_bottom = table.row_top
     table.in_header, height = header, 0.0
     if header:
         height = _frame_height(ctx) + table.cell_padding[1] * 2.0
@@ -4458,7 +4519,7 @@ def _open_row(table: _Table, header: bool = False) -> None:
         if table.shade_next and table.row < len(heights):
             height = heights[table.row]
         table.shade_next = not table.shade_next
-    if height:
+    if height and not (header and not _style.METRICS["table_lines"]):
         ctx.draw.add_rect_filled((table.box[0], table.row_top),
                                  (table.box[0] + table.box[2], table.row_top + height),
                                  _style.HEADER_BG if header else _style.TABLE_ROW_BG_ALT, 0.0)

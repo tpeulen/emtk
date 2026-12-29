@@ -39,6 +39,7 @@ from typing import Protocol, runtime_checkable
 
 from ..fonts import role_font
 from ..painter import ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Colour, Painter, painter_font
+from .. import boxes
 from .. import style as _style
 from ..style import clamp, hit
 from .basic import ScrollBar
@@ -334,7 +335,7 @@ class MemoryEditor:
             p.text(x, y, w, self._line_h, ALIGN_LEFT | ALIGN_VCENTER,
                    "no memory source", _style.TEXT_DISABLED)
             p.pop_clip()
-            p.stroke_rect(x, y, w, h, _style.BORDER)
+            boxes.area(p, x, y, w, h, _style.BORDER)
             return
 
         if self.show_ascii:
@@ -394,7 +395,7 @@ class MemoryEditor:
         if self.show_data_preview:
             self._draw_preview(p, x, y + body_h, w, footer)
         p.pop_clip()
-        p.stroke_rect(x, y, w, h, _style.BORDER)
+        boxes.area(p, x, y, w, h, _style.BORDER)
 
     def _format_address(self, address: int) -> str:
         """The address column's text for one row."""

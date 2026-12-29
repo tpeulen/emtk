@@ -367,7 +367,7 @@ def _default_colors() -> dict[int, tuple]:
         Col.HEADER: _style.HEADER,
         Col.HEADER_HOVERED: _style.HEADER_HOVERED,
         Col.HEADER_ACTIVE: _style.HEADER_ACTIVE,
-        Col.SEPARATOR: _style.BORDER,
+        Col.SEPARATOR: _style.SEPARATOR,
         Col.SEPARATOR_HOVERED: _style.SEPARATOR_HOVERED,
         Col.SEPARATOR_ACTIVE: _style.SEPARATOR_ACTIVE,
         Col.TAB: _style.TAB,
@@ -1587,7 +1587,11 @@ class Context:
         # a window that fills the frame is the frame: no shadow to cast and no corners to cut
         floats = not (x <= bx and y <= by and x + w >= bx + bw and y + h >= by + bh)
         rounding = self.style.window_rounding if floats else 0.0
-        framed = floats or not _style.METRICS["soft_shadow"]
+        # one without a title, or from edge to edge, is a pane beside others: its tone sets it off
+        spans = (x <= bx and x + w >= bx + bw) or (y <= by and y + h >= by + bh)
+        pane = (spans or bool(flags & _WF.NO_TITLE_BAR)) and _style.METRICS["area_border"] <= 0.0
+        framed = (floats and not pane) or not _style.METRICS["soft_shadow"]
+        rounding = 0.0 if pane else rounding
         if not flags & _WF.NO_BACKGROUND and self.style.window_shadow_size > 0 and framed:
             boxes.shadow(self.p, *window.box, rounding,
                          self.style.window_shadow_size, self.style.window_shadow_color)
@@ -1786,6 +1790,14 @@ class Context:
             max_s = max(0.0, actual_content_h - box[3])
             curr_s = state.get("scroll_y", 0.0)
             thumb_y = bar_y + (travel * (curr_s / max_s) if max_s > 0 else 0.0)
+
+            if _style.METRICS["scrollbar_rest"] > 0.0:
+                boxes.scroll_bar(self.p, bar_x, bar_y, size, bar_h, thumb_y - bar_y, thumb_h,
+                                 state.get("dragging", False), _style.SCROLL_THUMB,
+                                 _style.SCROLL_THUMB_HOT, _style.SCROLL_TRACK)
+                self.layout = layout
+                self.layout.advance(box[2], box[3])
+                return box
 
             # Draw track background
             if _style.SCROLL_TRACK[3] > 0:

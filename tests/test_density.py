@@ -26,7 +26,8 @@ DENSITY = ("frame_padding", "item_spacing", "item_inner_spacing", "touch_extra_p
            "column_spacing", "form_columns", "number_digits", "group_spacing", "rule_padding", "window_padding",
            "dock_padding", "dock_gap", "scrollbar_size", "dialog_padding", "menu_padding",
            "tooltip_padding", "cell_padding", "plot_padding", "plot_label_padding", "legend_padding",
-           "legend_inner_padding")
+           "legend_inner_padding", "section_spacing", "scrollbar_rest", "area_border", "table_lines",
+           "accent_line")
 CORNERS = ("frame_rounding", "grab_rounding", "tab_rounding", "row_rounding", "window_rounding",
            "area_rounding")
 
@@ -284,7 +285,9 @@ def test_a_declared_width_gives_way_before_the_caption_does(round_look):
         box = app.form.rects["path"]
         assert (box[0] > 60.0) is beside, width
         assert box[0] + box[2] <= width
-        assert box[2] == pytest.approx(320.0, abs=0.5) if width == 600 else box[2] < 320.0
+        # where the line has more room, the field ends where the other lines of the form end
+        assert box[2] > 320.0 if width == 600 else box[2] < 320.0
+        assert box[0] + box[2] == pytest.approx(width - style.METRICS["window_padding"][0], abs=1.0)
 
 
 def test_a_grid_that_wraps_to_one_field_a_line_has_one_caption_column(round_look):
@@ -342,15 +345,18 @@ class Rows(ImApp):
         im.end()
 
 
-def test_a_row_of_a_form_takes_eighteen_pixels(every):
+def test_a_row_of_a_form_takes_nineteen_pixels(every):
     app = Rows()
     Driver(app, (300, 240)).frame(3)
     tops = [box[1] for box in app.boxes]
-    assert [b - a for a, b in zip(tops, tops[1:])] == [18.0] * 7
+    pitch = 18.0 if every.startswith("classic") else 19.0
+    # the last is the header of a section, which stands off the rows before it
+    assert [b - a for a, b in zip(tops, tops[1:])] == [pitch] * 6 + [pitch + style.METRICS["section_spacing"]]
 
 
 def test_no_line_between_two_rows_is_dead(round_look):
-    """A target is 18 pixels high with nothing between it and the next."""
+    """A target is at least 18 pixels high with nothing between it and the next; only the room a
+    section keeps from the rows before it belongs to none."""
     app = Rows()
     driver = Driver(app, (300, 240))
     driver.frame(3)
@@ -361,7 +367,8 @@ def test_no_line_between_two_rows_is_dead(round_look):
         assert len(app.hovered) <= 1, (step / 2.0, app.hovered)
         for index in app.hovered:
             hits[index] = hits.get(index, 0.0) + 0.5
-        if step / 2.0 >= boxes[0][1]:
+        above_the_section = 0.0 < boxes[-1][1] - step / 2.0 <= style.METRICS["section_spacing"]
+        if step / 2.0 >= boxes[0][1] and not above_the_section:
             assert app.hovered, f"y = {step / 2.0} hits nothing"
     assert set(hits) == set(range(8))
     assert all(height >= 17.0 for height in hits.values()), hits
@@ -435,8 +442,8 @@ def test_spacing_keeps_two_groups_apart(round_look):
         im.end()
 
     Driver(gui, size=(200, 80)).frame(2)
-    assert tops[2] - tops[1] == 18.0
-    assert tops[1] - tops[0] >= 21.0
+    assert tops[2] - tops[1] == 19.0
+    assert tops[1] - tops[0] >= 22.0
 
 
 # --------------------------------------------------------------------------- #

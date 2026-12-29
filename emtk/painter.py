@@ -887,6 +887,20 @@ def bold_font(p: "Painter"):
         yield
 
 
+@contextmanager
+def regular_font(p: "Painter"):
+    """Draw and measure the block in the regular cut of the font in force."""
+    from .fonts import role_bold, role_font  # noqa: PLC0415
+
+    font, size = current_font(p)
+    bold = font.get("bold", False) if isinstance(font, dict) else font is None and role_bold("ui")
+    if not bold:
+        yield
+        return
+    with painter_font(p, {**(font if isinstance(font, dict) else role_font("ui")), "bold": False}, size):
+        yield
+
+
 def clip_depth(p: "Painter"):
     """How many clips are pushed on *p*, or ``None`` for a painter that does not tell."""
     for name in ("_clips", "clips"):

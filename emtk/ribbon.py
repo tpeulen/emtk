@@ -425,8 +425,9 @@ class Ribbon:
         band_y = y + row_h
         band_h = self.band_height()
         ctx.draw.add_rect_filled((x, band_y), (x + width, band_y + band_h), _col(Col.WINDOW_BG))
-        ctx.draw.add_line((x, band_y + band_h - 1.0), (x + width, band_y + band_h - 1.0),
-                          _col(Col.BORDER))
+        if _style.METRICS["area_border"] > 0.0:
+            ctx.draw.add_line((x, band_y + band_h - 1.0), (x + width, band_y + band_h - 1.0),
+                              _col(Col.BORDER))
         groups = self._result_groups() if self.query.strip() else (
             self.current_tab().groups if self.current_tab() else [])
         if not groups:
@@ -574,15 +575,22 @@ class Ribbon:
                                            height - 6.0)
             pressed = pressed or hit
             accent = resolve(group.accent)
+            share = _style.METRICS["accent_line"]
+            mx, my = ctx.io.mouse_pos
+            full = share >= 1.0 or (cx <= mx < cx + gw and y <= my < y + height)
             if mode == "full":  # a collapsed group's button already carries its caption
                 caption = tr(group.title)
                 tw = self._text_w(caption)
-                ink = accent.foreground if accent else _col(Col.TEXT_DISABLED)
+                ink = _col(Col.TEXT_DISABLED) if share >= 1.0 else _w._col_of(ctx, _style.DIM)
+                if accent is not None and full:
+                    ink = accent.foreground
                 ctx.draw.add_text((cx + (gw - tw) * 0.5, y + height - caption_h - 3.0), ink, caption)
             if accent is not None:
-                ctx.draw.add_rect_filled((cx + GROUP_PAD, y + height - ACCENT_LINE - 1.0),
-                                         (cx + gw - GROUP_PAD, y + height - 1.0),
-                                         accent.foreground)
+                # quiet: one pixel in a muted tone, the full colour while the pointer is on the group
+                colour = accent.foreground if full else \
+                    _style.lerp_colour(_col(Col.WINDOW_BG), accent.foreground, share)
+                ctx.draw.add_rect_filled((cx + GROUP_PAD, y + height - (ACCENT_LINE if share >= 1.0 else 1.0) - 1.0),
+                                         (cx + gw - GROUP_PAD, y + height - 1.0), colour)
             sep_x = cx + gw
             ctx.draw.add_line((sep_x, y + 4.0), (sep_x, y + height - 4.0), _col(Col.SEPARATOR))
             cx = sep_x + 1.0
@@ -620,6 +628,13 @@ class Ribbon:
                                      ctx.style.frame_rounding)
         return hovered, held, clicked and enabled
 
+    @staticmethod
+    def _accent_colour(accent, hot: bool) -> tuple:
+        """The colour of an accent's line: full under the pointer, else as strong as the theme has it."""
+        share = 1.0 if hot else _style.METRICS["accent_line"]
+        return accent.foreground if share >= 1.0 else \
+            _style.lerp_colour(_col(Col.WINDOW_BG), accent.foreground, share)
+
     def _small_button(self, button: RibbonButton, box) -> str | None:
         ctx = get_current_context()
         _h, _held, clicked = self._button_frame(button, box, (self.name, "button", button.key))
@@ -634,7 +649,10 @@ class Ribbon:
             tx += self._icon_slot()
         ctx.draw.add_text((tx, box[1] + pad_y), colour, tr(button.label))
         accent = resolve(button.accent)
-        if accent is not None:
+        if accent is not None and _style.METRICS["accent_line"] < 1.0:
+            boxes.fill(ctx.draw.p, box[0], box[1] + 3.0, ACCENT_LINE, box[3] - 6.0,
+                       self._accent_colour(accent, _h or _held), "frame_rounding")
+        elif accent is not None:
             boxes.fill(ctx.draw.p, box[0], box[1] + 3.0, ACCENT_LINE + 1.0, box[3] - 6.0,
                        accent.foreground, "frame_rounding")
         self.item_rects[f"{self.name}.button.{button.key}"] = tuple(box)
@@ -653,8 +671,10 @@ class Ribbon:
         ctx.draw.add_text((box[0] + (box[2] - lw) * 0.5, box[1] + box[3] - lh - 4.0), colour, label)
         accent = resolve(button.accent)
         if accent is not None:
-            ctx.draw.add_rect_filled((box[0] + 4.0, box[1] + box[3] - ACCENT_LINE),
-                                     (box[0] + box[2] - 4.0, box[1] + box[3]), accent.foreground)
+            thick = ACCENT_LINE if _style.METRICS["accent_line"] >= 1.0 else 1.0
+            ctx.draw.add_rect_filled((box[0] + 4.0, box[1] + box[3] - thick),
+                                     (box[0] + box[2] - 4.0, box[1] + box[3]),
+                                     self._accent_colour(accent, _h or _held))
         self.item_rects[f"{self.name}.button.{button.key}"] = tuple(box)
         return self._fire(button) if clicked else None
 

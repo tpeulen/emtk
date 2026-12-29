@@ -430,7 +430,8 @@ _FOLLOWS = {
 }
 
 
-_ROLE_STATES = {"": "fill", "hovered": "hovered", "hover": "hovered", "active": "active", "text": "text"}
+_ROLE_STATES = {"": "fill", "hovered": "hovered", "hover": "hovered", "active": "active", "text": "text",
+                "quiet": "quiet"}
 
 
 def parse_stylesheet(
@@ -520,7 +521,9 @@ def parse_stylesheet(
             role, _, state = prop_lower.lstrip("-").partition("-")
             if prop.startswith("--") and role in _style.BUTTON_ROLES and state in _ROLE_STATES:
                 try:
-                    roles.setdefault(role, {})[_ROLE_STATES[state]] = parse_color(val)
+                    # `--danger-quiet: none`: filled at rest too
+                    colour = None if state == "quiet" and val.strip().lower() == "none" else parse_color(val)
+                    roles.setdefault(role, {})[_ROLE_STATES[state]] = colour
                 except ValueError:
                     pass
                 continue
@@ -695,7 +698,8 @@ def to_stylesheet(theme: str | _theme.Theme) -> str:
         if isinstance(value, tuple):
             return " ".join(f"{part:g}px" for part in value)
         # a share of the row and a number of fields have no unit
-        return f"{value:g}" if key in ("check_size", "form_columns", "number_digits") else f"{value:g}px"
+        shares = ("check_size", "form_columns", "number_digits", "accent_line", "accent_tint")
+        return f"{value:g}" if key in shares else f"{value:g}px"
 
     lines = [f"    --{name.lower().replace('_', '-')}: {colour(made.palette[name])};"
              for name in _theme.palette_names()]
@@ -707,6 +711,8 @@ def to_stylesheet(theme: str | _theme.Theme) -> str:
         lines.append("")
         lines += [f"    --{role}{suffix}: {colour(getattr(colours, state))};"
                   for suffix, state in (("", "fill"), ("-hovered", "hovered"), ("-active", "active"))]
+        if colours.quiet is not None:
+            lines.append(f"    --{role}-quiet: {colour(colours.quiet)};")
     return ":root {\n" + "\n".join(lines) + "\n}\n"
 
 

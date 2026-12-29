@@ -27,6 +27,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 from ..painter import ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Painter
+from .. import boxes
 from .. import style as _style
 from .basic import (
     Button,
@@ -551,7 +552,7 @@ class SettingsEditor:
             self._boxes.append((setting, box))
             self._controls[setting.key] = control
         p.pop_clip()
-        p.stroke_rect(x, body_y, list_w, body_h, _style.BORDER)
+        boxes.area(p, x, body_y, list_w, body_h, _style.BORDER)
 
         self.bar.clamp(len(rows), self.visible_rows)
         self.bar.draw(p, x + list_w, body_y, body_h)

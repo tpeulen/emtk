@@ -1588,8 +1588,9 @@ def is_color_auto(col) -> bool:
 
 def get_auto_color(idx: int):
     if _style.METRICS["plot_on_window"]:
-        quiet = {COL_FRAME_BG: (0, 0, 0, 0), COL_PLOT_BG: _style.PLOT_BG, COL_AXIS_TEXT: _style.PLOT_LABEL_TEXT,
-                 COL_AXIS_GRID: _style.PLOT_GRID}.get(idx)
+        quiet = {COL_FRAME_BG: (0, 0, 0, 0), COL_PLOT_BG: _style.PLOT_BG, COL_AXIS_TEXT: _style.PLOT_TICK_TEXT,
+                 COL_AXIS_GRID: _style.PLOT_GRID, COL_LEGEND_BG: _style.PLOT_LEGEND_BG,
+                 COL_LEGEND_BORDER: (0, 0, 0, 0)}.get(idx)
         if quiet is not None:
             return to_vec4(quiet)
     C = _core.Col

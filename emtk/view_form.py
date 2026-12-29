@@ -657,7 +657,7 @@ def _label(text: str, width: float = 0.0) -> None:
     tw, th = _w.calc_text_size(text)[:2]
     fh = _core.get_frame_height()
     if text:
-        colour = _core.get_style().color(_core.Col.TEXT)
+        colour = _w._label_ink(_core.get_current_context())
         _core.get_window_draw_list().add_text((x, y + max(0.0, (fh - th) / 2.0)),
                                               colour, text)
     _w.dummy(max(width, tw), fh)
@@ -1788,12 +1788,17 @@ def _column_spacing() -> float:
 _LONGEST_NUMBER = 24
 
 
+def _is_number(section: dict) -> bool:
+    """Whether a section is a field for a number."""
+    return (str(section.get("type", "")).lower() == "value"
+            and str(section.get("kind", "str")).lower() in ("int", "float"))
+
+
 def _is_short_number(section: dict) -> bool:
     """Whether a section is a number field that says nothing about its width: as wide as a number
     is, where the theme lets fields stand side by side (``number_digits``)."""
     return (_style.METRICS["number_digits"] > 0
-            and str(section.get("type", "")).lower() == "value"
-            and str(section.get("kind", "str")).lower() in ("int", "float")
+            and _is_number(section)
             and str(section.get("style", "")).lower() != "slider"
             and not section.get("width") and section.get("weight") is None)
 
@@ -2046,7 +2051,11 @@ def _draw_grid(leaves: list, model: Any, state: FormState, n_col: int,
             # A control alone on its line never runs past it: a weight-0 button row
             # sized to its labels then wraps inside the line instead of leaving the window.
             c = run[0]
-            widths[c] = min(widths[c], max(avail - indent - label_w[c], 16.0))
+            line = max(avail - indent - label_w[c], 16.0)
+            to_the_edge = (n_col == 1 and _style.METRICS["form_columns"] > 1 and widths[c] > 0.5 * line
+                           and not any(_is_number(section) for section in leaves))
+            # one that takes most of the line ends where the lines above and below it end
+            widths[c] = line if to_the_edge else min(widths[c], line)
         # A lone control whose label leaves it less than its minimum would start past the right edge (or as a
         # sliver of it) and draw empty: the label goes on a line of its own above the control instead.
         stacked = (len(run) == 1 and label_w[run[0]] > 0
@@ -2153,9 +2162,8 @@ def _draw_splitter(section: dict, model: Any, state: FormState, width: float) ->
     hovered = im.is_mouse_hovering_rect(box[:2], (box[0] + box[2], box[1] + box[3]))
     held = im.is_mouse_down(0) and hovered
     colour = im.get_style().color(
-        im.Col.SEPARATOR_ACTIVE if held
-        else im.Col.SEPARATOR_HOVERED if hovered else im.Col.SEPARATOR
-    )
+        im.Col.SEPARATOR_ACTIVE if held else im.Col.SEPARATOR_HOVERED
+    ) if hovered else _w._splitter_ink(_core.get_current_context())
     bar = 3.0 if hovered else 1.0
     mid = box[1] + box[3] / 2.0
     im.get_window_draw_list().add_rect_filled(

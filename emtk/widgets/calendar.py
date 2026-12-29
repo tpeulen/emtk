@@ -738,10 +738,13 @@ def _popup_overlay(item_id, anchor, value, min_date, max_date, first_weekday, we
                 ctx.storage["__replay_click__"] = (0, *io.mouse_pos)
             ctx.request_frame()
             return False
-        boxes.shadow(ctx.draw.p, x, y, w, h, ctx.style.frame_rounding, ctx.style.window_shadow_size,
-                     ctx.style.window_shadow_color)
-        ctx.draw.add_rect_filled((x, y), (x + w, y + h), _w._col(Col.POPUP_BG), ctx.style.frame_rounding)
-        ctx.draw.add_rect((x, y), (x + w, y + h), _w._col(Col.BORDER), ctx.style.frame_rounding)
+        if _style.METRICS["window_rounding"] > 0.0:
+            boxes.popup(ctx.draw.p, x, y, w, h, _w._col(Col.BORDER), _w._col(Col.POPUP_BG))
+        else:
+            boxes.shadow(ctx.draw.p, x, y, w, h, ctx.style.frame_rounding, ctx.style.window_shadow_size,
+                         ctx.style.window_shadow_color)
+            ctx.draw.add_rect_filled((x, y), (x + w, y + h), _w._col(Col.POPUP_BG), ctx.style.frame_rounding)
+            ctx.draw.add_rect((x, y), (x + w, y + h), _w._col(Col.BORDER), ctx.style.frame_rounding)
         saved = ctx.layout
         ctx.layout = Layout(ctx.p, x + pad, y + pad, w - 2.0 * pad, h - 2.0 * pad, style=saved.style)
         try:

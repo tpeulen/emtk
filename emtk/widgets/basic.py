@@ -279,12 +279,17 @@ class ScrollBar:
     def draw(self, p: Painter, x: float, y: float, h: float) -> None:
         """Paint the bar down the right-hand edge of a list."""
         self._box = (x, y, self.width, h)
-        p.fill_rect(x, y, self.width, h, _style.TABLE_ROW_BG_ALT)
+        quiet = _style.METRICS["scrollbar_rest"] > 0.0
+        p.fill_rect(x, y, self.width, h, _style.TABLE_ROW_BG if quiet else _style.TABLE_ROW_BG_ALT)
         if not self.needed():
             return
         span = max(h * self._visible / max(self._total, 1), 10.0)
         travel = max(h - span, 0.0)
         at = y + travel * (self.top / max(self._total - self._visible, 1))
+        if quiet:
+            boxes.scroll_bar(p, x, y, self.width, h, at - y, span, self.held, _style.SCROLL_THUMB,
+                             _style.SCROLL_THUMB_HOT, _style.SCROLL_TRACK)
+            return
         p.fill_rect(x + 1.0, at, max(self.width - 2.0, 1.0), span,
                     _style.THUMB_HELD if self.held else _style.DIM)
 
@@ -425,7 +430,11 @@ class Table:
 
         p.push_clip(x, y, w, h)
 
-        boxes.frame(p, x, y, list_w, header_h, _style.BORDER, _style.HEADER_BG)
+        if _style.METRICS["table_lines"]:
+            boxes.frame(p, x, y, list_w, header_h, _style.BORDER, _style.HEADER_BG)
+        else:
+            p.fill_rect(x, y, list_w, header_h, _style.HEADER_BG)
+            p.fill_rect(x, y + header_h - 1.0, list_w, 1.0, _style.TABLE_BORDER_STRONG)
         col_x = x
         for idx, head in enumerate(self.headers):
             cw = widths[idx]

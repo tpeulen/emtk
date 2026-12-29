@@ -70,6 +70,16 @@ ROLE_COLOURS = {
 _THEME_ROLES = {"yes": "success", "no": "danger", "cancel": "warning"}
 
 
+def _themed_role(role: str | None) -> str | None:
+    """The role of the theme (:data:`emtk.style.BUTTON_ROLES`) an answer's button is drawn in, where
+    the theme fills one button of a group; ``None`` where the answers have their own colours."""
+    themed = _style.BUTTON_ROLES.get("danger")
+    quiet = themed.resolve(_style.WINDOW_BG).quiet if themed is not None else None
+    if quiet is None:
+        return None
+    return {"yes": "success", "no": "danger"}.get(role or "", "default")
+
+
 def role_colours(role: str) -> tuple | None:
     """Fill, hovered, pressed and text colour of an answer's button in the theme in effect."""
     themed = _style.BUTTON_ROLES.get(_THEME_ROLES.get(role, ""))
@@ -380,12 +390,13 @@ class MessageDialogs:
             if index:
                 _w.same_line()
             role = (question.roles or {}).get(key) or KEY_ROLES.get(key)
-            colours = role_colours(role) if role else None
+            themed = _themed_role(role)
+            colours = role_colours(role) if role and themed is None else None
             if colours:
                 for which, colour in zip((_core.Col.BUTTON, _core.Col.BUTTON_HOVERED,
                                           _core.Col.BUTTON_ACTIVE, _core.Col.TEXT), colours):
                     _w.push_style_color(which, colour)
-            if _w.button(f"{tr(label)}##{window.key}.{key}"):
+            if _w.button(f"{tr(label)}##{window.key}.{key}", role=themed):
                 chosen = key
             if colours:
                 _w.pop_style_color(4)

@@ -82,7 +82,7 @@ How close things stand
 
 ``dark``, ``light`` and their tints are compact: as much as possible of a form,
 a table or a plot is seen without scrolling. A field is 17 pixels high at scale
-1 and a row takes 18; the pointer hits a field up to the next one, so a target
+1 and a row takes 19; the pointer hits a field up to the next one, so a target
 is as high as its row. Every measure has a name in
 :data:`emtk.style.METRICS`:
 
@@ -99,28 +99,32 @@ is as high as its row. Every measure has a name in
        line of text and twice the second number; so is that of a tab, a fold
        header and a title bar.
    * - ``item_spacing``
-     - 3, 1
+     - 3, 2
      - Between two items of a row, and between two rows.
    * - ``item_inner_spacing``
      - 3, 1
      - Between a field and its label.
    * - ``touch_extra_padding``
-     - 0, 1
+     - 0, 2
      - How far beside a control the pointer still hits it.
    * - ``indent``
      - 14
      - How far the lines below a tree node are set in.
+   * - ``section_spacing``
+     - 4
+     - Between the rows of a form and the title of the section below them, on top
+       of ``item_spacing``. Closed sections stand as close as rows.
    * - ``group_spacing``
-     - 3
+     - 2
      - What ``im.spacing()`` leaves between two groups of rows.
    * - ``rule_padding``
-     - 2
+     - 1
      - Above and below ``im.separator()``.
    * - ``window_padding``
-     - 3, 3
+     - 5, 4
      - Between the edge of a window and its content.
    * - ``dock_padding``
-     - 3
+     - 5
      - The same for a dock.
    * - ``dock_gap``
      - 2
@@ -131,8 +135,12 @@ is as high as its row. Every measure has a name in
    * - ``scrollbar_size``
      - 8
      - The width of a scroll bar.
-   * - ``menu_padding``
+   * - ``scrollbar_rest``
      - 4
+     - How much of it is drawn while the pointer is not near; 0: always all of
+       it, with its track.
+   * - ``menu_padding``
+     - 5
      - Inside a menu.
    * - ``tooltip_padding``
      - 5
@@ -168,6 +176,46 @@ side as far as the panel is wide enough, in even columns; a path, a slider or a
 long text keeps the line. A check box, a text and a row of buttons begin at the
 left edge, where the captions begin. A spec that sets ``n_col`` keeps its own
 columns, and ``width``, ``weight`` and ``wrap_before`` go before the theme.
+
+Lines, tones and accents
+------------------------
+
+In ``dark``, ``light`` and their tints a surface is told from the next by its
+tone, from the gap between two areas over a window and a panel to a field. A
+line is drawn only where the tone is not enough: round a pop-up and a window
+that floats, round a field of the light theme, and as a hair line under the
+header of a table and beside the title of a section.
+
+``area_border`` (0)
+    The outline of docks, tables, bars without a title and windows as wide as
+    their frame.
+``table_lines`` (false)
+    A line between two columns and round the header of a table.
+``accent_line`` (0.6)
+    How strong the colour of an accent is in the line on a dock tab and in the
+    ribbon. Below 1 only the tab that is shown has such a line, and a caption of
+    the ribbon takes the full colour under the pointer.
+
+The bar between two panes shows itself under the pointer (``--splitter`` gives
+it a colour at rest), and a scroll bar gets its whole width and its track when
+the pointer comes near.
+
+One filled button in a group is enough. ``danger`` and ``warning`` are neutral
+buttons with a coloured label and are filled under the pointer, while they are
+held and with the keyboard focus. The colour of the label is ``--danger-quiet``;
+``--danger-quiet: none`` fills the button at rest too:
+
+.. testcode::
+
+    from emtk import style, theme
+
+    theme.apply_stylesheet(
+        ":root { --window-bg: #303030; --danger-quiet: none; --area-border: 1px; }")
+    assert style.button_role("danger", style.WINDOW_BG).quiet is None
+
+Captions are in the colour ``LABEL``, a little dimmer than the values beside
+them, the empty box of a check mark has its own outline (``CHECK_BORDER``), and
+the row under the pointer its own ground (``ROW_HOVERED``).
 
 Corners
 -------

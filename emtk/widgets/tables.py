@@ -1423,7 +1423,7 @@ class DataTable:
             header_h,
             ALIGN_VCENTER | ALIGN_LEFT,
             style.fit_text(p, column.name, room, bold=True),
-            style.GOLD,
+            style.GOLD if style.METRICS["table_lines"] else style.TABLE_HEADER_TEXT,
             bold=True,
         )
         if mark:
@@ -1527,6 +1527,12 @@ class DataTable:
             Column indices, in display order.
         """
         bottom = y + h
+        if not style.METRICS["table_lines"]:
+            # the tones set off the table and its rows: a hair line below the header and below what stays
+            seams = ([y + header_h] if self.show_headers else []) + ([y + header_h + frozen_h] if frozen_h else [])
+            for seam in seams:
+                p.fill_rect(x, seam - BORDER_SIZE, inner_w, BORDER_SIZE, style.TABLE_BORDER_STRONG)
+            return
         if self.borders_inner_v:
             for position, index in enumerate(enabled):
                 column = self.columns[index]

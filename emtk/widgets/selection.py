@@ -779,7 +779,7 @@ class SelectableList:
         list_w = w - (self.bar.width if self.bar.needed() else 0.0)
         self._geometry = (x, y, list_w, row_h, visible)
 
-        p.stroke_rect(x, y, w, h, style.BORDER, style.TABLE_ROW_BG)
+        boxes.area(p, x, y, w, h, style.BORDER, style.TABLE_ROW_BG)
         p.push_clip(x, y, list_w, h)
         for offset in range(visible):
             index = self.bar.top + offset

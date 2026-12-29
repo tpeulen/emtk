@@ -1637,7 +1637,7 @@ def _render_background(plot) -> None:
             off = ((tkr.max_size[1] + style.label_padding[1] if ax.shows_tick_labels() else 0.0)
                    + (tkr.levels - 1) * (txt_height + style.label_padding[1]) + style.label_padding[1])
             _add_text((_inside((pr[0] + pr[2]) * 0.5 - lsize[0] * 0.5, lsize[0], left, right),
-                       ax.datum1 - off - lsize[1] if opp else ax.datum1 + off), ax.color_txt, label)
+                       ax.datum1 - off - lsize[1] if opp else ax.datum1 + off), ax.color_label, label)
         if ax.shows_tick_labels():
             for tk in tkr.ticks:
                 datum = ax.datum1 + ((-style.label_padding[1] - txt_height
@@ -1662,7 +1662,7 @@ def _render_background(plot) -> None:
                 + style.label_padding[0]
             bottom = min(max((pr[1] + pr[3]) * 0.5 + tw * 0.5, fr[1] + tw), fr[3])
             _add_text_vertical((ax.datum1 + off if opp else ax.datum1 - off - th, bottom),
-                               ax.color_txt, label)
+                               ax.color_label, label)
         if ax.shows_tick_labels():
             for tk in tkr.ticks:
                 datum = ax.datum1 + (style.label_padding[0] if opp

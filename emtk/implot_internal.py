@@ -1587,7 +1587,7 @@ class Axis:
         self.datum2 = 0.0
         self.hover_rect = (0.0, 0.0, 0.0, 0.0)  # x0, y0, x1, y1
         self.label: Optional[str] = None
-        self.color_maj = self.color_min = self.color_tick = self.color_txt = (0, 0, 0, 0)
+        self.color_maj = self.color_min = self.color_tick = self.color_txt = self.color_label = (0, 0, 0, 0)
         self.color_bg = self.color_hov = self.color_act = (0, 0, 0, 0)
         self.color_hili = (0, 0, 0, 0)
         self.enabled = False
@@ -2382,8 +2382,9 @@ def _imgui_col(which) -> tuple:
 def get_auto_color(idx: int) -> tuple:
     """``GetAutoColor``: a style colour from the emtk (ImGui) style."""
     if _style.METRICS["plot_on_window"]:
-        quiet = {COL_FRAME_BG: (0, 0, 0, 0), COL_PLOT_BG: _style.PLOT_BG, COL_AXIS_TEXT: _style.PLOT_LABEL_TEXT,
-                 COL_AXIS_GRID: _style.PLOT_GRID}.get(idx)
+        quiet = {COL_FRAME_BG: (0, 0, 0, 0), COL_PLOT_BG: _style.PLOT_BG, COL_AXIS_TEXT: _style.PLOT_TICK_TEXT,
+                 COL_AXIS_GRID: _style.PLOT_GRID, COL_LEGEND_BG: _style.PLOT_LEGEND_BG,
+                 COL_LEGEND_BORDER: (0, 0, 0, 0)}.get(idx)
         if quiet is not None:
             return rgba(quiet)
     Col = _core.Col
@@ -2431,7 +2432,9 @@ def update_axis_colors(axis: Axis) -> None:
     axis.color_maj = grid
     axis.color_min = (grid[0], grid[1], grid[2], int(grid[3] * gp.style.minor_alpha))
     axis.color_tick = get_style_color_u32(COL_AXIS_TICK)
-    axis.color_txt = get_style_color_u32(COL_AXIS_TEXT)
+    axis.color_txt = axis.color_label = get_style_color_u32(COL_AXIS_TEXT)
+    if gp.style.colors[COL_AXIS_TEXT] is None and _style.METRICS["plot_on_window"]:
+        axis.color_label = rgba(_style.PLOT_LABEL_TEXT)     # the name of an axis reads before its numbers
     axis.color_bg = get_style_color_u32(COL_AXIS_BG)
     axis.color_hov = get_style_color_u32(COL_AXIS_BG_HOVERED)
     axis.color_act = get_style_color_u32(COL_AXIS_BG_ACTIVE)
