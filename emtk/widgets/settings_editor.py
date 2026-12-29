@@ -296,6 +296,19 @@ class SettingsModel:
         self.setter(key, value)
 
     # ------------------------------------------------------------------ #
+    @staticmethod
+    def limits(setting: Setting, value: Any) -> tuple[float, float]:
+        """The lowest and highest value of a number.
+
+        A limit the setting does not name is chosen so that the value lies inside: a number
+        is never shown as another one because nobody said how large it may be.
+        """
+        number = float(value)
+        span = 100.0 if setting.kind == INT else 1.0
+        low = setting.v_min if setting.v_min is not None else min(0.0, number * 2.0)
+        high = setting.v_max if setting.v_max is not None else max(float(low) + span, number * 2.0)
+        return float(low), float(high)
+
     def control(self, setting: Setting):
         """The control that edits one setting, holding its current value.
 
@@ -314,17 +327,17 @@ class SettingsModel:
             index = options.index(str(value)) if str(value) in options else 0
             return Combo(setting.label, options, index=index)
         if setting.kind == INT:
+            low, high = self.limits(setting, value)
             return InputInt(
                 setting.label, int(value),
-                v_min=int(setting.v_min if setting.v_min is not None else 0),
-                v_max=int(setting.v_max if setting.v_max is not None else 100),
+                v_min=int(low),
+                v_max=int(high),
                 step=int(setting.step or 1),
             )
         if setting.kind == FLOAT:
             return SliderFloat(
                 setting.label,
-                float(setting.v_min if setting.v_min is not None else 0.0),
-                float(setting.v_max if setting.v_max is not None else 1.0),
+                *self.limits(setting, value),
                 float(value),
                 fmt=setting.fmt or "%.3f",
             )
@@ -361,8 +374,7 @@ class SettingsModel:
             at = options.index(str(value)) if str(value) in options else 0
             new = options[(at + (direction or 1)) % len(options)]
         elif setting.kind in (INT, FLOAT):
-            low = float(setting.v_min if setting.v_min is not None else 0.0)
-            high = float(setting.v_max if setting.v_max is not None else 1.0)
+            low, high = self.limits(setting, value)
             step = float(setting.step or ((high - low) / 20.0) or 1.0)
             moved = float(value) + step * (direction or 1)
             moved = min(max(moved, low), high)
@@ -416,6 +428,7 @@ class SettingsEditor:
         self.filter = TextInput("", "", placeholder="filter")
         self.row = 0
         self._boxes: list[tuple[Setting, tuple[float, float, float, float]]] = []
+        self._controls: dict = {}
         self._filter_box: tuple[float, float, float, float] | None = None
         self._tab_box: tuple[float, float, float, float] | None = None
         self.bar = ScrollBar()
@@ -503,12 +516,13 @@ class SettingsEditor:
         body_y = y + head_h + 4.0
         body_h = max(h - head_h - foot_h - 8.0, line)
         list_w = max(w - self.bar.width, 1.0)
-        p.stroke_rect(x, body_y, list_w, body_h, _style.BORDER, _style.TABLE_ROW_BG)
+        p.fill_rect(x, body_y, list_w, body_h, _style.TABLE_ROW_BG)
 
         rows = self.rows()
         row_h = body_h / self.visible_rows
         start = self.first_visible()
         self._boxes = []
+        self._controls = {}  # as drawn: a press asks them where their buttons are
         p.push_clip(x, body_y, list_w, body_h)
         for offset in range(self.visible_rows):
             index = start + offset
@@ -525,16 +539,19 @@ class SettingsEditor:
             p.text(x + 6.0, row_y, max(label_w - 12.0, 1.0), row_h,
                    ALIGN_VCENTER | ALIGN_LEFT,
                    fit_text(p, setting.label, label_w - 12.0),
-                   _style.GOLD if index == self.row else _style.TEXT)
+                   _style.VALUE if index == self.row else _style.TEXT)
             box = (x + label_w, row_y + row_h * 0.15,
                    list_w * self.CONTROL_SHARE - 8.0, row_h * 0.7)
             control = self.model.control(setting)
             # A control carrying its own label would print it twice: the row
             # already has one, on the left, in the column that lines up.
             control.label = ""
+            control.focused = False  # the keyboard belongs to the filter: one text cursor, there
             control.draw(p, *box)
             self._boxes.append((setting, box))
+            self._controls[setting.key] = control
         p.pop_clip()
+        p.stroke_rect(x, body_y, list_w, body_h, _style.BORDER)
 
         self.bar.clamp(len(rows), self.visible_rows)
         self.bar.draw(p, x + list_w, body_y, body_h)
@@ -597,14 +614,13 @@ class SettingsEditor:
             self.row = rows.index(setting) if setting in rows else self.row
             if setting.kind == FLOAT:
                 fraction = (x - box_x) / max(box_w, 1e-6)
-                low = float(setting.v_min if setting.v_min is not None else 0.0)
-                high = float(setting.v_max if setting.v_max is not None else 1.0)
+                low, high = self.model.limits(setting, self.model.get(setting.key))
                 self.model.set(setting.key, low + min(max(fraction, 0.0), 1.0) * (high - low))
             elif setting.kind == INT:
-                # The stepper's own hit test: right box up, the one two boxes
-                # left of it down.
-                right = box_x + box_w
-                self.model.adjust(setting, 1 if x >= right - box_h else -1)
+                step = self._controls[setting.key].step_at(x, y, *box)
+                if not step:  # on the number or beside it: the row is chosen, nothing changes
+                    return None
+                self.model.adjust(setting, step)
             else:
                 self.model.adjust(setting, 0)
             return setting

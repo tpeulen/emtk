@@ -532,7 +532,7 @@ class InputScalar:
             paint_field(p, self.field, left, y, field_w, h, _style.TEXT, _style.GOLD)
         else:
             p.text(left + 4.0, y, max(field_w - 8.0, 1.0), h, ALIGN_VCENTER | ALIGN_LEFT,
-                   self.display_text(), _style.GOLD)
+                   self.display_text(), _style.VALUE)
         p.pop_clip()
 
         if button:

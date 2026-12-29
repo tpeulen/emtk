@@ -49,6 +49,7 @@ __all__ = [
     "TEXT",
     "DIM",
     "GOLD",
+    "VALUE",
     "TEXT_DISABLED",
     "WINDOW_BG",
     "POPUP_BG",
@@ -184,6 +185,8 @@ DIM = (150, 150, 160)
 #: A row whose value is borrowed from another (a linked parameter): dimmer than TEXT, bluer than DIM.
 LINKED = (140, 150, 235)
 GOLD = (245, 225, 128)
+#: The value a control shows (a choice, a number between two buttons) and the caption of a list.
+VALUE = GOLD
 
 # ImGuiCol_TextDisabled
 TEXT_DISABLED = (128, 128, 128)

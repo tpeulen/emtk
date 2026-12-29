@@ -37,6 +37,7 @@ import numpy as np
 
 from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER
 from ..painter import fill_convex, fill_triangles, polyline
+from .. import style as _style
 
 __all__ = ["CirclePlot", "CircleSector", "begin_circle"]
 
@@ -58,10 +59,6 @@ BEZIER_STEPS = 48
 
 #: Stroke width for a chord between two *points* rather than two regions.
 DEFAULT_LINK_WIDTH = 1.5
-
-_LABEL = (225, 228, 235)
-_DIM = (150, 155, 165)
-_AXIS = (110, 115, 125)
 
 
 def _strip(one, two):
@@ -156,7 +153,7 @@ class _Text:
     rad: float
     r: float
     text: str
-    colour: tuple
+    colour: tuple | None
     outside: bool
 
 
@@ -173,7 +170,7 @@ class _Tick:
     r: float
     length: float
     label: str
-    colour: tuple
+    colour: tuple | None
 
 
 class CirclePlot:
@@ -329,18 +326,18 @@ class CirclePlot:
         ))
 
     def text(self, name: str, x: float, r: float, label: str, *,
-             colour: tuple = _LABEL, outside: bool = True) -> None:
-        """A label at coordinate *x* of one sector, at radius *r*."""
+             colour: tuple | None = None, outside: bool = True) -> None:
+        """A label at coordinate *x* of one sector, at radius *r*; without *colour* in the theme's."""
         sector = self.get_sector(name)
         if sector is None:
             return
         self._texts.append(_Text(
             rad=sector.x_to_rad(x), r=float(r), text=str(label),
-            colour=tuple(colour), outside=bool(outside),
+            colour=None if colour is None else tuple(colour), outside=bool(outside),
         ))
 
     def ticks(self, name: str, positions, r: float, *, length: float = 3.0,
-              labels=None, colour: tuple = _AXIS) -> None:
+              labels=None, colour: tuple | None = None) -> None:
         """Tick marks (and optional labels) at coordinates of one sector."""
         sector = self.get_sector(name)
         if sector is None:
@@ -350,7 +347,7 @@ class CirclePlot:
             self._ticks.append(_Tick(
                 rad=sector.x_to_rad(position), r=float(r), length=float(length),
                 label=str(labels[index]) if index < len(labels) else "",
-                colour=tuple(colour),
+                colour=None if colour is None else tuple(colour),
             ))
 
     def link(self, region1: tuple, region2: tuple, *, r: float = 72.0,
@@ -499,13 +496,13 @@ class CirclePlot:
     def _draw_tick(self, p, tick: _Tick) -> None:
         inner = self.to_pixels(tick.rad, tick.r)
         outer = self.to_pixels(tick.rad, tick.r + tick.length)
-        polyline(p, [inner, outer], 1.0, tick.colour)
+        polyline(p, [inner, outer], 1.0, tick.colour or _style.DIM[:3])
         if tick.label:
             self._label_at(p, tick.rad, tick.r + tick.length + 2.0,
-                           tick.label, _DIM, outside=True)
+                           tick.label, _style.DIM, outside=True)
 
     def _draw_text(self, p, text: _Text) -> None:
-        self._label_at(p, text.rad, text.r, text.text, text.colour, text.outside)
+        self._label_at(p, text.rad, text.r, text.text, text.colour or _style.TEXT, text.outside)
 
     def _label_at(self, p, rad: float, r: float, label: str, colour: tuple,
                   outside: bool) -> None:
@@ -534,7 +531,7 @@ class CirclePlot:
     def _draw_sector_labels(self, p) -> None:
         for sector in self.sectors:
             middle = (sector.rad_start + sector.rad_end) * 0.5
-            self._label_at(p, middle, 99.0, sector.name, _LABEL, outside=True)
+            self._label_at(p, middle, 99.0, sector.name, _style.TEXT, outside=True)
 
 
 @contextmanager

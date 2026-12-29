@@ -529,7 +529,7 @@ def _paint_panel(
     if title:
         p.text(x + PAD, y + PAD, max(w - 2.0 * PAD, 1.0), row_h,
                ALIGN_VCENTER | ALIGN_LEFT,
-               style.fit_text(p, tr(title), w - 2.0 * PAD), style.GOLD, bold=True)
+               style.fit_text(p, tr(title), w - 2.0 * PAD), style.VALUE, bold=True)
 
     p.push_clip(x, y + PAD + title_h, w, max(h - 2.0 * PAD - title_h, 0.0))
     try:
@@ -1616,7 +1616,7 @@ class Popup:
         if self.title:
             p.text(pos_x + PAD, pos_y + PAD, max(width - 2.0 * PAD, 1.0), row_h,
                    ALIGN_VCENTER | ALIGN_LEFT,
-                   style.fit_text(p, tr(self.title), width - 2.0 * PAD), style.GOLD, bold=True)
+                   style.fit_text(p, tr(self.title), width - 2.0 * PAD), style.VALUE, bold=True)
         p.push_clip(*view)
         try:
             for entry, rect in self._rows:

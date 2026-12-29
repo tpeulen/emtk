@@ -138,7 +138,7 @@ class SliderFloat:
         # starting at it, or the knob trails the cursor by half its width.
         thumb_w = 8.0
         thumb_x = min(max(x + norm * w - thumb_w * 0.5, x), x + max(w - thumb_w, 0.0))
-        thumb_color = _style.THUMB_HELD if self._held else _style.GOLD
+        thumb_color = _style.THUMB_HELD if self._held else _style.VALUE
         if not _style.METRICS["slider_fill"]:
             p.fill_rect(thumb_x, y, thumb_w, h, thumb_color)
 
@@ -423,7 +423,7 @@ class Table:
             sort_mark = " ▴" if (self.sort_col == idx and self.sort_ascending) else (" ▾" if self.sort_col == idx else "")
             p.text(col_x + 3.0, y, max(cw - 6.0, 1.0), header_h,
                    ALIGN_VCENTER | ALIGN_LEFT,
-                   fit_text(p, f"{head}{sort_mark}", cw - 6.0), _style.GOLD, bold=True)
+                   fit_text(p, f"{head}{sort_mark}", cw - 6.0), _style.TABLE_HEADER_TEXT, bold=True)
             boxes.frame(p, col_x, y, cw, header_h, _style.BORDER, None)
             col_x += cw
 
@@ -561,7 +561,7 @@ class Combo:
         val_str = self.value
         display = f"{self.label}: < {val_str} >" if self.label else f"< {val_str} >"
         boxes.frame(p, x, y, w, h, _style.BORDER, _style.BTN_BG)
-        p.text(x + 4.0, y, max(w - 8.0, 1.0), h, ALIGN_VCENTER | ALIGN_LEFT, display, _style.GOLD)
+        p.text(x + 4.0, y, max(w - 8.0, 1.0), h, ALIGN_VCENTER | ALIGN_LEFT, display, _style.VALUE)
 
     def press(self, x: float, y: float, box_x: float, box_y: float, box_w: float, box_h: float) -> str:
         """Process mouse press. Cycles option if hit."""
@@ -637,7 +637,7 @@ class TreeNode:
         """Paint disclosure arrow `v` / `>` and node label."""
         arrow = "v " if self.expanded else "> "
         display = f"{arrow}{self.label}"
-        p.text(x + 4.0, y, max(w - 8.0, 1.0), h, ALIGN_VCENTER | ALIGN_LEFT, display, _style.GOLD)
+        p.text(x + 4.0, y, max(w - 8.0, 1.0), h, ALIGN_VCENTER | ALIGN_LEFT, display, _style.VALUE)
 
     def press(self, x: float, y: float, box_x: float, box_y: float, box_w: float, box_h: float) -> bool:
         """Process mouse press. Toggles node expansion if hit."""
@@ -706,7 +706,7 @@ class Toggle:
                     _style.CHECK_ON if self.on else _style.TRACK_BG)
         knob_w = track_w * 0.45
         knob_x = x + (track_w - knob_w) if self.on else x
-        boxes.fill(p, knob_x, track_y, knob_w, track_h, _style.GOLD if self.on else _style.DIM,
+        boxes.fill(p, knob_x, track_y, knob_w, track_h, _style.VALUE if self.on else _style.DIM,
                    "frame_rounding")
         if self.label:
             left = x + track_w + 6.0
@@ -777,7 +777,7 @@ class RadioGroup:
                 p.fill_rect(cell_x + dot * 0.25, dot_y + dot * 0.25,
                             dot * 0.5, dot * 0.5, _style.THUMB)
             p.text(cell_x + dot + 4.0, y, max(cell - dot - 4.0, 1.0), h,
-                   ALIGN_VCENTER | ALIGN_LEFT, option, _style.GOLD if picked else _style.DIM)
+                   ALIGN_VCENTER | ALIGN_LEFT, option, _style.VALUE if picked else _style.DIM)
 
     def press(self, x: float, y: float, box_x: float, box_y: float, box_w: float, box_h: float) -> str:
         """Process mouse press. Picks the option the press landed on."""
@@ -819,6 +819,7 @@ class InputInt:
         self.step = int(step)
         self.step_fast = int(step_fast)
         self.value = int(min(max(int(value), self.v_min), self.v_max))
+        self._between = 0.0
 
     def set_value(self, value: int) -> int:
         """Set the value, clamped to the bounds."""
@@ -852,26 +853,32 @@ class InputInt:
     def draw(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         """Paint the caption, the two steppers and the value between them."""
         btn = h
+        number = str(self.value)
+        #: Between the buttons: a button's width, or what the number needs.
+        self._between = min(max(btn, p.text_width(number) + 8.0), max(w - btn * 2.0, btn))
+        minus = x + w - btn * 2.0 - self._between
         if self.label:
-            label_w = max(w - btn * 2.0 - 40.0, 1.0)
+            label_w = max(minus - x - 8.0, 1.0)
             p.text(x, y, label_w, h, ALIGN_VCENTER | ALIGN_LEFT, self.label, _style.TEXT)
-        right = x + w
-        boxes.frame(p, right - btn, y, btn, h, _style.BORDER, _style.BTN_BG)
-        p.text(right - btn, y, btn, h, ALIGN_CENTER, "+", _style.TEXT)
-        boxes.frame(p, right - btn * 3.0, y, btn, h, _style.BORDER, _style.BTN_BG)
-        p.text(right - btn * 3.0, y, btn, h, ALIGN_CENTER, "-", _style.TEXT)
-        p.text(right - btn * 3.0, y, btn * 3.0, h, ALIGN_CENTER, str(self.value), _style.GOLD)
+        for left, sign in ((x + w - btn, "+"), (minus, "-")):
+            boxes.frame(p, left, y, btn, h, _style.BORDER, _style.BTN_BG)
+            p.text(left, y, btn, h, ALIGN_CENTER, sign, _style.TEXT)
+        p.text(minus + btn, y, self._between, h, ALIGN_CENTER, number, _style.VALUE)
+
+    def step_at(self, x: float, y: float, box_x: float, box_y: float, box_w: float, box_h: float) -> int:
+        """Which button is at a place: 1 for ``+``, -1 for ``-``, 0 for neither."""
+        if not (box_y <= y <= box_y + box_h):
+            return 0
+        right = box_x + box_w
+        if right - box_h <= x <= right:
+            return 1
+        minus = right - box_h * 2.0 - (self._between or box_h)
+        return -1 if minus <= x <= minus + box_h else 0
 
     def press(self, x: float, y: float, box_x: float, box_y: float, box_w: float, box_h: float) -> int:
         """Process mouse press. Steps up or down when a stepper is hit."""
-        if not (box_y <= y <= box_y + box_h):
-            return self.value
-        right = box_x + box_w
-        if right - box_h <= x <= right:
-            return self.increment()
-        if right - box_h * 3.0 <= x <= right - box_h * 2.0:
-            return self.decrement()
-        return self.value
+        step = self.step_at(x, y, box_x, box_y, box_w, box_h)
+        return self.increment() if step > 0 else self.decrement() if step < 0 else self.value
 
 
 class ListBox:
@@ -1010,7 +1017,7 @@ class Tabs:
                         _style.HEADER_BG if current else _style.TRACK_BG)
             p.text(cell_x, y, pill_w, h, ALIGN_CENTER,
                    fit_text(p, label, pill_w - 4.0),
-                   _style.GOLD if current else _style.DIM)
+                   _style.VALUE if current else _style.DIM)
 
     def press(self, x: float, y: float, box_x: float, box_y: float, box_w: float, box_h: float) -> int | None:
         """Process mouse press. Returns the tab index hit, or ``None``."""
@@ -1192,6 +1199,8 @@ class TextInput:
 
         self.label = label
         self.field = TextField(placeholder=placeholder)
+        #: Whether the keyboard writes here: the text cursor is drawn only then.
+        self.focused = True
         if text:
             self.field.set_text(text)
 
@@ -1247,11 +1256,13 @@ class TextInput:
         if self.field.text:
             from .text_field import paint  # noqa: PLC0415
 
-            paint(p, self.field, left, y, box_w, h, _style.TEXT, _style.GOLD)
+            paint(p, self.field, left, y, box_w, h, _style.TEXT,
+                  _style.GOLD if self.focused else None)
         else:
             p.text(left + 4.0, y, max(box_w - 8.0, 1.0), h,
                    ALIGN_VCENTER | ALIGN_LEFT, _tr_hint(self.field.placeholder), _style.DIM)
-            p.fill_rect(left + 4.0, y + h * 0.15, max(1.0, h * 0.08), h * 0.7, _style.GOLD)
+            if self.focused:
+                p.fill_rect(left + 4.0, y + h * 0.15, max(1.0, h * 0.08), h * 0.7, _style.GOLD)
         p.pop_clip()
 
     def press(self, x: float, y: float, box_x: float, box_y: float, box_w: float, box_h: float) -> bool:

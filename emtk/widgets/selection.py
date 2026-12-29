@@ -1089,4 +1089,4 @@ class TypingSelect:
         boxes.popup(p, x, y, w, h, style.BORDER, style.POPUP_BG)
         room = max(w - 8.0, 1.0)
         p.text(x + 4.0, y, room, h, ALIGN_LEFT | ALIGN_VCENTER,
-               style.fit_text(p, self.buffer, room), style.GOLD)
+               style.fit_text(p, self.buffer, room), style.VALUE)

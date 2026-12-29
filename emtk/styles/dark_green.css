@@ -21,7 +21,7 @@
     --frame-bg: #1a1f1c;
     --frame-bg-active: #131715;
     --frame-bg-hovered: #153021;
-    --gold: #ecc878;
+    --gold: #4ccc84;
     --header: #285e3f;
     --header-active: #31724d;
     --header-bg: #333c36;
@@ -90,6 +90,7 @@
     --title-bg: #202622;
     --title-bg-active: #252d28;
     --track-bg: #1a1f1c;
+    --value: #e6e6e6;
     --watermark: #ffffff0c;
     --window-bg: #2a322d;
     --workspace-bg: #191e1a;

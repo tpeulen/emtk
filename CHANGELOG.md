@@ -34,6 +34,9 @@ What a program that uses emtk gains or has to know, newest version first.
 - An `ImApp` applies the default theme when nobody has applied one. A program that draws with a painter and widgets
   only keeps the classic look until it calls `theme.apply_theme`.
 - The buttons of a question take the green, red and amber of the theme (`message_dialog.role_colours`).
+- `style.VALUE` is the colour of the value a control shows, `style.GOLD` that of the text cursor and of what has the
+  keyboard. In `dark` and `light` values are written like other text and the text cursor is blue.
+- `CirclePlot` takes the colours of its labels from the theme.
 - `gallery.picture` draws at twice the size in the interface face, as a sharp screen shows it.
 
 ### Repaired
@@ -41,6 +44,8 @@ What a program that uses emtk gains or has to know, newest version first.
 - A GPU painter without a place for glyphs raised an error when a font was set for the interface. It keeps the baked
   face now for text nobody chose a face for.
 - A link whose colour has no brighter shade did not change under the pointer.
+- The settings list showed a text cursor in every text field, a broken frame, and numbers that touched their buttons.
+  A press beside the buttons of a number lowered it, and a number above 100 without an upper limit was shown as 100.
 
 ## 0.1.62
 

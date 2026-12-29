@@ -3650,6 +3650,7 @@
      "resolve": "def(self, background)"
     }
    },
+   "VALUE": "value",
    "WATERMARK": "value",
    "WINDOW_BG": "value",
    "WORKSPACE_BG": "value",
@@ -4367,7 +4368,8 @@
      "increment": "def(self, fast=False)",
      "key": "def(self, key, text='', modifiers=0)",
      "press": "def(self, x, y, box_x, box_y, box_w, box_h)",
-     "set_value": "def(self, value)"
+     "set_value": "def(self, value)",
+     "step_at": "def(self, x, y, box_x, box_y, box_w, box_h)"
     }
    },
    "ListBox": {
@@ -4668,8 +4670,8 @@
      "point": "def(self, name, x, r, *, radius=3.0, colour=(230, 200, 120))",
      "scale": "@property def(self)",
      "sector": "def(self, name, size, *, colour=(110, 120, 140), clockwise=True)",
-     "text": "def(self, name, x, r, label, *, colour=_LABEL, outside=True)",
-     "ticks": "def(self, name, positions, r, *, length=3.0, labels=None, colour=_AXIS)",
+     "text": "def(self, name, x, r, label, *, colour=None, outside=True)",
+     "ticks": "def(self, name, positions, r, *, length=3.0, labels=None, colour=None)",
      "to_pixels": "def(self, rad, r)"
     }
    },
@@ -5769,6 +5771,7 @@
      "from_mapping": "@classmethod def(cls, mapping, meta=None, setter=None, skip=())",
      "get": "def(self, key)",
      "groups": "def(self)",
+     "limits": "@staticmethod def(setting, value)",
      "rows": "def(self, group='', search='')",
      "set": "def(self, key, value)"
     }
@@ -6646,6 +6649,6 @@
    }
   }
  },
- "sha256": "48be1f900fe806e507375f4b1402b57d3859aae74c0ad29307a8250b719ccd76",
+ "sha256": "d975a15fa077ecf68468e63a734656e956c933ff91bd27bdbbcd80e4ab5a8e63",
  "version": "0.1.63"
 }
