@@ -64,7 +64,8 @@ Font settings: one configuration for every role
 ``code`` (editors and consoles), ``prose`` and ``heading`` (documentation),
 ``math`` and ``caption`` -- a family, a size in points (``0`` follows the
 interface size, or for headings and captions the prose size by the steps of the
-type scale) and a weight, plus four settings for all text:
+type scale) and a weight (``bold``: for ``ui`` also ``None``, the weight of the
+theme, which is what it starts with), plus four settings for all text:
 
 ``zoom``
     Interface magnification (0.5-3). :class:`emtk.app.ControlSurface` lays the
@@ -101,7 +102,7 @@ host compares to rebuild its painter. A hand-edited dict is clamped, never
 rejected, and a family that is not installed falls back to the role's default,
 so a settings file from another machine cannot stop an interface drawing.
 
-The ``ui`` family defaults to ``monospace``, the baked face. Another family is
+The ``ui`` family defaults to ``theme``, the face of the theme. Another family is
 adopted by every new painter (``painter.set_font(None)`` and a font dict
 without a family resolve to it); the interface lays out from measured widths,
 so a proportional face works, at the cost of real-font drawing. The

@@ -94,15 +94,15 @@ is as high as its row. Every measure has a name in
      - Value
      - What it is
    * - ``frame_padding``
-     - 5, 2.05
+     - 4, 2.05
      - Between the edge of a field or a button and its text. Its height is the
        line of text and twice the second number; so is that of a tab, a fold
        header and a title bar.
    * - ``item_spacing``
-     - 4, 1
+     - 3, 1
      - Between two items of a row, and between two rows.
    * - ``item_inner_spacing``
-     - 4, 1
+     - 3, 1
      - Between a field and its label.
    * - ``touch_extra_padding``
      - 0, 1
@@ -116,27 +116,68 @@ is as high as its row. Every measure has a name in
    * - ``rule_padding``
      - 2
      - Above and below ``im.separator()``.
-   * - ``window_padding``, ``dock_padding``
-     - 4, 3 and 4
-     - Between the edge of a window, or of a dock, and its content.
-   * - ``dock_gap``
+   * - ``window_padding``
+     - 3, 3
+     - Between the edge of a window and its content.
+   * - ``dock_padding``
      - 3
+     - The same for a dock.
+   * - ``dock_gap``
+     - 2
      - The bar between two docks.
+   * - ``dialog_padding``
+     - 5
+     - Inside a dialog window.
    * - ``scrollbar_size``
      - 8
      - The width of a scroll bar.
-   * - ``menu_padding``, ``tooltip_padding``
-     - 4 and 5
-     - Inside a menu, inside a tooltip.
+   * - ``menu_padding``
+     - 4
+     - Inside a menu.
+   * - ``tooltip_padding``
+     - 5
+     - Inside a tooltip.
    * - ``cell_padding``
      - 3, 1
      - Beside, and above and below the text of a table's cell.
-   * - ``plot_padding``, ``plot_label_padding``
-     - 5, 4 and 4, 3
-     - Round a plot; between its axes, their numbers and their names.
-   * - ``legend_padding``, ``legend_inner_padding``
-     - 6, 6 and 4, 3
-     - Round the legend of a plot, and inside it.
+   * - ``plot_padding``
+     - 4, 3
+     - Round a plot.
+   * - ``plot_label_padding``
+     - 3, 2
+     - Between the axes of a plot, their numbers and their names.
+   * - ``legend_padding``
+     - 4, 4
+     - Round the legend of a plot.
+   * - ``legend_inner_padding``
+     - 3, 2
+     - Inside the legend.
+   * - ``form_columns``
+     - 3
+     - How many short fields of a form stand side by side where there is room.
+   * - ``column_spacing``
+     - 8
+     - Between a field and the caption of the field beside it.
+   * - ``number_digits``
+     - 8
+     - How many digits wide a number is in such a form when its spec gives no
+       width; 0: as wide as the line.
+
+In a form with one field to a line, numbers and other short fields stand side by
+side as far as the panel is wide enough, in even columns; a path, a slider or a
+long text keeps the line. A check box, a text and a row of buttons begin at the
+left edge, where the captions begin. A spec that sets ``n_col`` keeps its own
+columns, and ``width``, ``weight`` and ``wrap_before`` go before the theme.
+
+Corners
+-------
+
+``frame_rounding``, ``grab_rounding`` and ``tab_rounding`` (2 pixels) are the
+corners of fields and buttons, of what is dragged, and of tabs; ``row_rounding``
+(1) those of a chosen row; ``window_rounding`` and ``area_rounding`` (3) those of
+windows, menus and docks. Radio buttons stay round. A widget of one's own that
+wants a rounder box asks :func:`emtk.boxes.corner`, which never goes beyond the
+corners of the theme.
 
 To give an application more air, change a few of them:
 
@@ -191,7 +232,7 @@ colour and measure by its name, to copy and change:
     from emtk.stylesheet import to_stylesheet
 
     sheet = to_stylesheet("dark")
-    assert "--window-bg: #303030;" in sheet and "--frame-rounding: 4px;" in sheet
+    assert "--window-bg: #303030;" in sheet and "--frame-rounding: 2px;" in sheet
 
 What a sheet does not name comes from ``dark`` or ``light``, whichever fits its
 window colour. A sheet without one is laid over the theme its name says, or
@@ -252,6 +293,13 @@ one that is installed is used. Inter comes with emtk, so ``dark`` and ``light``
 show the same text on every computer; its digits all have the same width, and a
 value does not move the text after it when it changes. A face the user chooses
 (:doc:`font_selection`) goes before that of the theme.
+
+The interface is set in semi-bold in ``dark``, ``light`` and their tints: buttons,
+captions, tabs, menus, headers and the content of fields. The measure
+``bold_text`` says so, ``--bold-text: false`` in a style sheet turns it off.
+Documentation and help keep a regular text with bold headings. The weight a user
+chooses goes before it: ``bold`` of the role ``ui`` is ``None`` (as the theme),
+``True`` or ``False``.
 
 Inter is Copyright (c) 2016 The Inter Project Authors and licensed under the SIL
 Open Font License 1.1; the licence is in ``emtk/fontfiles``.

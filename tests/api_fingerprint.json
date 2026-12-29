@@ -168,6 +168,7 @@
    "LEFT": "value",
    "RIGHT": "value",
    "TOP": "value",
+   "corner": "def(most, measure='frame_rounding')",
    "fill": "def(p, x, y, w, h, colour, rounding=0.0, corners=ALL)",
    "frame": "def(p, x, y, w, h, edge, inside=None, *, rounding='frame_rounding', width=1.0, corners=ALL)",
    "grip": "def(p, right, bottom, size, colour)",
@@ -336,7 +337,7 @@
     "decorators": [],
     "members": {
      "HEADER_H": "attribute",
-     "PADDING": "attribute",
+     "PADDING": "@property def(self)",
      "__init__": "def(self, title, size=(420.0, 300.0), pos=None, key='', escape_closes=True, fit_height=False, close_button=True, modal=True, resizable=True, min_size=(160.0, 80.0))",
      "begin": "def(self, frame, buttons=())",
      "contains": "def(self, x, y)",
@@ -956,10 +957,11 @@
    "measure": "def(role, text)",
    "oversample": "def()",
    "reset": "def()",
+   "role_bold": "def(role)",
    "role_family": "def(role)",
    "role_font": "def(role)",
    "role_size_pt": "def(role)",
-   "set_theme_faces": "def(ui, prose='')",
+   "set_theme_faces": "def(ui, prose='', bold=False)",
    "system_families": "def(monospace=False)",
    "theme_family": "def(family)",
    "update": "def(**changes)",
@@ -3669,7 +3671,7 @@
    "current_ambient": "def()",
    "disc": "def(p, cx, cy, radius, colour)",
    "elide": "def(measure, text, room, start=None)",
-   "fit_text": "def(p, label, room)",
+   "fit_text": "def(p, label, room, bold=False)",
    "format_value": "def(fmt, value)",
    "hit": "def(x, y, box_x, box_y, box_w, box_h)",
    "is_dark": "def(colour)",
@@ -6665,6 +6667,6 @@
    }
   }
  },
- "sha256": "ea18a5edeee80cc4585a4440fa5ce8a52e2574e7a097a63bff95506ba5ff13d7",
+ "sha256": "e26c25eae49e7e59a5443058fba497d2cbe49448cd3a8401d8c582c2512bd7f1",
  "version": "0.1.63"
 }

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import pathlib
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -108,6 +109,16 @@ def test_no_box_is_drawn_with_a_corner_of_its_own():
 # --------------------------------------------------------------------------- #
 # Forms
 # --------------------------------------------------------------------------- #
+def test_the_manual_names_the_measures_as_they_are():
+    text = (pathlib.Path(__file__).parents[1] / "docs" / "themes.rst").read_text(encoding="utf-8")
+    table = re.findall(r"\* - ``(\w+)``\n     - ([\d., ]+)\n", text)
+    assert {"frame_padding", "form_columns", "dock_padding"} <= {name for name, _ in table}
+    for name, value in table:
+        measure = theme.METRICS[name]
+        measure = measure if isinstance(measure, tuple) else (measure,)
+        assert tuple(float(number) for number in value.split(",")) == measure, name
+
+
 class Form(ImApp):
     """A form of short numbers, a path and some check boxes, one to a line in its spec."""
 

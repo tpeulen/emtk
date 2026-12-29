@@ -13,10 +13,21 @@ What a program that uses emtk gains or has to know, newest version first.
 - **The themes are compact.** A row of a form takes 18 pixels at scale 1 (Blender's: 20 to 22), the letters keep their
   size, and a target is as high as its row: `touch_extra_padding` lets a field be hit up to the next one. Less room
   goes to the padding of docks and windows, to rules and indents, and to the margins of plots.
+- Corners are two pixels, those of windows and docks three. `boxes.corner(most)` gives a widget of one's own a radius
+  that never goes beyond the theme's.
+- **The interface is set in semi-bold**, the running text of documentation stays regular. `ui.bold` of `emtk.fonts` is
+  `None` (as the theme), `True` or `False`: what the user chooses goes before the theme, whose measure is `bold_text`.
+  `fonts.role_bold(role)` tells the weight in force, and widths are measured in the face that is drawn
+  (`painter.bold_font`).
+- In a form with one field to a line, short fields stand side by side in even columns while there is room
+  (`form_columns`, `column_spacing`). A number without a `width` is a short field, `number_digits` wide, and wide enough
+  for its limits and its value. Check boxes, texts and rows of buttons begin where the captions begin. A field gives up
+  to half of its declared `width` before its caption goes on a line of its own.
+- The tabs of a workspace (`Region(workspace=True)`) stand in the row of its buttons Tile, Cascade, Tabbed and Windows.
 - Every measure of density is the theme's, in one table (`emtk.style.METRICS`; the manual lists them): `indent`,
-  `group_spacing`, `rule_padding`, `window_padding`, `dock_padding`, `dock_gap`, `scrollbar_size`, `menu_padding`,
-  `tooltip_padding`, `cell_padding`, `plot_padding`, `plot_label_padding`, `legend_padding`, `legend_inner_padding`
-  and `touch_extra_padding`. A style sheet sets them too (`--dock-padding: 8px`).
+  `group_spacing`, `rule_padding`, `window_padding`, `dock_padding`, `dock_gap`, `dialog_padding`, `scrollbar_size`,
+  `menu_padding`, `tooltip_padding`, `cell_padding`, `plot_padding`, `plot_label_padding`, `legend_padding`,
+  `legend_inner_padding` and `touch_extra_padding`. A style sheet sets them too (`--dock-padding: 8px`).
 - A theme (`emtk.theme.Theme`) has measures (corner radii, padding, spacing, shadow), faces and button colours beside
   its palette. `theme.register_theme(name, palette, base=..., metrics=...)` makes one from a few changes to another,
   and a style sheet gives what it names and takes the rest from `dark` or `light`. `palette, border = THEMES[name]`
