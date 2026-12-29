@@ -226,14 +226,15 @@ print("ok")
     assert out.stdout.strip() == "ok"
 
 
-#: No part of emtk, its tests or its examples imports one of these, not even inside a function.
+#: No part of emtk, its tools, its tests or its examples imports one of these, not even inside a function.
 QT = ("qtpy", "PyQt5", "PyQt6", "PySide2", "PySide6", "pyqtgraph")
 
 
 def test_nothing_imports_qt():
     """emtk has no Qt window and no Qt painter, and gets none back."""
     found = {}
-    for path in sorted([*EMTK.rglob("*.py"), *TESTS.glob("*.py"), *(ROOT / "examples").rglob("*.py")]):
+    folders = [EMTK, ROOT / "examples", ROOT / "tools"]
+    for path in sorted([*TESTS.glob("*.py"), *(path for folder in folders for path in folder.rglob("*.py"))]):
         names = sorted(name for name in _imports(path) if name.split(".")[0] in QT)
         if names:
             found[str(path.relative_to(ROOT))] = names

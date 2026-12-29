@@ -2,21 +2,19 @@
 
 Why an atlas at all
 -------------------
-The in-viewport chrome -- the object panel, the sequence strip, the menus, the
-mouse-mode block -- is moving off ``QPainter`` and onto GPU quads, because
-rasterising it on the CPU costs `9.6 ms of a 21 ms frame` and forces a staleness
-timer to hide the cost. Quads can draw rectangles without help; text needs
-glyphs, and a glyph is a textured quad. So the font is rasterised **once, at
+The interface is drawn with GPU quads. Quads can draw rectangles without help; text
+needs glyphs, and a glyph is a textured quad. So the font is rasterised **once, at
 build time**, into one image with a table of where each character sits.
 
-That is also what makes the chrome run where Qt does not. Baking needs a font
-engine; *drawing* needs a texture and a lookup, which any target has.
+Baking needs a font engine (Pillow, with FreeType) and the fonts; *drawing* needs a
+texture and a lookup, which any target has, the web page too.
 
 What is baked
 -------------
-``QFont("Menlo")`` at :data:`FONT_PT`, in a regular and a **bold** face -- the
-bold has exactly one caller, a menu's title row, and a face that is not baked is
-a face that silently renders as the regular one.
+Menlo at :data:`FONT_PT`, in a regular and a **bold** face -- a face that is not baked
+is a face that silently renders as the regular one. Where Menlo is not installed, the
+first of :data:`MONOSPACE_FAMILIES` that is; DejaVu Sans Mono has the same widths and
+heights. A character the face lacks comes from another installed font.
 
 The character set covers printable ASCII, Latin accents, Greek, Cyrillic,
 scientific math notation, and the symbols the chrome uses: ``▾ ▸ ▴`` for menus and disclosure markers, ``─`` for separators, and
@@ -55,11 +53,11 @@ only where a colour form exists.
 
 Use
 ---
-    QT_QPA_PLATFORM=offscreen python tools/bake_chrome_atlas.py
+    python tools/bake_chrome_atlas.py [folder]
 
-writes ``emtk/atlas/chrome.png`` and ``chrome.json``. Both ship --
-``pyproject.toml``'s package data names ``atlas/*`` -- and both are committed,
-so nobody needs Qt to *use* emtk. Baking is the one step that does.
+writes ``chrome.png``, its two parts and ``chrome.json`` into ``emtk/atlas``, or into
+*folder*. They ship -- ``pyproject.toml``'s package data names ``atlas/*`` -- and are
+committed, so a program that uses emtk never bakes.
 """
 from __future__ import annotations
 
@@ -67,9 +65,10 @@ import json
 import math
 import pathlib
 import string
-from collections import Counter
+import sys
+from functools import lru_cache
 
-__all__ = ["CHARSET", "FONT_PT", "OUT_DIR", "SCALE", "bake"]
+import numpy as np
 
 #: Point size of the chrome font. The size an application's chrome asks for; a mismatch
 #: shows up as text that does not fit the rows it is laid out into.
@@ -77,6 +76,22 @@ FONT_PT = 8
 
 #: Supersampling factor. See the module docstring.
 SCALE = 4
+
+#: Size of the letters at scale 1, in whole pixels: 8 points are 10.67, and a font engine
+#: sets them in 11. The widths and the line height the interface is laid out with are of
+#: this size.
+EM_1X = 11
+
+#: Each glyph is drawn this many times larger and averaged. FreeType fits a small letter to
+#: whole pixels (hinting) and changes its shape; at this size that is lost.
+OVERSAMPLE = 8
+
+#: The face of the interface: the first one that is installed.
+MONOSPACE_FAMILIES = ("Menlo", "DejaVu Sans Mono", "Consolas", "Noto Sans Mono", "Liberation Mono")
+
+#: Where a character comes from that the face lacks. After these, the fonts a running window
+#: takes, then every installed one.
+FALLBACK_FAMILIES = ("System Font", "STIX Two Math", "DejaVu Sans", "Noto Sans", "Arial Unicode MS", "Apple Symbols")
 
 #: Extra blank texels added to whatever the ink actually overhangs by.
 #:
@@ -244,45 +259,109 @@ ICON_COLUMNS = 18
 
 __all__ = [
     "CHARSET", "EMOJI_CHARS", "EMOJI_FONT_SHA256", "EMOJI_FONT_URL",
-    "FONT_PT", "ICON_CELL_PX", "ICON_COLUMNS", "OUT_DIR", "SCALE", "bake",
+    "FONT_PT", "ICON_CELL_PX", "ICON_COLUMNS", "MissingFont", "OUT_DIR", "SCALE", "bake",
 ]
 
 
-def _face(bold: bool, scale: int | None = None):
-    """Return the chrome font, at :data:`SCALE`× size.
+class MissingFont(RuntimeError):
+    """This machine has no font for something that has to be baked."""
 
-    Parameters
-    ----------
-    bold : bool
-        Whether to return the bold face.
 
-    Returns
-    -------
-    QtGui.QFont
+def _primary_face(bold: bool):
+    """The face of the interface: a :class:`emtk.font_render.Face` of :data:`MONOSPACE_FAMILIES`."""
+    from emtk.font_render import _family_face  # noqa: PLC0415
+
+    for family in MONOSPACE_FAMILIES:
+        face = _family_face(family, bold, False)
+        if face is not None:
+            return face
+    raise MissingFont("none of these fonts is installed: " + ", ".join(MONOSPACE_FAMILIES))
+
+
+def _fallback_faces(bold: bool):
+    """The faces to look for a character in that the interface's face lacks, best first."""
+    from emtk.dynamic_font import _candidate_paths, is_colour_font  # noqa: PLC0415
+    from emtk.font_render import Face, _faces, _family_face  # noqa: PLC0415
+
+    installed = sorted(name for name in _faces() if not name.startswith("."))
+    faces = [_family_face(family, bold, False) for family in FALLBACK_FAMILIES]
+    faces += [Face(path, 0, bold, False, False, "fallback") for path in _candidate_paths()]
+    faces += [_family_face(family, bold, False) for family in installed]
+    # a colour font has pictures, which are no outlines to draw a letter from
+    return list(dict.fromkeys(f for f in faces if f is not None and not is_colour_font(f.path)))
+
+
+@lru_cache(maxsize=None)
+def _open(face, pixels: int):
+    from emtk.font_cmap import open_font  # noqa: PLC0415
+
+    return open_font(face.path, pixels, face.index)
+
+
+def _metrics(face, em: int) -> tuple[int, int, int]:
+    """``(advance, ascent, descent)`` of *face* at *em* pixels, each a whole number."""
+    units = 2048        # those of most faces: the font engine rounds nothing at this size
+    font = _open(face, units)
+    ascent, descent = font.getmetrics()
+    return tuple(round(value * em / units) for value in (font.getlength("M"), ascent, descent))
+
+
+def _ink(face, char: str, em: int):
+    """``(coverage, left, top)``: the ink of *char*, placed from the pen on the baseline.
+
+    *coverage* is an 8-bit array and ``None`` for a character without ink, a space. A
+    combining mark and a soft hyphen are drawn as they are: Pillow's basic layout sets
+    single characters and shapes no text.
     """
-    from qtpy import QtGui
+    from PIL import Image, ImageDraw  # noqa: PLC0415
 
-    font = QtGui.QFont("Menlo")
-    font.setStyleHint(QtGui.QFont.Monospace)
-    font.setPointSize(FONT_PT * (SCALE if scale is None else scale))
-    font.setBold(bold)
-    return font
+    font = _open(face, em * OVERSAMPLE)
+    box = font.getbbox(char, anchor="ls")
+    left, top = (math.floor(v / OVERSAMPLE) - 1 for v in box[:2])
+    right, bottom = (math.ceil(v / OVERSAMPLE) + 1 for v in box[2:])
+    large = Image.new("L", ((right - left) * OVERSAMPLE, (bottom - top) * OVERSAMPLE))
+    ImageDraw.Draw(large).text((-left * OVERSAMPLE, -top * OVERSAMPLE), char, font=font, fill=255, anchor="ls")
+    small = large.reduce(OVERSAMPLE)
+    inked = small.getbbox()
+    if inked is None:
+        return None, 0, 0
+    return np.asarray(small.crop(inked)), left + inked[0], top + inked[1]
 
 
-def _padding(paths, advance: int, ascent: int, height: int) -> int:
-    """Measure shared padding from actual glyph outlines of both faces.
+def _glyph_inks(bold: bool, em: int) -> dict:
+    """``{char: (coverage, left, top)}`` of :data:`CHARSET`, each from the first face that has it."""
+    from emtk.font_render import _cmap  # noqa: PLC0415
 
-    A monospaced advance does not bound a glyph's ink. Fallback mathematical
-    symbols can overhang horizontally, and accents can rise above the normal
-    ascent. Measuring the resolved outlines avoids Qt's invalid bounding box
-    for an isolated combining mark while keeping the chrome baseline fixed.
+    faces = [_primary_face(bold), *_fallback_faces(bold)]
+    inks, missing = {}, []
+    for char in CHARSET:
+        for face in faces:
+            if ord(char) not in (_cmap(face.path, face.index) or ()):
+                continue
+            try:
+                inks[char] = _ink(face, char, em)
+            except (OSError, ValueError):       # a font that has the character and cannot draw it
+                continue
+            break
+        else:
+            missing.append(f"U+{ord(char):04X}")
+    if missing:
+        raise MissingFont(f"no installed font draws {'bold' if bold else 'regular'} " + " ".join(missing))
+    return inks
+
+
+def _padding(inks, advance: int, ascent: int, height: int) -> int:
+    """The room around a glyph's advance and line that the ink of *inks* needs, one for all.
+
+    A monospaced advance does not bound a glyph's ink: mathematical symbols of another
+    font can overhang at the sides, and accents can rise above the normal ascent.
     """
-    overhang = 0.0
-    for path in paths:
-        ink = path.boundingRect()
-        overhang = max(overhang, -ink.x(), ink.right() - advance,
-                       -(ascent + ink.y()), ascent + ink.bottom() - height)
-    return max(AA_MARGIN + math.ceil(overhang), AA_MARGIN)
+    overhang = 0
+    for ink, left, top in inks:
+        if ink is not None:
+            overhang = max(overhang, -left, left + ink.shape[1] - advance,
+                           -(ascent + top), ascent + top + ink.shape[0] - height)
+    return AA_MARGIN + overhang
 
 
 def _rasterise_pictographs(chars, cell, ascent, pad, advance):
@@ -307,7 +386,7 @@ def _rasterise_pictographs(chars, cell, ascent, pad, advance):
     for char in chars:
         rendered = cache._rasterise(char)
         if rendered is None:
-            raise RuntimeError(
+            raise MissingFont(
                 f"no font on this machine draws pictograph {char!r} "
                 f"(U+{ord(char):04X}); it would bake blank"
             )
@@ -374,8 +453,6 @@ def _rasterise_colour_cells(chars):
     """
     from PIL import Image, ImageDraw  # noqa: PLC0415
 
-    import numpy as np  # noqa: PLC0415
-
     path, source = _emoji_font()
     from PIL import ImageFont  # noqa: PLC0415
 
@@ -423,19 +500,6 @@ def _rasterise_colour_cells(chars):
 _EMOJI_FONT_SOURCE: str | None = None
 
 
-def _paste_cells(path, placed):
-    """Write ``(x, y, cell)`` placements into the saved atlas PNG."""
-    from PIL import Image  # noqa: PLC0415
-
-    import numpy as np  # noqa: PLC0415
-
-    image = np.array(Image.open(path).convert("RGBA"))
-    for x, y, cell in placed:
-        height, width = cell.shape[:2]
-        image[y:y + height, x:x + width] = cell
-    Image.fromarray(image).save(path)
-
-
 def write_parts(out_dir: pathlib.Path, icons: dict) -> None:
     """The two parts of ``chrome.png`` a running window reads, as files of their own.
 
@@ -457,10 +521,6 @@ def write_parts(out_dir: pathlib.Path, icons: dict) -> None:
 def bake(out_dir: pathlib.Path | None = None) -> dict:
     """Rasterise both faces into one atlas and write it out.
 
-    Fonts must supply actual glyphs for every requested character. Menlo is
-    preferred; installed fallback fonts supply missing math/script symbols.
-    A font-less build fails with named code points instead of baking tofu.
-
     Parameters
     ----------
     out_dir : pathlib.Path, optional
@@ -473,6 +533,12 @@ def bake(out_dir: pathlib.Path | None = None) -> dict:
         ``cell``, ``glyphs`` (per face, per character, its cell and advance)
         and the shared ``ascent`` / ``descent`` / ``line_height``.
 
+    Raises
+    ------
+    MissingFont
+        When no installed font has one of the characters. They are named: a cell baked
+        blank would be found by the user who types that letter.
+
     Notes
     -----
     A fixed grid rather than a tight pack. There are fewer than 700 cells and
@@ -480,216 +546,107 @@ def bake(out_dir: pathlib.Path | None = None) -> dict:
     grid means a glyph's cell can be computed from its index, which keeps the
     runtime lookup a multiply rather than a table read.
     """
-    from qtpy import QtCore, QtGui, QtWidgets
-
-    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    assert app is not None  # a collected QApplication aborts the next QImage
+    from PIL import Image  # noqa: PLC0415
 
     out_dir = pathlib.Path(out_dir or OUT_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    faces = {"regular": _face(False), "bold": _face(True)}
-    metrics = {name: QtGui.QFontMetrics(font) for name, font in faces.items()}
+    # One cell size for every glyph of both faces: a bold glyph is not cut by a cell
+    # made for the regular face.
+    em = EM_1X * SCALE
+    primary = {"regular": _primary_face(False), "bold": _primary_face(True)}
+    advance, ascent, descent = (max(values) for values in zip(*(_metrics(f, em) for f in primary.values())))
+    inks = {name: _glyph_inks(name == "bold", em) for name in primary}
+    height = ascent + descent
+    pad = _padding((ink for face in inks.values() for ink in face.values()), advance, ascent, height)
+    cell_w, cell_h = advance + 2 * pad, height + 2 * pad
 
-    # One cell size for every glyph of both faces: the widest advance and the
-    # tallest line. Bold is a little wider than regular, so taking the max of
-    # the two is what stops a bold glyph being clipped by a cell sized for the
-    # regular face.
-    # The charset is what we *want*; this is what the font actually has. A
-    # character the font does not cover measures zero and would bake an empty
-    # cell -- indistinguishable at runtime from the invisible-glyph bug this
-    # charset was widened to fix. So they are dropped here, and **named**: a
-    # dropped character is a decision, and one nobody is told about is how the
-    # gap gets rediscovered by a user typing their own language.
-    counted = Counter(
-        m.horizontalAdvance(c) for m in metrics.values() for c in CHARSET
-    )
-    advance = counted.most_common(1)[0][0]
-    # Different advances do not mean a glyph is absent: fallback math fonts
-    # are proportional, and combining accents may have no advance at all.
-    # Ask the font engine about coverage, retain fixed chrome spacing, and
-    # select a real fallback face when the primary font lacks a character.
-    fallbacks = {}
-    installed = set(QtGui.QFontDatabase().families())
-    for name in faces:
-        bold = name == "bold"
-        general = QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.GeneralFont)
-        general.setPointSize(FONT_PT * SCALE)
-        general.setBold(bold)
-        candidates = [general]
-        for family in ("STIX Two Math", "DejaVu Sans", "Noto Sans", "Arial Unicode MS", "Apple Symbols"):
-            if family in installed:
-                font = QtGui.QFont(family)
-                font.setPointSize(FONT_PT * SCALE)
-                font.setBold(bold)
-                candidates.append(font)
-        fallbacks[name] = [(font, QtGui.QFontMetrics(font)) for font in candidates]
-
-    resolved = {}
-    missing = []
-    raw_cache = {}
-    for name, primary in faces.items():
-        candidates = [primary] + [f for f, _m in fallbacks[name]]
-        # Fallback resolution uses actual nonzero glyph indices, rather than
-        # QFontMetrics.inFont (which may promise a different implicit fallback).
-        # The remaining installed faces cover rare script/superscript symbols.
-        for family in sorted(installed):
-            font = QtGui.QFont(family)
-            font.setPointSize(FONT_PT * SCALE)
-            font.setBold(name == "bold")
-            candidates.append(font)
-        for char in CHARSET:
-            match = None
-            for candidate in candidates:
-                key = candidate.toString()
-                raw = raw_cache.get(key)
-                if raw is None:
-                    raw = QtGui.QRawFont.fromFont(candidate)
-                    raw_cache[key] = raw
-                indices = raw.glyphIndexesForString(char)
-                if indices and all(index != 0 for index in indices):
-                    path = raw.pathForGlyph(indices[0])
-                    match = (candidate, path)
-                    break
-            if match is None:
-                missing.append(f"{name}:U+{ord(char):04X}")
-            else:
-                resolved[name, char] = match
-    if missing:
-        raise RuntimeError("Installed fonts cannot bake requested glyphs: " + " ".join(missing))
     charset = CHARSET
     # A pictograph the charset already covers needs no second cell.
     emoji_chars = "".join(dict.fromkeys(c for c in EMOJI_CHARS if c not in charset))
-    ascent = max(m.ascent() for m in metrics.values())
-    base_height = max(m.height() for m in metrics.values())
-    pad = _padding((path for _font, path in resolved.values()), advance, ascent, base_height)
-    cell_w = advance + 2 * pad
-    cell_h = max(m.height() for m in metrics.values()) + 2 * pad
-    ascent = max(m.ascent() for m in metrics.values())
-
     columns = 32
     rows_per_face = (len(charset) + columns - 1) // columns
     # One extra row for the solid block; see below. The pictographs follow as
     # their own band after it -- appended, so a re-bake never moves a cell an
     # earlier atlas had already promised coordinates for.
     emoji_rows = (len(emoji_chars) + columns - 1) // columns
-    total_rows = rows_per_face * len(faces) + 1 + emoji_rows
+    total_rows = rows_per_face * len(inks) + 1 + emoji_rows
 
     # The colour band goes under the monochrome one, on a grid of its own
-    # (ICON_CELL_PX cells, ICON_COLUMNS per row). It needs the pinned font,
-    # so this is also where a bake on a machine without it fails -- named,
-    # before the image is allocated. Characters the font does not colour are
-    # simply absent, and keep their monochrome cells.
+    # (ICON_CELL_PX cells, ICON_COLUMNS per row). Characters the pinned font does
+    # not colour are simply absent, and keep their monochrome cells.
     colour_cells = _rasterise_colour_cells(emoji_chars) if emoji_chars else {}
     icon_rows = (len(colour_cells) + ICON_COLUMNS - 1) // ICON_COLUMNS
     colour_origin = total_rows * cell_h
 
-    image = QtGui.QImage(
-        max(cell_w * columns, ICON_COLUMNS * ICON_CELL_PX),
-        colour_origin + icon_rows * ICON_CELL_PX,
-        QtGui.QImage.Format_ARGB32
-    )
-    if image.isNull():
-        raise RuntimeError(f"Could not allocate glyph atlas {image.width()}x{image.height()}")
-    image.fill(QtCore.Qt.transparent)
+    sheet = np.zeros((colour_origin + icon_rows * ICON_CELL_PX,
+                      max(cell_w * columns, ICON_COLUMNS * ICON_CELL_PX), 4), dtype=np.uint8)
 
     # A fully opaque block, so a plain rectangle is a textured quad that happens
     # to sample white. Without it the chrome needs two pipelines -- one for
     # rectangles and one for glyphs -- or a per-vertex "is this text" flag and a
     # branch in the fragment shader. With it there is one pipeline, one vertex
     # format and one draw call for the whole panel.
-    solid_y = rows_per_face * len(faces) * cell_h
-    solid = [0, solid_y, cell_w, cell_h]
-
-    painter = QtGui.QPainter(image)
-    painter.setRenderHint(QtGui.QPainter.TextAntialiasing, True)
-    painter.fillRect(
-        solid[0], solid[1], solid[2], solid[3], QtGui.QColor(255, 255, 255, 255)
-    )
-    painter.setPen(QtGui.QColor(255, 255, 255, 255))
+    solid = [0, rows_per_face * len(inks) * cell_h, cell_w, cell_h]
+    sheet[solid[1]:solid[1] + cell_h, :cell_w] = 255
 
     glyphs: dict[str, dict] = {}
-    try:
-        for face_index, (name, font) in enumerate(faces.items()):
-            painter.setFont(font)
-            row_offset = face_index * rows_per_face
-            table: dict[str, list] = {}
-            for index, char in enumerate(charset):
-                column, row = index % columns, index // columns
-                x = column * cell_w
-                y = (row_offset + row) * cell_h
-                # The pen sits at (pad, pad + ascent) inside the cell, the same
-                # for every glyph -- so a caller places a quad at
-                # ``(pen_x - pad, baseline - ascent - pad)`` with the cell's
-                # size, and needs no per-glyph bearing.
-                glyph_font, glyph_path = resolved[name, char]
-                painter.setFont(glyph_font)
-                if glyph_font == font and char not in "\u00ad\u0302\u0303\u0304\u0307\u0308\u20d7":
-                    painter.drawText(x + pad, y + pad + ascent, char)
-                else:
-                    # Standalone combining marks and soft hyphens vanish under
-                    # text shaping. Rasterize the real glyph outline instead.
-                    painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
-                    painter.fillPath(glyph_path.translated(x + pad, y + pad + ascent),
-                                     QtGui.QColor(255, 255, 255, 255))
-                table[char] = [x, y, cell_w, cell_h,
-                               advance]
-            glyphs[name] = table
-    finally:
-        painter.end()
+    for face_index, (name, drawn) in enumerate(inks.items()):
+        table: dict[str, list] = {}
+        for index, char in enumerate(charset):
+            x = index % columns * cell_w
+            y = (face_index * rows_per_face + index // columns) * cell_h
+            # The pen sits at (pad, pad + ascent) inside the cell, the same
+            # for every glyph -- so a caller places a quad at
+            # ``(pen_x - pad, baseline - ascent - pad)`` with the cell's
+            # size, and needs no per-glyph bearing.
+            ink, left, top = drawn[char]
+            if ink is not None:
+                at_x, at_y = x + pad + left, y + pad + ascent + top
+                cell = sheet[at_y:at_y + ink.shape[0], at_x:at_x + ink.shape[1]]
+                cell[ink > 0] = 255
+                cell[..., 3] = ink
+            table[char] = [x, y, cell_w, cell_h, advance]
+        glyphs[name] = table
 
     # The pictographs: rasterised from the system's faces -- colour emoji as
     # the one-colour mask the runtime cache draws -- into their own band after
-    # the solid row, and written straight into the saved PNG.
-    placed = {}
+    # the solid row.
     if emoji_chars:
         cells = _rasterise_pictographs(emoji_chars, (cell_w, cell_h), ascent, pad, advance)
-        origin = (rows_per_face * len(faces) + 1) * cell_h
+        origin = solid[1] + cell_h
         for index, char in enumerate(emoji_chars):
-            column, row = index % columns, index // columns
-            x, y = column * cell_w, origin + row * cell_h
-            entry = [x, y, cell_w, cell_h, advance]
-            glyphs["regular"][char] = entry
-            glyphs["bold"][char] = entry
-            placed[char] = (x, y, cells[char])
+            x, y = index % columns * cell_w, origin + index // columns * cell_h
+            glyphs["regular"][char] = glyphs["bold"][char] = [x, y, cell_w, cell_h, advance]
+            sheet[y:y + cell_h, x:x + cell_w] = cells[char]
 
     # The colour band: the pictographs that have a colour form, from the
     # pinned face, in cells the runtime icon path reads out of the saved PNG.
-    # A separate list, not the mono ``placed`` dict: one pictograph has a cell
-    # in *both* bands, and a shared key would paste only the second.
     icons = {}
-    colour_placed = []
-    for index, char in enumerate(colour_cells):
-        column, row = index % ICON_COLUMNS, index // ICON_COLUMNS
-        x, y = column * ICON_CELL_PX, colour_origin + row * ICON_CELL_PX
-        colour_placed.append((x, y, colour_cells[char]))
+    for index, (char, cell) in enumerate(colour_cells.items()):
+        x = index % ICON_COLUMNS * ICON_CELL_PX
+        y = colour_origin + index // ICON_COLUMNS * ICON_CELL_PX
+        sheet[y:y + ICON_CELL_PX, x:x + ICON_CELL_PX] = cell
         icons[char] = [x, y, ICON_CELL_PX, ICON_CELL_PX]
 
-    if not image.save(str(out_dir / "chrome.png")):
-        raise RuntimeError("Could not write glyph atlas image")
-    if placed:
-        _paste_cells(out_dir / "chrome.png", list(placed.values()))
-    if colour_placed:
-        _paste_cells(out_dir / "chrome.png", colour_placed)
+    Image.fromarray(sheet).save(out_dir / "chrome.png")
     write_parts(out_dir, icons)
 
-    # Metrics at the size the panel is *laid out* in, not the size it was baked
-    # at. Font metrics do not scale linearly -- hinting and rounding make Menlo
-    # advance 8 px at 10 pt and 34 at 40 pt, so dividing the baked metric by the
-    # supersample gives 8.5 and every string in the panel runs 6% wide. The
-    # layout has to agree with the toolkit it shares a window with.
-    one_x = QtGui.QFontMetrics(_face(False, scale=1))
+    # The measures the interface is *laid out* with are those of the letters at scale 1.
+    # They do not follow from the baked ones: 26 texels are 6.5 pixels, and a letter at
+    # scale 1 takes 7.
+    advance_1x, ascent_1x, descent_1x = _metrics(primary["regular"], EM_1X)
     record = {
         "font_pt": FONT_PT,
         "scale": SCALE,
         "pad": pad,
         "cell": [cell_w, cell_h],
         "advance": advance,
-        "advance_1x": one_x.horizontalAdvance("M"),
-        "line_height_1x": one_x.height(),
-        "ascent_1x": one_x.ascent(),
+        "advance_1x": advance_1x,
+        "line_height_1x": ascent_1x + descent_1x,
+        "ascent_1x": ascent_1x,
         "ascent": ascent,
-        "descent": max(m.descent() for m in metrics.values()),
+        "descent": descent,
         "line_height": cell_h,
         "columns": columns,
         "charset": charset + emoji_chars,
@@ -699,7 +656,7 @@ def bake(out_dir: pathlib.Path | None = None) -> dict:
         "icon_cell": [ICON_CELL_PX, ICON_CELL_PX],
         "icon_columns": ICON_COLUMNS,
         "icon_source": _EMOJI_FONT_SOURCE,
-        "size": [image.width(), image.height()],
+        "size": [sheet.shape[1], sheet.shape[0]],
     }
     (out_dir / "chrome.json").write_text(
         json.dumps(record, indent=1, sort_keys=True), encoding="utf-8"
@@ -708,10 +665,11 @@ def bake(out_dir: pathlib.Path | None = None) -> dict:
 
 
 if __name__ == "__main__":  # pragma: no cover - a build step
-    _record = bake()
+    _folder = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else OUT_DIR
+    _record = bake(_folder)
     print(
         f"{len(_record['charset'])} glyphs x {len(_record['glyphs'])} faces, "
         f"{len(_record['icons'])} colour pictographs "
         f"({_record['icon_source']}), "
-        f"cell {_record['cell'][0]}x{_record['cell'][1]} at {SCALE}x -> {OUT_DIR}"
+        f"cell {_record['cell'][0]}x{_record['cell'][1]} at {SCALE}x -> {_folder}"
     )

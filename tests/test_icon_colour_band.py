@@ -201,22 +201,71 @@ def test_at_two_font_sizes_the_icon_scales_and_stays_colour():
         assert chromatic > 50, "the icon lost its colour at a drawn size"
 
 
+def _inter(baker):
+    """The face that ships with emtk, so that the drawing is tested on every machine."""
+    from emtk.font_render import BUNDLED_FONTS, Face
+
+    return Face(str(BUNDLED_FONTS / "Inter-Regular.ttf"), 0, False, False, False, "regular")
+
+
+def test_a_letter_is_baked_on_its_baseline_and_from_its_pen():
+    baker = _baker()
+    face, em = _inter(baker), baker.EM_1X * baker.SCALE
+    ink, left, top = baker._ink(face, "H", em)
+    assert top + ink.shape[0] == 0, "an H stands on the line"
+    height = ink.max(axis=1).sum() / 255.0          # the top row is covered in part
+    assert height == pytest.approx(0.727 * em, abs=0.3), "as high as a capital of the face"
+    assert 0 < left < 0.2 * em and ink.max() == 255
+    below, _left, top_g = baker._ink(face, "g", em)
+    assert top_g + below.shape[0] > 0.15 * em, "a g goes below it"
+    assert baker._ink(face, " ", em)[0] is None
+    accent, _left, top_accent = baker._ink(face, "\u0302", em)
+    assert accent.max() > 200 and top_accent < top, "a mark without its letter is drawn too"
+
+
+def test_every_ink_has_room_in_its_cell():
+    baker = _baker()
+    wide = np.full((10, 40), 255, np.uint8)
+    inks = [(None, 0, 0), (wide, -3, -45), (np.full((60, 4), 255, np.uint8), 1, -30)]
+    # 26 wide, 41 above and 10 below the line: the first sticks out by 11, 3 and 4, the second by 20
+    assert baker._padding(inks[:2], 26, 41, 51) == 11 + baker.AA_MARGIN
+    assert baker._padding(inks, 26, 41, 51) == 20 + baker.AA_MARGIN
+
+
+def test_a_new_bake_keeps_the_measures_of_the_layout(atlas_rgba):
+    """The committed atlas is of Menlo; DejaVu Sans Mono has the same measures."""
+    from emtk.font_render import _family_face
+
+    baker, meta = _baker(), atlas_rgba[1]
+    faces = [face for name in ("Menlo", "DejaVu Sans Mono") if (face := _family_face(name, False, False))]
+    if not faces:
+        pytest.skip("neither Menlo nor DejaVu Sans Mono is installed")
+    for face in faces:
+        advance, ascent, descent = baker._metrics(face, baker.EM_1X * baker.SCALE)
+        assert (advance, ascent, descent) == (meta["advance"], meta["ascent"], meta["descent"])
+        advance, ascent, descent = baker._metrics(face, baker.EM_1X)
+        assert (advance, ascent, ascent + descent) == (
+            meta["advance_1x"], meta["ascent_1x"], meta["line_height_1x"])
+
+
 @pytest.mark.slow
 def test_a_bake_is_deterministic(tmp_path):
     """Two bakes, one atlas: identical PNG and JSON bytes.
 
     The atlas is committed, so a bake that cannot repeat itself rewrites every
     icon on every re-run and buries real diffs. It needs the pinned emoji font
-    (fetched and hash-verified by the baker) and Qt for the monospace faces.
+    (fetched and hash-verified by the baker) and fonts for every other character.
     """
-    pytest.importorskip("qtpy")
     baker = _baker()
     try:
         baker._emoji_font()
     except RuntimeError as error:
         pytest.skip(f"no pinned emoji font available: {error}")
     one, two = tmp_path / "a", tmp_path / "b"
-    baker.bake(one)
+    try:
+        baker.bake(one)
+    except baker.MissingFont as error:
+        pytest.skip(str(error)[:200])
     baker.bake(two)
     for name in ("chrome.png", "chrome_coverage.png", "chrome_icons.png", "chrome.json"):
         assert (one / name).read_bytes() == (two / name).read_bytes(), \
