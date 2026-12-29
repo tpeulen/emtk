@@ -6568,7 +6568,17 @@ def input_text_multiline(label: str, value: str, size=None) -> tuple[bool, str]:
         ctx.state(("focus",)).get("id") == item_id or ctx.is_nav_focused(item_id))
     if size is None:
         size = (0, _frame_height(ctx) * max(len(value.split("\n")), 3))
+    as_a_field = _style.METRICS["area_border"] <= 0.0       # else the editor outlines itself
+    if as_a_field:
+        editor.config.highlight_current_line = editor.config.carets_visible
     text_editor(label, editor, size)
+    box = ctx._last_item
+    if as_a_field and box is not None:
+        if editor.config.carets_visible:
+            ctx.draw.add_rect((box[0], box[1]), (box[0] + box[2], box[1] + box[3]),
+                              _col(Col.NAV_HIGHLIGHT), ctx.style.frame_rounding)
+        else:
+            _frame_border(ctx, box)
     return (editor.text != value, editor.text)
 
 

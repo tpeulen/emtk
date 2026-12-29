@@ -14,7 +14,7 @@ from emtk.app import ImApp
 from emtk.docking import DockManager, Region, Split
 from emtk.painter import ALIGN_HCENTER, ALIGN_RIGHT
 from emtk.style import Accent
-from emtk.testing import Driver, PixelPainter
+from emtk.testing import Driver, PixelPainter, png_decode
 from emtk.widgets.data_table import DataTable, TableColumn
 
 ROUND = ("dark", "light")
@@ -245,6 +245,53 @@ def test_a_sheet_fills_the_quiet_button_again():
     theme.apply_stylesheet(":root { --window-bg: #303030; --danger-quiet: none; --warning-quiet: #ffd080; }")
     assert style.button_role("danger", style.WINDOW_BG).quiet is None
     assert style.button_role("warning", style.WINDOW_BG).quiet == (255, 208, 128, 255)
+
+
+def test_a_text_field_of_several_lines_looks_like_the_other_fields():
+    theme.apply_theme("light")
+    boxes_ = {}
+
+    def gui():
+        im.begin("w", (0.0, 0.0, 200.0, 120.0))
+        im.input_text_multiline("##notes", "a\nb", (150.0, 60.0))
+        boxes_["notes"] = im.get_item_rect_min(), im.get_item_rect_size()
+        im.end()
+
+    driver = Driver(ImApp(gui), (200, 120))
+    driver.frame(2)
+    (x, y), (w, h) = boxes_["notes"]
+
+    def colours(*places):
+        width, _, pixels = png_decode(driver.screenshot())
+        return [sum(pixels[4 * (width * int(py) + int(px)):][:3]) for px, py in places]
+
+    ground, edge, inside = colours((x + w + 3.0, y + h / 2.0), (x + w - 0.5, y + h / 2.0), (x + w - 4.0, y + h / 2.0))
+    assert edge < min(ground, inside) - 60, "an outline"
+    first, last = colours((x + w - 20.0, y + 6.0), (x + w - 20.0, y + h - 6.0))
+    assert first == last, "no tint while nobody types there"
+    driver.click((x + 20.0, y + 6.0))
+    driver.frame(2)
+    first, last = colours((x + w - 20.0, y + 6.0), (x + w - 20.0, y + h - 6.0))
+    assert first < last
+
+
+def test_the_numbers_at_the_corner_of_a_plot_stand_apart(round_look):
+    from emtk import implot
+
+    def gui():
+        im.begin("w", (0.0, 0.0, 300.0, 200.0))
+        if implot.begin_plot("##p", (-1.0, -1.0)):
+            implot.setup_axes_limits(1000.0, 2000.0, 0.0, 1.0)
+            implot.plot_line("a", [1000.0, 2000.0], [0.0, 1.0])
+            implot.end_plot()
+        im.end()
+
+    texts = {entry[5]: entry for entry in Driver(ImApp(gui), (300, 200)).frame(3).visible_texts}
+    beside, under = texts["0"], texts["1000"]
+    assert under[0] < beside[0] + beside[2] + 2.0, "they meet at the corner"
+    line = beside[3]
+    assert beside[1] + line * 5.0 / 6.0 <= under[1] + under[3] / 6.0 - 1.9
+    assert texts["1"][1] < beside[1] - line, "the others stay where they are"
 
 
 # --------------------------------------------------------------------------- #

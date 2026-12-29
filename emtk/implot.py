@@ -1646,6 +1646,7 @@ def _render_background(plot) -> None:
                 if tk.show_label and tk.text and pr[0] - 1 <= tk.pixel_pos <= pr[2] + 1:
                     _add_text((_inside(tk.pixel_pos - 0.5 * tk.label_size[0], tk.label_size[0],
                                        fr[0], fr[2]), datum), ax.color_txt, tk.text)
+    below = _labels_below(plot)
     for i in range(I.NUM_Y_AXES):
         ax = plot.y_axis(i)
         if not ax.enabled:
@@ -1668,9 +1669,32 @@ def _render_background(plot) -> None:
                 datum = ax.datum1 + (style.label_padding[0] if opp
                                      else -style.label_padding[0] - tk.label_size[0])
                 if tk.show_label and tk.text and pr[1] - 1 <= tk.pixel_pos <= pr[3] + 1:
-                    _add_text((datum, _inside(tk.pixel_pos - 0.5 * tk.label_size[1],
-                                              tk.label_size[1], fr[1], fr[3])),
-                              ax.color_txt, tk.text)
+                    top = _inside(tk.pixel_pos - 0.5 * tk.label_size[1], tk.label_size[1], fr[1], fr[3])
+                    _add_text((datum, _clear_of(below, datum, top, *tk.label_size[:2])), ax.color_txt, tk.text)
+
+
+def _labels_below(plot) -> list[tuple[float, float, float]]:
+    """``(left, right, top)`` of the numbers under the plot, those of the first line."""
+    boxes = []
+    fr, pad = plot.frame_rect, gp.style.label_padding[1]
+    for i in range(I.NUM_X_AXES):
+        ax = plot.x_axis(i)
+        if ax.enabled and ax.shows_tick_labels() and not ax.is_opposite():
+            for tk in ax.ticker.ticks:
+                if tk.show_label and tk.text and tk.level == 0:
+                    left = _inside(tk.pixel_pos - 0.5 * tk.label_size[0], tk.label_size[0], fr[0], fr[2])
+                    boxes.append((left, left + tk.label_size[0], ax.datum1 + pad))
+    return boxes
+
+
+def _clear_of(below: list, x: float, y: float, w: float, h: float) -> float:
+    """The top of a number beside the plot, moved up where it would touch a number under the plot: at the
+    corner a tight ``label_padding`` leaves less than a line between the two. A digit fills the middle two
+    thirds of its line."""
+    for left, right, top in below:
+        if left < x + w + 2.0 and x < right + 2.0:
+            y = min(y, top + h / 6.0 - 2.0 - h * 5.0 / 6.0)
+    return y
 
 
 def _space_tick_labels(axis, plot_rect, frame_rect) -> None:
