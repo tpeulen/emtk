@@ -129,3 +129,14 @@ def test_mermaid_unsupported_falls_back_to_code():
     blocks = parse_markdown(text)
     assert [b.kind for b in blocks] == ["code"]
     assert blocks[0].arg == "mermaid"
+
+
+def test_a_paragraph_stands_apart_from_the_list_before_it():
+    p = RecordingPainter()
+    with im.frame(p, (0, 0, 400, 300)):
+        im.begin("t")
+        render_markdown("- first\n- second\n\nAfter the list.\n")
+        im.end()
+    first, second, after = (next(t[1] for t in p.texts if t[5].startswith(word))
+                            for word in ("first", "second", "After"))
+    assert after - second > second - first

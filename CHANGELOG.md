@@ -45,6 +45,7 @@ What a program that uses emtk gains or has to know, newest version first.
   of a tab bar do; in a panel too low for that the strip scrolls, with the shown tab in view. `style.tab_cap` and
   `DockManager.MIN_TAB_W` are gone.
 - The bar between two docks is taken from two pixels beside it as well.
+- In a text (`render_markdown`) what follows a list stands apart from its last item.
 - The label of a check box or radio button stands beside its box; it stood where the label of a full-height box would.
 - An `ImApp` applies the default theme when nobody has applied one. A program that draws with a painter and widgets
   only keeps the classic look until it calls `theme.apply_theme`.

@@ -966,6 +966,8 @@ def render_markdown(
     for idx, block in enumerate(blocks):
         im.push_id(f"md_{idx}")
 
+        if idx and blocks[idx - 1].kind == "list_item" and block.kind in ("p", "admonition", "quote", "code"):
+            im.dummy(0.0, 2.0)  # a list is one block: what follows it stands apart from its last item
         if block.kind == "h1":
             im.dummy(0.0, 12.0)
             if default_font:
