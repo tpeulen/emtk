@@ -117,6 +117,8 @@ What a program that uses emtk gains or has to know, newest version first.
   labels did so depended on the last digit of a sum.
 - A link whose colour has no brighter shade did not change under the pointer.
 - The label of a table's selector cell stands at the left also when its value is a number; it lay under the arrow.
+- The caption of a column of check boxes stands over the boxes in the new themes, not at the right edge.
+- A slider and the text of a colour end where the other fields of a form end.
 - `im.heading` is set in the bold cut of the interface's face, not in another sans-serif.
 - `implot.export_plot_svg` ends a line at a missing value, as the plot does; it drew over the gap.
 - Pictograms that are a sign in one dark grey (`➕`, `➖`, `〰`) are drawn in the text colour; on a dark button they were

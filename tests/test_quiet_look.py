@@ -12,6 +12,7 @@ import pytest
 from emtk import boxes, im, style, theme, view_form
 from emtk.app import ImApp
 from emtk.docking import DockManager, Region, Split
+from emtk.painter import ALIGN_HCENTER, ALIGN_RIGHT
 from emtk.style import Accent
 from emtk.testing import Driver, PixelPainter
 from emtk.widgets.data_table import DataTable, TableColumn
@@ -298,6 +299,28 @@ def test_a_fixed_row_is_lighter_and_dimmer_than_one_that_can_change(round_look):
     assert painter.bold["p1"] == (True, tuple(style.TEXT[:3]))
     assert painter.bold["p2"] == (False, tuple(style.DIM[:3]))
     assert painter.bold["p3"][0], "the font comes back"
+
+
+def test_the_caption_of_a_check_column_stands_over_its_boxes(round_look):
+    from emtk.testing import MetricPainter
+
+    class Places(MetricPainter):
+        def __init__(self):
+            self.places = {}
+            super().__init__()
+
+        def text(self, x, y, w, h, align, string, colour, *rest, **more):
+            self.places[string] = (x + w / 2.0, align)
+            super().text(x, y, w, h, align, string, colour, *rest, **more)
+
+    table = DataTable([TableColumn("n", "Name", width=60), TableColumn("f", "Fixed", width=90),
+                       TableColumn("v", "Value", width=60)])
+    table.set_records([{"n": "a", "f": False, "v": 1.0}, {"n": "b", "f": True, "v": 2.0}])
+    painter = Places()
+    table.draw(painter, 0.0, 0.0, 300.0, 120.0)
+    middle, align = painter.places["Fixed"]
+    assert align & ALIGN_HCENTER and painter.places["Value"][1] & ALIGN_RIGHT
+    assert middle == pytest.approx(table._widths[0] + table._widths[1] / 2.0), "the box is centred in its cell"
 
 
 @pytest.mark.parametrize("bold", [False, True])

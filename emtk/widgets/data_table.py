@@ -231,7 +231,7 @@ from ..keys import (
     mac_behaviors,
 )
 from ..layout import Fill
-from ..painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Painter, bold_font, fill_convex, regular_font
+from ..painter import ALIGN_CENTER, ALIGN_HCENTER, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_VCENTER, Painter, bold_font, fill_convex, regular_font
 from ..script_text import draw_script_text, script_width
 from ..style import fit_text
 from .basic import ScrollBar, TextInput
@@ -1520,8 +1520,11 @@ class DataTable:
                 mark = "▾" if self.descending else "▴"
             shown = column.shown_title()
             title = (f"{mark} {shown}" if right else f"{shown} {mark}") if mark else shown
+            side = ALIGN_RIGHT if right else ALIGN_LEFT
+            if not lines and self._has_check_boxes(column, order):
+                side = ALIGN_HCENTER        # over the boxes
             p.text(col_x + self.CELL_PAD_X, cursor, max(width - self.CELL_PAD_X * 2.0, 1.0), header_h,
-                   ALIGN_VCENTER | (ALIGN_RIGHT if right else ALIGN_LEFT),
+                   ALIGN_VCENTER | side,
                    fit_text(p, title, width - self.CELL_PAD_X * 2.0, bold=True), _style.TABLE_HEADER_TEXT,
                    bold=True)
             if position and lines:
@@ -1577,6 +1580,9 @@ class DataTable:
         if not order:
             return column.display == "bar"
         return _sort_key(self.value(order[0], column.key))[0] == 0
+
+    def _has_check_boxes(self, column: TableColumn, order: Sequence[int]) -> bool:
+        return bool(order) and isinstance(self.value(order[0], column.key), (bool, _np_bool()))
 
     def _draw_filter(self, p: Painter, x: float, y: float, w: float, h: float) -> None:
         field = self.filter.field
