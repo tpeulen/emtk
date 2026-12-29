@@ -65,7 +65,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from itertools import pairwise
-from typing import NamedTuple, Union
+from typing import Any, NamedTuple, Union
 
 from .. import boxes, style
 from ..i18n import tr
@@ -89,9 +89,9 @@ __all__ = [
     "MARK_SCALE",
     "NO_MATCH",
     "OVERLAP",
-    "PAD",
+    "PAD",  # noqa: F822 - read from the theme (__getattr__)
     "ROW_SCALE",
-    "SCROLLBAR_W",
+    "SCROLLBAR_W",  # noqa: F822 - read from the theme (__getattr__)
     "SEPARATOR_SCALE",
     "SPACING",
     "WHEEL_ROWS",
@@ -105,8 +105,10 @@ __all__ = [
     "filter_marks",
 ]
 
-#: Padding between a panel's edge and its contents, in pixels.
-PAD = 6.0
+def _pad() -> float:
+    """Padding between a panel's edge and its contents, in pixels: the theme's. ``PAD`` of this module."""
+    return style.METRICS["menu_padding"]
+
 
 #: Gap between two used columns of a row. The reference's ``ItemSpacing.x``.
 SPACING = 8.0
@@ -139,8 +141,10 @@ def _opaque_popup_bg() -> tuple[int, int, int, int]:
     """A :class:`Popup`'s fill: the style's popup colour, opaque."""
     return (*tuple(style.POPUP_BG)[:3], 255)
 
-#: Width of a scrolling popup's scrollbar, in logical pixels.
-SCROLLBAR_W = 10.0
+def _bar_width() -> float:
+    """Width of a scrolling popup's scrollbar: the theme's. ``SCROLLBAR_W`` of this module."""
+    return style.METRICS["scrollbar_size"]
+
 
 #: Rows one notch of the wheel scrolls a popup by.
 WHEEL_ROWS = 3
@@ -437,8 +441,8 @@ def _panel_metrics(
         if entry.shortcut:
             shortcut_w = max(shortcut_w, p.text_width(entry.shortcut))
     content = _columns_width(label_w + _icon_column(p, entries), shortcut_w, mark_w)
-    width = max(content, p.text_width(tr(title))) + 2.0 * PAD
-    height = title_h + 2.0 * PAD + sum(
+    width = max(content, p.text_width(tr(title))) + 2.0 * _pad()
+    height = title_h + 2.0 * _pad() + sum(
         row_h * SEPARATOR_SCALE if entry is None else row_h for entry in entries
     )
     return (width, height, row_h, title_h, shortcut_w)
@@ -479,7 +483,7 @@ def _lay_rows(
     _width, _height, row_h, title_h, shortcut_w = _panel_metrics(p, entries, title)
     icon_w = _icon_column(p, entries)
     rows: list[Row] = []
-    row_y = y + PAD + title_h
+    row_y = y + _pad() + title_h
     for entry in entries:
         if entry is None:
             rows.append((None, (x, row_y, w, row_h * SEPARATOR_SCALE)))
@@ -527,16 +531,16 @@ def _paint_panel(
     row_h = p.line_height() * ROW_SCALE
     title_h = row_h if title else 0.0
     if title:
-        p.text(x + PAD, y + PAD, max(w - 2.0 * PAD, 1.0), row_h,
+        p.text(x + _pad(), y + _pad(), max(w - 2.0 * _pad(), 1.0), row_h,
                ALIGN_VCENTER | ALIGN_LEFT,
-               style.fit_text(p, tr(title), w - 2.0 * PAD), style.VALUE, bold=True)
+               style.fit_text(p, tr(title), w - 2.0 * _pad()), style.VALUE, bold=True)
 
-    p.push_clip(x, y + PAD + title_h, w, max(h - 2.0 * PAD - title_h, 0.0))
+    p.push_clip(x, y + _pad() + title_h, w, max(h - 2.0 * _pad() - title_h, 0.0))
     try:
         for entry, rect in rows:
             if entry is None:
                 rule_y = rect[1] + rect[3] * 0.5
-                p.fill_rect(rect[0] + PAD, rule_y, max(rect[2] - 2.0 * PAD, 1.0),
+                p.fill_rect(rect[0] + _pad(), rule_y, max(rect[2] - 2.0 * _pad(), 1.0),
                             1.0, style.SEPARATOR)
                 continue
             entry.draw_row(p, *rect)
@@ -699,14 +703,14 @@ class MenuItem:
             _bar(p, x, y, w, h, style.MENU_ITEM_HOVERED)
 
         shortcut_w = self._shortcut_width(p)
-        mark_left = x + w - PAD - mark_w
+        mark_left = x + w - _pad() - mark_w
         shortcut_right = mark_left - SPACING
         room = self.label_room(p, w)
 
         colour = style.TEXT if self.enabled else style.TEXT_DISABLED
         label = self.display_label
         shown = style.fit_text(p, label, room)
-        left = x + PAD + _draw_icon(p, self.icon, self.column_icon_width, x + PAD, y, h, colour)
+        left = x + _pad() + _draw_icon(p, self.icon, self.column_icon_width, x + _pad(), y, h, colour)
         if self.marks and self.enabled:
             _draw_marked(p, left, y, room, h, shown, label, self.marks, colour)
         else:
@@ -727,7 +731,7 @@ class MenuItem:
 
     def label_room(self, p: Painter, w: float) -> float:
         """How wide the label may be drawn in a row *w* wide."""
-        room = w - 2.0 * PAD - p.line_height() * MARK_SCALE - SPACING - self.column_icon_width
+        room = w - 2.0 * _pad() - p.line_height() * MARK_SCALE - SPACING - self.column_icon_width
         shortcut_w = self._shortcut_width(p)
         if shortcut_w > 0.0:
             room -= shortcut_w + SPACING
@@ -973,23 +977,23 @@ class Menu:
             elif self.hovered and self.enabled:
                 boxes.row(p, x, y, w, h, style.HEADER_HOVERED)
             p.text(x, y, w, h, ALIGN_VCENTER | ALIGN_HCENTER,
-                   style.fit_text(p, self.display_label, w - 2.0 * PAD), colour)
+                   style.fit_text(p, self.display_label, w - 2.0 * _pad()), colour)
             return
 
         if self.open or (self.hovered and self.enabled):
             _bar(p, x, y, w, h, style.MENU_ITEM_HOVERED if self.hovered else style.HEADER)
         mark_w = p.line_height() * MARK_SCALE
-        left = x + PAD + _draw_icon(p, self.icon, self.column_icon_width, x + PAD, y, h, colour)
-        room = max(w - 2.0 * PAD - mark_w - SPACING - self.column_icon_width, 1.0)
+        left = x + _pad() + _draw_icon(p, self.icon, self.column_icon_width, x + _pad(), y, h, colour)
+        room = max(w - 2.0 * _pad() - mark_w - SPACING - self.column_icon_width, 1.0)
         p.text(left, y, room, h, ALIGN_VCENTER | ALIGN_LEFT,
                style.fit_text(p, self.display_label, room), colour)
         # "▸" and not ">": the baked atlas has this one, and it is the marker
         # the panel's inline menus already use.
-        p.text(x, y, max(w - PAD, 1.0), h, ALIGN_VCENTER | ALIGN_RIGHT, "▸", colour)
+        p.text(x, y, max(w - _pad(), 1.0), h, ALIGN_VCENTER | ALIGN_RIGHT, "▸", colour)
 
     def cut(self, p: Painter, w: float) -> bool:
         """Whether the label does not fit a row *w* wide."""
-        room = w - 2.0 * PAD - p.line_height() * MARK_SCALE - SPACING - self.column_icon_width
+        room = w - 2.0 * _pad() - p.line_height() * MARK_SCALE - SPACING - self.column_icon_width
         return p.text_width(self.display_label) > room + 0.5
 
     def draw_panel(
@@ -1016,7 +1020,7 @@ class Menu:
             # A submenu avoids its parent's *column*, overlapping it slightly so
             # the two panels read as nested rather than as one wide block.
             avoid = (row_x + OVERLAP, -_FAR, row_x + row_w - OVERLAP, _FAR)
-            ref = (row_x, row_y - PAD)
+            ref = (row_x, row_y - _pad())
         pos_x, pos_y, self.last_dir = best_popup_pos(
             ref, (width, height), (0.0, 0.0, view_w, view_h), avoid, self.last_dir
         )
@@ -1391,7 +1395,7 @@ class Popup:
 
     def _filter_h(self, row_h: float) -> float:
         """The height the filter field takes at the top, with its gap."""
-        return row_h + PAD * 0.5 if self.filterable else 0.0
+        return row_h + _pad() * 0.5 if self.filterable else 0.0
 
     def open_at(self, x: float | None = None, y: float | None = None) -> None:
         """Put the panel up at a point.
@@ -1540,7 +1544,7 @@ class Popup:
         height += self._filter_h(row_h)
         pan_h = min(height, h)
         if height > h + 0.5:
-            width += SCROLLBAR_W
+            width += _bar_width()
         pan_w = min(max(width, self.min_width), w)
         right, bottom = x + w, y + h
         if self.below is not None:
@@ -1590,11 +1594,11 @@ class Popup:
         head = title_h + self._filter_h(row_h)
         self._row_h = row_h
         self._panel = (pos_x, pos_y, width, height)
-        view = (pos_x, pos_y + PAD + head, width, max(height - 2.0 * PAD - head, 0.0))
+        view = (pos_x, pos_y + _pad() + head, width, max(height - 2.0 * _pad() - head, 0.0))
         self._view = view
-        content = nat_h - 2.0 * PAD - title_h
+        content = nat_h - 2.0 * _pad() - title_h
         self._max_scroll = max(content - view[3], 0.0)
-        bar_w = SCROLLBAR_W if self._max_scroll > 0.0 else 0.0
+        bar_w = _bar_width() if self._max_scroll > 0.0 else 0.0
         row_w = width - bar_w
         if self._reveal is not None:
             index, centre = self._reveal
@@ -1614,9 +1618,9 @@ class Popup:
         # form's text through its rows.
         boxes.popup(p, pos_x, pos_y, width, height, style.BORDER, _opaque_popup_bg())
         if self.title:
-            p.text(pos_x + PAD, pos_y + PAD, max(width - 2.0 * PAD, 1.0), row_h,
+            p.text(pos_x + _pad(), pos_y + _pad(), max(width - 2.0 * _pad(), 1.0), row_h,
                    ALIGN_VCENTER | ALIGN_LEFT,
-                   style.fit_text(p, tr(self.title), width - 2.0 * PAD), style.VALUE, bold=True)
+                   style.fit_text(p, tr(self.title), width - 2.0 * _pad()), style.VALUE, bold=True)
         p.push_clip(*view)
         try:
             for entry, rect in self._rows:
@@ -1624,19 +1628,19 @@ class Popup:
                     continue
                 if entry is None:
                     rule_y = rect[1] + rect[3] * 0.5
-                    p.fill_rect(rect[0] + PAD, rule_y, max(rect[2] - 2.0 * PAD, 1.0),
+                    p.fill_rect(rect[0] + _pad(), rule_y, max(rect[2] - 2.0 * _pad(), 1.0),
                                 1.0, style.SEPARATOR)
                     continue
                 entry.draw_row(p, *rect)
             if not entries:
-                p.text(pos_x + PAD, view[1], max(row_w - 2.0 * PAD, 1.0), row_h,
+                p.text(pos_x + _pad(), view[1], max(row_w - 2.0 * _pad(), 1.0), row_h,
                        ALIGN_VCENTER | ALIGN_LEFT, NO_MATCH, style.TEXT_DISABLED)
         finally:
             p.pop_clip()
         self._filter_rect = None
         if self.filterable:
-            self._draw_filter(p, pos_x + PAD, pos_y + PAD + title_h,
-                              max(width - 2.0 * PAD, 1.0), row_h)
+            self._draw_filter(p, pos_x + _pad(), pos_y + _pad() + title_h,
+                              max(width - 2.0 * _pad(), 1.0), row_h)
         self._draw_scrollbar(p, view, content)
 
         for entry, rect in self._rows:
@@ -1648,10 +1652,10 @@ class Popup:
         """The filter field: what is typed and a caret, or a dim placeholder."""
         self._filter_rect = (x, y, w, h)
         boxes.frame(p, x, y, w, h, style.FRAME_BG_ACTIVE, style.FRAME_BG)
-        room = max(w - 2.0 * PAD, 1.0)
+        room = max(w - 2.0 * _pad(), 1.0)
         if not self.query:
-            p.fill_rect(x + PAD, y + 3.0, 1.0, max(h - 6.0, 1.0), style.TEXT)
-            p.text(x + PAD + 2.0, y, room, h, ALIGN_VCENTER | ALIGN_LEFT,
+            p.fill_rect(x + _pad(), y + 3.0, 1.0, max(h - 6.0, 1.0), style.TEXT)
+            p.text(x + _pad() + 2.0, y, room, h, ALIGN_VCENTER | ALIGN_LEFT,
                    style.fit_text(p, FILTER_PLACEHOLDER, room), style.DIM)
             return
         field = self.filter_field
@@ -1660,7 +1664,7 @@ class Popup:
         while start < at and p.text_width(full[start:at]) > room - 2.0:
             start += 1
         text = full[start:]
-        left = x + PAD
+        left = x + _pad()
         self._filter_xs = [left - p.text_width(full[i:start]) if i < start
                            else left + p.text_width(full[start:i]) for i in range(len(full) + 1)]
         p.push_clip(x, y, w, h)
@@ -1701,13 +1705,13 @@ class Popup:
         self._bar = self._thumb = None
         if self._max_scroll <= 0.0 or view[3] <= 0.0:
             return
-        bar = (view[0] + view[2] - SCROLLBAR_W, view[1], SCROLLBAR_W, view[3])
+        bar = (view[0] + view[2] - _bar_width(), view[1], _bar_width(), view[3])
         self._bar = bar
         if len(style.SCROLLBAR_BG) < 4 or style.SCROLLBAR_BG[3] > 0:
             p.fill_rect(*bar, style.SCROLLBAR_BG)
         span = max(bar[3] * view[3] / max(content, 1.0), min(16.0, bar[3]))
         at = bar[1] + (bar[3] - span) * (self.scroll / self._max_scroll)
-        self._thumb = (bar[0] + 2.0, at, SCROLLBAR_W - 4.0, span)
+        self._thumb = (bar[0] + 2.0, at, _bar_width() - 4.0, span)
         grabbed = self._grab is not None
         hovered = self._pointer is not None and style.hit(*self._pointer, *self._thumb)
         colour = (style.SCROLLBAR_GRAB_ACTIVE if grabbed
@@ -1730,19 +1734,19 @@ class Popup:
         if not text:
             return
         self.tooltip = text
-        room = max(w - 2.0 * PAD, 1.0)
+        room = max(w - 2.0 * _pad(), 1.0)
         lines = _wrap(p, text, room)
         line_h = p.line_height()
-        tip_w = min(max(p.text_width(line) for line in lines) + 2.0 * PAD, w)
-        tip_h = line_h * len(lines) + PAD
-        tip_x = style.clamp(rect[0] + PAD, x, x + w - tip_w)
+        tip_w = min(max(p.text_width(line) for line in lines) + 2.0 * _pad(), w)
+        tip_h = line_h * len(lines) + _pad()
+        tip_x = style.clamp(rect[0] + _pad(), x, x + w - tip_w)
         tip_y = rect[1] + rect[3] + 2.0
         if tip_y + tip_h > y + h:
             tip_y = rect[1] - tip_h - 2.0
         tip_y = style.clamp(tip_y, y, y + h - tip_h)
         boxes.popup(p, tip_x, tip_y, tip_w, tip_h, style.BORDER, _opaque_popup_bg())
         for i, line in enumerate(lines):
-            p.text(tip_x + PAD, tip_y + PAD * 0.5 + i * line_h, tip_w - 2.0 * PAD, line_h,
+            p.text(tip_x + _pad(), tip_y + _pad() * 0.5 + i * line_h, tip_w - 2.0 * _pad(), line_h,
                    ALIGN_VCENTER | ALIGN_LEFT, line, style.TEXT)
 
     # ------------------------------------------------------------------ #
@@ -2022,8 +2026,12 @@ class PopupModal(Popup):
         return PopupPress(None, True, False)
 
 
-def __getattr__(name: str) -> tuple[int, int, int, int]:
-    """``_OPAQUE_POPUP_BG``, read live: the popup fill follows the current theme."""
+def __getattr__(name: str) -> Any:
+    """``PAD``, ``SCROLLBAR_W`` and ``_OPAQUE_POPUP_BG``, read live: they follow the current theme."""
+    if name == "PAD":
+        return _pad()
+    if name == "SCROLLBAR_W":
+        return _bar_width()
     if name == "_OPAQUE_POPUP_BG":
         return _opaque_popup_bg()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

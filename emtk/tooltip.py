@@ -32,17 +32,26 @@ from typing import Any, Optional
 
 from . import style as _style
 
-__all__ = ["CURSOR_OFFSET", "MARGIN", "PAD", "update", "place", "wrap"]
+__all__ = ["CURSOR_OFFSET", "MARGIN", "PAD", "update", "place", "wrap"]  # noqa: F822 - PAD is read from the theme
 
 #: Where the box sits from the pointer, so the cursor does not cover its first
 #: character (``TOOLTIP_DEFAULT_OFFSET_MOUSE``).
 CURSOR_OFFSET = (16.0, 10.0)
 #: Room kept between the box and the frame's edge.
 MARGIN = 4.0
-#: Padding inside the box.
-PAD = 6.0
 
 _STATE = "__tooltip__"
+
+
+def _pad() -> float:
+    """Padding inside the box: the theme's. ``PAD`` of this module."""
+    return _style.METRICS["tooltip_padding"]
+
+
+def __getattr__(name: str) -> float:
+    if name == "PAD":
+        return _pad()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def wrap(p, text: str, room: float) -> list[str]:
@@ -164,16 +173,16 @@ def draw(ctx, text: str) -> tuple[float, float, float, float]:
     style = ctx.style
     fx, fy, fw, fh = ctx.box
     room = min(float(getattr(style, "tooltip_max_width", 360.0)),
-               fw - 2.0 * (MARGIN + PAD))
+               fw - 2.0 * (MARGIN + _pad()))
     room = max(room, p.text_width("M") * 4.0)
     lines = wrap(p, text, room)
     line_h = p.line_height()
-    w = max((p.text_width(line) for line in lines), default=0.0) + 2.0 * PAD
+    w = max((p.text_width(line) for line in lines), default=0.0) + 2.0 * _pad()
     w = min(w, max(fw - 2.0 * MARGIN, 1.0))
     plot = getattr(ctx, "tooltip_plot", None)
     if plot is not None:
         w = min(max(w, 280.0), max(fw - 2.0 * MARGIN, 1.0))
-    h = line_h * len(lines) + PAD + (100.0 if plot is not None else 0.0)
+    h = line_h * len(lines) + _pad() + (100.0 if plot is not None else 0.0)
     x, y = place(tuple(ctx.io.mouse_pos), (w, h), ctx.box)
     background = tuple(style.color(Col.POPUP_BG))
     background = (*background[:3], 255)
@@ -181,10 +190,10 @@ def draw(ctx, text: str) -> tuple[float, float, float, float]:
     try:
         boxes.popup(p, x, y, w, h, tuple(style.color(Col.BORDER)), background)
         for i, line in enumerate(lines):
-            p.text(x + PAD, y + PAD * 0.5 + i * line_h, max(w - 2.0 * PAD, 1.0), line_h,
+            p.text(x + _pad(), y + _pad() * 0.5 + i * line_h, max(w - 2.0 * _pad(), 1.0), line_h,
                    ALIGN_LEFT | ALIGN_VCENTER, line, tuple(style.color(Col.TEXT)))
         if plot is not None:
-            draw_curve(p, plot, (x + PAD, y + line_h * len(lines) + PAD, w - 2 * PAD, 90.0))
+            draw_curve(p, plot, (x + _pad(), y + line_h * len(lines) + _pad(), w - 2 * _pad(), 90.0))
     finally:
         p.pop_clip()
     return (x, y, w, h)

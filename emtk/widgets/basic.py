@@ -240,16 +240,25 @@ class ScrollBar:
     Parameters
     ----------
     width : float, optional
-        How wide the bar draws.
+        How wide the bar draws; the theme's ``scrollbar_size`` when not given.
     """
 
-    def __init__(self, width: float = 7.0) -> None:
-        self.width = float(width)
+    def __init__(self, width: float | None = None) -> None:
+        self._width = width
         self.top = 0
         self.held = False
         self._box: tuple[float, float, float, float] | None = None
         self._total = 0
         self._visible = 1
+
+    @property
+    def width(self) -> float:
+        """How wide the bar draws, in pixels."""
+        return float(_style.METRICS["scrollbar_size"] if self._width is None else self._width)
+
+    @width.setter
+    def width(self, value: float) -> None:
+        self._width = value
 
     # ------------------------------------------------------------------ #
     def clamp(self, total: int, visible: int) -> int:

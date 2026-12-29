@@ -1372,9 +1372,9 @@ def _weight(section: dict) -> float:
 def _toggle_width(label: str) -> float:
     """What :func:`emtk.im_widgets.checkbox` takes: the box, and a label beside it."""
     style = _core.get_style()
-    box = _core.get_frame_height()
+    height = _core.get_frame_height()
     text = _w.calc_text_size(_visible(label))[0] if label else 0.0
-    return box + (style.item_inner_spacing[0] + text + 2.0 if text else 0.0)
+    return _w._mark_side(height) + 2.0 * style.item_inner_spacing[0] + text if text else height
 
 
 def _fixed_width(section: dict, model: Any = None) -> float:
@@ -2266,7 +2266,8 @@ def _fold(section: dict, state: FormState) -> bool:
     is_open = state.folds.get(title, not bool(section.get("collapsed", False)))
     ctx = _core.get_current_context()
     style = _core.get_style()
-    pad_y = max(style.frame_padding[1] - 1.0, 1.0)
+    pad_y = style.frame_padding[1] if _style.METRICS["panel_headers"] else \
+        max(style.frame_padding[1] - 1.0, 1.0)
     height = _core.get_text_line_height() + 2.0 * pad_y
     box = ctx.layout.row(height=height)
     hovered, held, pressed = ctx.button_behavior(box, ctx.get_id(f"##fold-{title}"))

@@ -104,9 +104,9 @@
     --row-rounding: 3px;
     --frame-border-size: 0px;
     --window-border-size: 1px;
-    --frame-padding: 6px 2.5px;
-    --item-spacing: 6px 3px;
-    --item-inner-spacing: 5px 3px;
+    --frame-padding: 5px 2.05px;
+    --item-spacing: 4px 1px;
+    --item-inner-spacing: 4px 1px;
     --window-shadow-size: 8px;
     --soft-shadow: true;
     --slider-fill: true;
@@ -114,6 +114,21 @@
     --accent-tint: 0px;
     --tab-underline: true;
     --panel-headers: true;
+    --touch-extra-padding: 0px 1px;
+    --indent: 14px;
+    --group-spacing: 3px;
+    --rule-padding: 2px;
+    --window-padding: 4px 3px;
+    --dock-padding: 4px;
+    --dock-gap: 3px;
+    --scrollbar-size: 8px;
+    --menu-padding: 4px;
+    --tooltip-padding: 5px;
+    --cell-padding: 3px 1px;
+    --plot-padding: 5px 4px;
+    --plot-label-padding: 4px 3px;
+    --legend-padding: 6px 6px;
+    --legend-inner-padding: 4px 3px;
 
     --primary: #94501e;
     --primary-hovered: #af5e24;

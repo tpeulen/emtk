@@ -447,6 +447,9 @@ class Style:
     frame_padding: tuple[float, float] = _metric("frame_padding")
     item_spacing: tuple[float, float] = _metric("item_spacing")
     item_inner_spacing: tuple[float, float] = _metric("item_inner_spacing")
+    #: ``TouchExtraPadding``: how far beyond its box a control is still hit. Where two controls
+    #: claim a place, the first one drawn has it.
+    touch_extra_padding: tuple[float, float] = _metric("touch_extra_padding")
     frame_rounding: float = _metric("frame_rounding")
     #: ``WindowRounding``: the corners of floating windows, menus and tooltips.
     window_rounding: float = _metric("window_rounding")
@@ -456,10 +459,9 @@ class Style:
     #: without one takes the theme's (:data:`emtk.style.METRICS`, :mod:`emtk.theme`).
     frame_border_size: float = _metric("frame_border_size")
     #: ``WindowPadding``: the room between the outline of a window and its content, left and
-    #: right, above and below. Zero, unlike the reference: the caller places a window and its
-    #: box is the content's. ``push_style_var("window_padding", (8.0, 6.0))`` before ``begin``
-    #: sets one window in. A menu bar still runs from edge to edge.
-    window_padding: tuple[float, float] = (0.0, 0.0)
+    #: right, above and below. ``push_style_var("window_padding", (0.0, 0.0))`` before ``begin``
+    #: gives the content of one window its whole box. A menu bar runs from edge to edge anyway.
+    window_padding: tuple[float, float] = _metric("window_padding")
     #: ``WindowBorderSize``: the outline of a window's box (1, as the reference).
     window_border_size: float = _metric("window_border_size")
     #: Offset of the shadow rectangle, in logical pixels.
@@ -1154,7 +1156,10 @@ class Context:
         ):
             return False
         disabled = bool(self.item_flags & ItemFlags.DISABLED)
-        if self.io.mouse_pos == (-1.0, -1.0) or not hit(*self.io.mouse_pos, *box):
+        out_x, out_y = self.style.touch_extra_padding if item_id is not None else (0.0, 0.0)
+        x, y, w, h = box
+        if self.io.mouse_pos == (-1.0, -1.0) or not hit(
+                *self.io.mouse_pos, x - out_x, y - out_y, w + 2.0 * out_x, h + 2.0 * out_y):
             return False
         if not self._overlaps_clip(box):
             return False
@@ -1693,7 +1698,8 @@ class Context:
 
         prev_content_h = float(state.get("content_height", box[3]))
         has_overflow = prev_content_h > box[3] + 1.0
-        scrollbar_w = 8.0 if has_overflow else 0.0
+        size = _style.METRICS["scrollbar_size"]
+        scrollbar_w = size if has_overflow else 0.0
 
         max_scroll = max(0.0, prev_content_h - box[3])
         scroll_y = float(state.get("scroll_y", 0.0))
@@ -1709,7 +1715,7 @@ class Context:
                 self.io.mouse_wheel = 0.0
 
         # Scrollbar interaction
-        bar_x = box[0] + box[2] - 8.0 - 2.0
+        bar_x = box[0] + box[2] - size
         bar_y = box[1] + 2.0
         bar_h = box[3] - 4.0
         if has_overflow and bar_h > 12.0:
@@ -1719,7 +1725,7 @@ class Context:
             if self.io.mouse_down[0]:
                 if not state.get("dragging", False):
                     # Check if mouse pressed on scrollbar track or thumb
-                    if (bar_x - 3.0 <= mx <= bar_x + 12.0 and bar_y <= my <= bar_y + bar_h):
+                    if (bar_x - 3.0 <= mx <= bar_x + size + 1.0 and bar_y <= my <= bar_y + bar_h):
                         state["dragging"] = True
                         curr_thumb_y = bar_y + (travel * (scroll_y / max_scroll) if max_scroll > 0 else 0.0)
                         if curr_thumb_y <= my <= curr_thumb_y + thumb_h:
@@ -1746,7 +1752,7 @@ class Context:
             # out of this child stays clickable at its hidden position.
             self.clip_rect = _intersect_rects(self.clip_rect, box)
 
-        child_w = max(1.0, box[2] - (scrollbar_w + 3.0 if has_overflow else 0.0))
+        child_w = max(1.0, box[2] - (scrollbar_w + 2.0 if has_overflow else 0.0))
         # The layout keeps the child's own height: content is laid out as if unscrolled and only
         # moved up. A height of ``box + scroll`` made an item that fills the room left (``avail``)
         # grow by the scroll every frame, and the scroll range with it.
@@ -1771,7 +1777,8 @@ class Context:
 
         # Render scrollbar if content overflows
         if is_scrollable and actual_content_h > box[3] + 1.0 and box[3] > 14.0:
-            bar_x = box[0] + box[2] - 8.0 - 2.0
+            size = _style.METRICS["scrollbar_size"]
+            bar_x = box[0] + box[2] - size
             bar_y = box[1] + 2.0
             bar_h = box[3] - 4.0
             thumb_h = max(18.0, bar_h * (box[3] / max(actual_content_h, 1.0)))
@@ -1782,14 +1789,14 @@ class Context:
 
             # Draw track background
             if _style.SCROLL_TRACK[3] > 0:
-                self.p.fill_rect(bar_x, bar_y, 8.0, bar_h, _style.SCROLL_TRACK)
+                self.p.fill_rect(bar_x, bar_y, size, bar_h, _style.SCROLL_TRACK)
 
             # Draw thumb
             mx, my = self.io.mouse_pos
             is_drag = state.get("dragging", False)
-            is_hover = (bar_x - 3.0 <= mx <= bar_x + 12.0 and thumb_y <= my <= thumb_y + thumb_h)
+            is_hover = (bar_x - 3.0 <= mx <= bar_x + size + 1.0 and thumb_y <= my <= thumb_y + thumb_h)
             thumb_col = _style.SCROLL_THUMB_HOT if (is_drag or is_hover) else _style.SCROLL_THUMB
-            boxes.fill(self.p, bar_x + 1.0, thumb_y, 6.0, thumb_h, thumb_col, "frame_rounding")
+            boxes.fill(self.p, bar_x + 1.0, thumb_y, size - 2.0, thumb_h, thumb_col, "frame_rounding")
 
         self.layout = layout
         self.layout.advance(box[2], box[3])

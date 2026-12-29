@@ -719,8 +719,8 @@ class DockWindow:
     anchor : str or None
         The edge or corner of the dock box a floating window is glued to.
     min_size : (float, float)
-    padding : float
-        Space between the frame and the content box.
+    padding : float, optional
+        Space between the frame and the content box; the theme's (``dock_padding``) when not given.
     tooltip : str
         What the window shows, on hovering its tab or title (before the move hint).
     accent : emtk.style.Accent, emtk.style.ThemedAccent or None
@@ -754,7 +754,7 @@ class DockWindow:
     core: bool = False
     anchor: Optional[str] = None
     min_size: Tuple[float, float] = (120.0, 60.0)
-    padding: float = 6.0
+    padding: Optional[float] = None
     scrollable: bool = True
     tooltip: str = ""
     accent: Optional[Any] = None
@@ -767,8 +767,8 @@ class DockWindow:
     title_button_rects: Dict[int, Rect] = field(default_factory=dict)
 
 
-#: The bar between two regions, logical pixels.
-SPLITTER = 4.0
+#: The pointer takes the bar between two regions (``dock_gap`` of the theme) also this far beside it.
+SPLITTER_REACH = 2.0
 #: A drop pad's side: this share of the region's shorter side, within bounds.
 PAD_FRACTION = 0.34
 PAD_MIN = 44.0
@@ -902,6 +902,16 @@ def _docked_look(style) -> Iterator[None]:
 _MISSING = object()
 
 
+def _slot_at(rects: Sequence[Tuple[str, Rect]], px: float, py: float) -> int:
+    """The place in a tab strip that (*px*, *py*) points at: 0 before the first tab of *rects*."""
+    above = [tab[1] for _k, tab in rects if tab[1] <= py]
+    row = max(above) if above else min((tab[1] for _k, tab in rects), default=py)
+    for i, (_k, tab) in enumerate(rects):
+        if tab[1] > row or (tab[1] == row and px < tab[0] + tab[2] / 2.0):
+            return i
+    return len(rects)
+
+
 def _hit(px: float, py: float, rect: Optional[Rect]) -> bool:
     if rect is None:
         return False
@@ -962,6 +972,10 @@ class DockManager:
         self.splitters: List[Tuple[Split, Rect, Rect]] = []
         self._tab_rects: Dict[str, List[Tuple[str, Rect]]] = {}
         self._tab_scroll: Dict[str, float] = {}
+        #: The tab each strip has scrolled to, with the strip's width at the time.
+        self._tab_scrolled_to: Dict[str, tuple] = {}
+        #: The height of each region's tab strip as drawn: one title height per row of tabs.
+        self._strip_heights: Dict[str, float] = {}
         self._defaults: Dict[str, dict] = {}
         self._saved: dict = {}
         self._drag: Optional[dict] = None
@@ -1085,6 +1099,7 @@ class DockManager:
             self._defaults[key]["dock"] = region
         self.region_boxes, self.splitters = {}, []
         self._tab_rects, self._tab_scroll = {}, {}
+        self._tab_scrolled_to, self._strip_heights = {}, {}
         self._default_layout_locked = True
         return True
 
@@ -1283,6 +1298,8 @@ class DockManager:
                     self.selected.pop(name, None)
                     self._tab_rects.pop(name, None)
                     self._tab_scroll.pop(name, None)
+                    self._tab_scrolled_to.pop(name, None)
+                    self._strip_heights.pop(name, None)
             self._dirty = True
             return True
         return False
@@ -1623,6 +1640,10 @@ class DockManager:
             rect = self.compute_layout(self.box)[0].get(region)
         return rect
 
+    def _tabs_height(self, region: str) -> float:
+        """The height of a region's tab strip: a title height for each row its tabs take."""
+        return max(self._strip_heights.get(region, 0.0), self._title_h)
+
     def _strip_height(self, minimized: Optional[bool] = None) -> float:
         if minimized is None:
             minimized = any(self.windows[k].minimized and self.windows[k].visible for k in self.z)
@@ -1639,7 +1660,7 @@ class DockManager:
         x, y, w, h = rect
         top = self._title_h
         if any(self.windows[k].visible for k in self.tabs.get(self.workspace, [])):
-            top += self._title_h
+            top += self._tabs_height(self.workspace)
         bottom = self._strip_height(minimized)
         return (x, y + top, w, max(h - top - bottom, self._title_h))
 
@@ -2053,15 +2074,16 @@ class DockManager:
             b = self._present(node.second, force)
             if a and b:
                 x, y, w, h = rect
-                span = (w if node.axis == "h" else h) - SPLITTER
+                gap = _style.METRICS["dock_gap"]
+                span = (w if node.axis == "h" else h) - gap
                 low = min(node.min_size, span / 2.0)
                 cut = round(min(max(span * node.ratio, low), span - low))
                 if node.axis == "h":
-                    one, two = (x, y, cut, h), (x + cut + SPLITTER, y, span - cut, h)
-                    bar = (x + cut, y, SPLITTER, h)
+                    one, two = (x, y, cut, h), (x + cut + gap, y, span - cut, h)
+                    bar = (x + cut, y, gap, h)
                 else:
-                    one, two = (x, y, w, cut), (x, y + cut + SPLITTER, w, span - cut)
-                    bar = (x, y + cut, w, SPLITTER)
+                    one, two = (x, y, w, cut), (x, y + cut + gap, w, span - cut)
+                    bar = (x, y + cut, w, gap)
                 bars.append((node, rect, bar))
                 walk(node.first, one)
                 walk(node.second, two)
@@ -2093,7 +2115,7 @@ class DockManager:
             btn = min(side * 0.65, 32.0)
             pad = (x + (w - btn) / 2.0, y + (h - btn) / 2.0, btn, btn)
             inner = self._inner_boxes.get(name, rect)
-            strip = (inner[0], inner[1], inner[2], self._title_h)
+            strip = (inner[0], inner[1], inner[2], self._tabs_height(name))
             targets[name] = (rect, pad, strip)
         return targets
 
@@ -2286,7 +2308,7 @@ class DockManager:
         elif kind == "split":
             split, rect = drag["split"], drag["rect"]
             x, y, w, h = rect
-            span = (w if split.axis == "h" else h) - SPLITTER
+            span = (w if split.axis == "h" else h) - _style.METRICS["dock_gap"]
             if span > 0:
                 at = (px - x if split.axis == "h" else py - y) - drag["grab"]
                 low = min(split.min_size, span / 2.0)
@@ -2352,7 +2374,8 @@ class DockManager:
             return
         x, y, w, _h = rect
         sx, sy = drag["start"]
-        off_strip = (py < y - UNDOCK_DISTANCE or py > y + self._title_h + UNDOCK_DISTANCE
+        off_strip = (py < y - UNDOCK_DISTANCE
+                     or py > y + self._tabs_height(region) + UNDOCK_DISTANCE
                      or px < x - UNDOCK_DISTANCE or px > x + w + UNDOCK_DISTANCE)
         if off_strip and win.movable:
             # Off the strip: the tab comes away as a floating window under
@@ -2374,11 +2397,7 @@ class DockManager:
         # Along the strip: reorder.
         keys = self.tabs[region]
         rects = self._tab_rects.get(region) or []
-        slot = len(rects)
-        for i, (_k, tab) in enumerate(rects):
-            if px < tab[0] + tab[2] / 2.0:
-                slot = i
-                break
+        slot = _slot_at(rects, px, py)
         current = keys.index(key)
         if slot > current:
             slot -= 1
@@ -2403,8 +2422,7 @@ class DockManager:
             strip = self.drop_targets().get(region_name, (None, None, None))[2]
             if strip and _hit(px, py, strip):
                 rects = self._tab_rects.get(region_name) or []
-                index = next((i for i, (_k, tab) in enumerate(rects)
-                              if px < tab[0] + tab[2] / 2.0), None)
+                index = _slot_at(rects, px, py)
             self.dock(key, region_name, index)
         elif zone in ("left", "right", "top", "bottom"):
             new_r = self.split_region(region_name, zone)
@@ -2484,7 +2502,6 @@ class DockManager:
         submitted.append(area)
         if self.region_boxes and _style.METRICS["area_rounding"] > 0.0:
             ctx.p.fill_rect(*self.box, _style.AREA_GAP)
-        self._draw_splitters(ctx)
         if not self.region_boxes and not any(win.visible for win in self.windows.values()):
             if self._mouse_item(ctx, self.box, self._id("empty", self.name)) and io.mouse_clicked[1]:
                 self._open_context(ctx, "empty", None)
@@ -2502,6 +2519,7 @@ class DockManager:
                 self._inner_boxes[region] = rect
                 self._draw_region(ctx, region, rect)
             ctx.end()
+        self._draw_splitters(ctx, submitted)
 
         shown = [k for k in self.z if self.windows[k].visible and not self.windows[k].minimized]
         front = shown[-1] if shown else None
@@ -2620,12 +2638,20 @@ class DockManager:
         with _core._mouse_only(ctx):
             return ctx.item_add(rect, item)
 
-    def _draw_splitters(self, ctx) -> None:
+    def _draw_splitters(self, ctx, submitted: List[str]) -> None:
+        """The bars between the regions, each in a window of its own over the edges of its regions:
+        a bar as narrow as the theme draws it is taken from beside it too."""
         io = ctx.io
-        draw = ctx.draw
         for split, rect, bar in self.splitters:
             item = self._id("split", split.name)
-            hovered = self._mouse_item(ctx, bar, item)
+            x, y, w, h = bar
+            reach = (x - SPLITTER_REACH, y, w + 2.0 * SPLITTER_REACH, h) if split.axis == "h" else \
+                (x, y - SPLITTER_REACH, w, h + 2.0 * SPLITTER_REACH)
+            name = f"##{self.name}.bar.{split.name}"
+            with _docked_look(ctx.style):
+                ctx.begin(name, reach, WindowFlags.NO_BACKGROUND)
+            submitted.append(name)
+            hovered = self._mouse_item(ctx, reach, item)
             if hovered and io.mouse_clicked[0] and self._drag is None:
                 x, y = rect[0], rect[1]
                 grab = (io.mouse_pos[0] - bar[0]) if split.axis == "h" else (io.mouse_pos[1] - bar[1])
@@ -2637,10 +2663,14 @@ class DockManager:
                 colour = ctx.style.color(_core.Col.SEPARATOR_ACTIVE if active
                                          else _core.Col.SEPARATOR_HOVERED)
                 x, y, w, h = bar
-                draw.add_rect_filled((x, y), (x + w, y + h), colour)
+                ctx.draw.add_rect_filled((x, y), (x + w, y + h), colour)
+            ctx.end()
 
-    #: The narrowest a tab is squeezed to before the strip scrolls instead.
-    MIN_TAB_W = 32.0
+    #: The most rows of tabs one strip takes, and the most of the panel's height they cover.
+    MAX_TAB_ROWS = 3
+    MAX_TAB_SHARE = 0.4
+    #: The least room left and right of a title before the tabs go on a further row.
+    MIN_TAB_PAD = 3.0
 
     def _draw_region(self, ctx, region: str, rect: Rect) -> None:
         io = ctx.io
@@ -2691,51 +2721,69 @@ class DockManager:
 
         from .i18n import tr
 
+        # A title is never cut while there is another way: the covered tabs give up their close box
+        # (such a panel closes from its context menu, or once shown), then every tab some of the room
+        # beside its title, then the tabs go on in a further row. What is left scrolls: a panel too
+        # low for the rows.
         close_size = th
-        tab_spacing = 1.0 + max(len(shown) - 1, 0) * 2.0
-        available_w = max(right - x - tab_spacing, 0.0)
-        # Every closable tab carries its own close box while the strip has room. When it does not,
-        # the covered tabs give theirs up before any title is cut: the shown tab keeps its box, and a
-        # covered panel still closes from its context menu (or once shown). A box per tab is not
-        # worth a strip of "Symbo…" titles.
-        with_close = {k for k in shown if self.windows[k].closable}
+        closable = {k for k in shown if self.windows[k].closable}
+        texts = [ctx.p.text_width(tr(self.windows[k].title)) for k in shown]
+        strip_room = max(right - x, 0.0)
+        spacing = 1.0 + max(len(shown) - 1, 0) * 2.0
 
         def _widths(closing):
-            return [
-                ctx.p.text_width(tr(self.windows[k].title))
-                + pad_x * 2.0
-                + (close_size if k in closing else 0.0)
-                for k in shown
-            ]
+            return [text + pad_x * 2.0 + (close_size if k in closing else 0.0)
+                    for k, text in zip(shown, texts)]
 
+        with_close = closable
         tab_widths = _widths(with_close)
-        if sum(tab_widths) > available_w:
-            with_close &= {top}
-            tab_widths = _widths(with_close)
-        # Tabs too wide for the strip first give way: the longest titles end in an ellipsis, down to a
-        # floor, and only what still does not fit scrolls. A tab cut mid-letter at the strip's edge looks
-        # like a label that is lost.
-        tab_cap = _style.tab_cap(tab_widths, available_w, self.MIN_TAB_W)
-        tab_widths = [min(w, tab_cap) for w in tab_widths]
-        total_tw = sum(tab_widths) + tab_spacing
+        rows = [0] * len(shown)
+        if sum(tab_widths) + spacing > strip_room and len(shown) > 1:
+            # Room for one close box, whichever tab is shown: the strip does not change its rows
+            # when another tab is picked.
+            one = close_size if closable else 0.0
+            pad = (strip_room - spacing - sum(texts) - one) / (2.0 * len(shown))
+            if pad >= self.MIN_TAB_PAD:
+                pad_x = min(pad_x, pad)
+                with_close = closable & {top}
+                tab_widths = _widths(with_close)
+            else:
+                rows = self._tab_rows(tab_widths, strip_room, w - 2.0, h)
+        row_count = max(rows, default=0) + 1
+        strip_h = th * row_count
+        self._strip_heights[region] = strip_h
+        if row_count > 1:
+            ctx.p.fill_rect(x, y + th, w, strip_h - th, style.color(_core.Col.TITLE_BG))
+            tab_widths = [min(wanted, (strip_room if row == 0 else w - 2.0) - 1.0)
+                          for wanted, row in zip(tab_widths, rows)]
+        total_tw = sum(tab_widths) + spacing
 
         if region not in self._tab_scroll:
             self._tab_scroll[region] = 0.0
 
-        strip_room = max(right - x, 0.0)
-        if total_tw > strip_room and len(shown) > 1:
+        if row_count == 1 and total_tw > strip_room + 0.5 and len(shown) > 1:
             arrow_w = th
             buttons_w = arrow_w * 2.0
             scroll_right_rect = (right - arrow_w, y, arrow_w, th)
             scroll_left_rect = (right - buttons_w, y, arrow_w, th)
             right -= buttons_w + 2.0
             strip_room = max(right - x, 0.0)
-            max_scroll = max(total_tw - strip_room, 0.0)
+            tab_widths = [min(wanted, max(strip_room - 2.0, 0.0)) for wanted in tab_widths]
+            max_scroll = max(sum(tab_widths) + spacing - strip_room, 0.0)
+            if self._tab_scrolled_to.get(region) != (top, strip_room):
+                # Another tab is shown, or the strip has another width: bring that tab into view.
+                self._tab_scrolled_to[region] = (top, strip_room)
+                at = shown.index(top) if top in shown else 0
+                left = sum(tab_widths[:at]) + 2.0 * at
+                self._tab_scroll[region] = min(
+                    max(self._tab_scroll[region], left + tab_widths[at] + 2.0 - strip_room), left)
 
-            if self._button(ctx, scroll_left_rect, self._id("scroll_left", region), "◀"):
+            if self._button(ctx, scroll_left_rect, self._id("scroll_left", region), "◀",
+                            tooltip=tr("Show the tabs further left.", domain="emtk")):
                 self._tab_scroll[region] = max(0.0, self._tab_scroll[region] - 60.0)
                 self._changed()
-            if self._button(ctx, scroll_right_rect, self._id("scroll_right", region), "▶"):
+            if self._button(ctx, scroll_right_rect, self._id("scroll_right", region), "▶",
+                            tooltip=tr("Show the tabs further right.", domain="emtk")):
                 self._tab_scroll[region] = min(max_scroll, self._tab_scroll[region] + 60.0)
                 self._changed()
 
@@ -2745,9 +2793,14 @@ class DockManager:
 
         rects: List[Tuple[str, Rect]] = []
         cursor = x + 1.0 - self._tab_scroll[region]
+        row = 0
         ctx.p.push_clip(x, y, max(right - x, 0.0), th)
-        for key, wanted in zip(shown, tab_widths):
+        for key, wanted, tab_row in zip(shown, tab_widths, rows):
             win = self.windows[key]
+            if tab_row != row:
+                row, cursor = tab_row, x + 1.0
+                ctx.p.pop_clip()
+                ctx.p.push_clip(x, y + row * th, w, th)
 
             title = tr(win.title)
             has_close = key in with_close
@@ -2759,7 +2812,7 @@ class DockManager:
                 from .style import fit_text  # noqa: PLC0415
 
                 shown_title = fit_text(ctx.p, title, max(wanted - extra_w, 0.0))
-            tab = (cursor, y + 1.0, tw, th - 1.0)
+            tab = (cursor, y + row * th + 1.0, tw, th - 1.0)
             rects.append((key, tab))
 
             tab_hit_w = tab[2] - (close_size if has_close else 0.0)
@@ -2795,7 +2848,7 @@ class DockManager:
             draw.add_text((tab[0] + pad_x, tab[1] + (tab[3] - text_h) / 2.0), ink,
                           shown_title)
             if has_close:
-                cb_rect = (tab[0] + tab[2] - close_size, y, close_size, th)
+                cb_rect = (tab[0] + tab[2] - close_size, y + row * th, close_size, th)
                 if self._button(ctx, cb_rect, self._id("close_tab", key), "×"):
                     win.visible = False
                     self._changed()
@@ -2803,7 +2856,7 @@ class DockManager:
         ctx.p.pop_clip()
         self._tab_rects[region] = rects
         # The rest of the strip drags the tab on top, as its title bar would.
-        rest = (cursor, y, max(right - cursor, 0.0), th)
+        rest = (cursor, y + row * th, max((right if row == 0 else x + w) - cursor, 0.0), th)
         if rest[2] > 0:
             item = self._id("strip", region)
             hovered = self._mouse_item(ctx, rest, item)
@@ -2814,11 +2867,12 @@ class DockManager:
                               "start": tuple(io.mouse_pos), "grab_x": 40.0}
                 ctx.set_active_id(item)
         top_accent = resolve(top_win.accent, style) if top_win is not None else None
+        below = y + strip_h
         if top_accent is not None and _style.METRICS["accent_tint"] > 0.0:
-            draw.add_rect_filled((x, y + th - ACCENT_STRIPE / 2.0),
-                                 (x + w, y + th + ACCENT_STRIPE / 2.0), top_accent.fill)
+            draw.add_rect_filled((x, below - ACCENT_STRIPE / 2.0),
+                                 (x + w, below + ACCENT_STRIPE / 2.0), top_accent.fill)
         else:
-            draw.add_line((x, y + th), (x + w, y + th), style.color(_core.Col.TAB_SELECTED))
+            draw.add_line((x, below), (x + w, below), style.color(_core.Col.TAB_SELECTED))
 
         for key in self.tabs[region]:
             if key != top:
@@ -2826,7 +2880,36 @@ class DockManager:
         if top_win is None or not top_win.visible:
             return
         top_win.frame = rect
-        self._draw_content(ctx, top_win, (x, y + th, w, h - th))
+        self._draw_content(ctx, top_win, (x, y + strip_h, w, h - strip_h))
+
+    def _tab_rows(self, widths: List[float], first: float, room: float, height: float) -> List[int]:
+        """The row of each tab of a strip that is too narrow for one row.
+
+        The tabs keep their order and fill each row before the next begins. Every tab is in row 0
+        when they need more rows than :attr:`MAX_TAB_ROWS`, or more of the panel's *height* than
+        :attr:`MAX_TAB_SHARE`: the strip then scrolls.
+
+        Parameters
+        ----------
+        widths : list of float
+            The width of every tab.
+        first : float
+            The room of the first row; the panel's own buttons stand beside it.
+        room : float
+            The room of the other rows.
+        height : float
+            The height of the panel, its strip included.
+        """
+        rows: List[int] = []
+        row, used = 0, 1.0
+        for width in widths:
+            limit = first if row == 0 else room
+            if used > 1.0 and used + width > limit:
+                row, used = row + 1, 1.0
+            rows.append(row)
+            used += width + 2.0
+        most = min(self.MAX_TAB_ROWS, int(self.MAX_TAB_SHARE * height / self._title_h))
+        return rows if row < most else [0] * len(widths)
 
     def _draw_workspace(self, ctx, region: str, rect: Rect) -> None:
         """The workspace region: its tool bar, its tabs and content, and its minimized strip."""
@@ -3239,7 +3322,7 @@ class DockManager:
 
     def _draw_content(self, ctx, win: DockWindow, body: Rect) -> None:
         x, y, w, h = body
-        p = win.padding
+        p = _style.METRICS["dock_padding"] if win.padding is None else win.padding
         content = (x + p, y + p, max(w - 2.0 * p, 1.0), max(h - 2.0 * p, 1.0))
         win.content = content
         # Keyed by the window, not by where the content box is: a box that moves by a pixel (a

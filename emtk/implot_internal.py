@@ -670,8 +670,16 @@ def as_spec(spec) -> PlotSpec:
     return PlotSpec(*spec)
 
 
+#: The measures of a plot that are the theme's: attribute -> entry of :data:`emtk.style.METRICS`.
+STYLE_MEASURES = {
+    "plot_padding": "plot_padding", "label_padding": "plot_label_padding",
+    "legend_padding": "legend_padding", "legend_inner_padding": "legend_inner_padding",
+}
+
+
 class PlotStyle:
-    """``ImPlotStyle``. Colours are ``None`` (auto) until set."""
+    """``ImPlotStyle``. Colours are ``None`` (auto) until set; the room round a plot and its legend
+    starts as the theme has it."""
 
     def __init__(self) -> None:
         self.plot_default_size = (400.0, 300.0)
@@ -684,10 +692,8 @@ class PlotStyle:
         self.minor_tick_size = (1.0, 1.0)
         self.major_grid_size = (1.0, 1.0)
         self.minor_grid_size = (1.0, 1.0)
-        self.plot_padding = (10.0, 10.0)
-        self.label_padding = (5.0, 5.0)
-        self.legend_padding = (10.0, 10.0)
-        self.legend_inner_padding = (5.0, 5.0)
+        for name, measure in STYLE_MEASURES.items():
+            setattr(self, name, _style.METRICS[measure])
         self.legend_spacing = (5.0, 0.0)
         self.mouse_pos_padding = (10.0, 10.0)
         self.annotation_padding = (2.0, 2.0)

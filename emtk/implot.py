@@ -1447,7 +1447,7 @@ def _render_legend(items, outer, pad, flags_owner_no_legend: bool, menus_allowed
     labels, size = _legend_box(items, outer)
     line = I.text_line_height()
     if (not has_flag(legend.flags, I.LEGEND_FLAGS_OUTSIDE)
-            and (outer[2] - outer[0] < 4.0 * line or outer[3] - outer[1] < 3.0 * line)):
+            and (outer[2] - outer[0] < 5.0 * line or outer[3] - outer[1] < 4.0 * line)):
         # nothing but the legend would be left of the plot
         legend.hovered = legend.held = False
         return False

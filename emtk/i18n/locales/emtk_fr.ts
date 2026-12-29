@@ -179,6 +179,16 @@
             <translation>Réduire ou développer ce panneau.</translation>
         </message>
         <message>
+            <location filename="emtk/docking.py" line="1" />
+            <source>Show the tabs further left.</source>
+            <translation>Afficher les onglets plus à gauche.</translation>
+        </message>
+        <message>
+            <location filename="emtk/docking.py" line="1" />
+            <source>Show the tabs further right.</source>
+            <translation>Afficher les onglets plus à droite.</translation>
+        </message>
+        <message>
             <location filename="emtk/im_widgets.py" line="2742" />
             <location filename="emtk/im_widgets.py" line="2747" />
             <source>Color</source>

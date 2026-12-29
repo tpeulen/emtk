@@ -354,7 +354,9 @@
     "bases": [],
     "decorators": [],
     "members": {
-     "MIN_TAB_W": "attribute",
+     "MAX_TAB_ROWS": "attribute",
+     "MAX_TAB_SHARE": "attribute",
+     "MIN_TAB_PAD": "attribute",
      "__init__": "def(self, layout=None, store=None, on_change=None, snapping=True, name='dock')",
      "active_tab": "def(self, region)",
      "add_window": "def(self, key, title='', draw=None, dock=None, box=None, **options)",
@@ -1651,6 +1653,7 @@
      "tooltip_delay": "field=",
      "tooltip_grace": "field=",
      "tooltip_max_width": "field=",
+     "touch_extra_padding": "field=",
      "window_border_size": "field=",
      "window_padding": "field=",
      "window_rounding": "field=",
@@ -2471,6 +2474,7 @@
    "STAIRS_FLAGS_SHADED": "value",
    "STEMS_FLAGS_HORIZONTAL": "value",
    "STEMS_FLAGS_NONE": "value",
+   "STYLE_MEASURES": "value",
    "STYLE_VAR_ANNOTATION_PADDING": "value",
    "STYLE_VAR_ATTRS": "value",
    "STYLE_VAR_DIGITAL_PADDING": "value",
@@ -2795,6 +2799,7 @@
      "indent_spacing": "field=",
      "item_spacing_x": "field=",
      "item_spacing_y": "field=",
+     "separator_padding": "field=",
      "separator_size": "field="
     }
    }
@@ -4047,7 +4052,7 @@
   "emtk.tooltip": {
    "CURSOR_OFFSET": "value",
    "MARGIN": "value",
-   "PAD": "value",
+   "PAD": "dynamic",
    "place": "def(pointer, size, frame)",
    "update": "def(ctx)",
    "wrap": "def(p, text, room)"
@@ -4418,7 +4423,7 @@
     "bases": [],
     "decorators": [],
     "members": {
-     "__init__": "def(self, width=7.0)",
+     "__init__": "def(self, width=None)",
      "clamp": "def(self, total, visible)",
      "drag": "def(self, y)",
      "drag_to": "def(self, y)",
@@ -4427,7 +4432,9 @@
      "needed": "def(self)",
      "press": "def(self, x, y)",
      "release": "def(self)",
-     "scroll": "def(self, rows)"
+     "scroll": "def(self, rows)",
+     "width": "@property def(self)",
+     "width.setter": "@width.setter def(self, value)"
     }
    },
    "Separator": {
@@ -4896,6 +4903,8 @@
      "COLLAPSE_HYSTERESIS": "attribute",
      "COLLAPSE_SLACK": "attribute",
      "DRAG_THRESHOLD": "attribute",
+     "FILTER_GAP": "attribute",
+     "FILTER_SCALE": "attribute",
      "FLEX_MIN": "attribute",
      "ICON_SLOT": "attribute",
      "TREE_INDENT": "attribute",
@@ -5512,7 +5521,7 @@
    },
    "NO_MATCH": "value",
    "OVERLAP": "value",
-   "PAD": "value",
+   "PAD": "dynamic",
    "Popup": {
     "bases": [],
     "decorators": [],
@@ -5564,7 +5573,7 @@
     }
    },
    "ROW_SCALE": "value",
-   "SCROLLBAR_W": "value",
+   "SCROLLBAR_W": "dynamic",
    "SEPARATOR_SCALE": "value",
    "SPACING": "value",
    "WHEEL_ROWS": "value",
@@ -6650,6 +6659,6 @@
    }
   }
  },
- "sha256": "b13aab29a414634eb0b4bbf8d9f8213cf2ceee36c481a11ef3b1c46eb71f3c7c",
+ "sha256": "f7bcaced80fca741384121678218e6e0500c6f725301f750d5563d747d4e1da1",
  "version": "0.1.63"
 }

@@ -122,12 +122,14 @@ class LayoutStyle:
         kept because the horizontal half is what ``indent_spacing`` derives
         from. :data:`FRAME_PADDING` (the reference's is ``(4, 3)``).
     indent_spacing : float or None
-        How far :meth:`Layout.indent` moves the left margin. ``None`` derives
-        it as ``line_height + frame_padding_x * 2``, which is what the
-        reference's ``IndentSpacing = 21`` is documented to be.
+        How far :meth:`Layout.indent` moves the left margin. ``None`` takes the
+        theme's; where that is zero, ``line_height + frame_padding_x * 2``, which is
+        what the reference's ``IndentSpacing = 21`` is documented to be.
     separator_size : float
         Thickness of the rule :meth:`Layout.separator` reserves room for. The
         reference's ``SeparatorSize = 1``.
+    separator_padding : float
+        The room above and below that rule, besides the spacing of the lines.
     """
 
     item_spacing_x: float = field(default_factory=lambda: _style.METRICS["item_spacing"][0])
@@ -136,6 +138,7 @@ class LayoutStyle:
     frame_padding_y: float = field(default_factory=lambda: _style.METRICS["frame_padding"][1])
     indent_spacing: float | None = None
     separator_size: float = 1.0
+    separator_padding: float = field(default_factory=lambda: _style.METRICS["rule_padding"])
 
 
 @dataclass
@@ -226,7 +229,7 @@ class Layout:
         self.line_h = float(p.line_height())
         self.row_height = self.line_h + self.style.frame_padding_y * 2.0
         self.indent_step = (
-            self.line_h + self.style.frame_padding_x * 2.0
+            _style.METRICS["indent"] or self.line_h + self.style.frame_padding_x * 2.0
             if self.style.indent_spacing is None
             else float(self.style.indent_spacing)
         )
@@ -455,8 +458,9 @@ class Layout:
         return box
 
     def spacing(self) -> None:
-        """Leave one item-spacing gap. The reference's ``Spacing()`` -- ``ItemSize(0, 0)``."""
-        self.advance(0.0, 0.0)
+        """Leave a gap between two groups of rows: ``group_spacing`` of the theme and the spacing of
+        the rows. The reference's ``Spacing()`` -- ``ItemSize(0, 0)``."""
+        self.advance(0.0, _style.METRICS["group_spacing"])
 
     def dummy(self, w: float, h: float) -> Rect:
         """Reserve a rectangle without drawing in it. The reference's ``Dummy()``.
@@ -519,8 +523,10 @@ class Layout:
         That is ported as-is: a rule does not widen the panel that contains it.
         """
         rule = self.style.separator_size if thickness is None else float(thickness)
-        box = (self._cursor_x, self._cursor_y, max(self._work_right() - self._cursor_x, 0.0), rule)
-        self.advance(0.0, rule)
+        above = self.style.separator_padding
+        box = (self._cursor_x, self._cursor_y + above,
+               max(self._work_right() - self._cursor_x, 0.0), rule)
+        self.advance(0.0, rule + 2.0 * above)
         self._last_item = box
         self._line_item = box
         return box

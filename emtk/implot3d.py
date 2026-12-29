@@ -57,7 +57,8 @@ from . import painter as _painter
 from . import style as _style
 from .painter import ALIGN_CENTER, ALIGN_LEFT, ALIGN_VCENTER
 from .i18n import mark
-from .implot_internal import KEPT_IDLE, SERIES_COLOURS, Pool, exponent_text, idle_first
+from .implot_internal import (KEPT_IDLE, SERIES_COLOURS, STYLE_MEASURES, Pool, exponent_text,
+                              idle_first)
 
 IMPLOT3D_VERSION = "0.5 WIP"
 IMPLOT3D_VERSION_NUM = 500
@@ -729,11 +730,14 @@ _STYLE_CPP.update({"Colors": "colors", "Colormap": "colormap"})
 
 class Style:
     """``ImPlot3DStyle``. Colours are ``ImVec4`` float tuples, as the reference
-    keeps them, so ``IMPLOT3D_AUTO_COL`` can mean "take it from the ImGui style"."""
+    keeps them, so ``IMPLOT3D_AUTO_COL`` can mean "take it from the ImGui style". The room round
+    a plot and its legend starts as the theme has it."""
 
     def __init__(self) -> None:
         for name, _cpp, default in _STYLE_FIELDS:
             setattr(self, name, default)
+        for name, measure in STYLE_MEASURES.items():
+            setattr(self, name, _style.METRICS[measure])
         self.colors = [IMPLOT3D_AUTO_COL] * COL_COUNT
         style_colors_auto(self)
         self.colormap = COLORMAP_CLEAR

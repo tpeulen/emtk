@@ -395,8 +395,9 @@ def draw_chat_transcript(
     im.end_child()
 
 
-#: Height of the Send / Stop / Clear row under the input box.
-_BAR_BUTTONS_H = 26.0
+def _bar_buttons_h() -> float:
+    """Height of the Send / Stop / Clear row under the input box: that of every other button."""
+    return im.get_frame_height()
 
 
 def _input_lines(input_height: float) -> int:
@@ -421,7 +422,7 @@ def chat_input_bar_height(
     box_h = im.input_text_wrapped_height(
         prompt_text, width, min_lines=_input_lines(input_height), max_lines=max_lines
     )
-    return box_h + 2.0 + _BAR_BUTTONS_H + 2.0 * im.get_style().item_spacing[1]
+    return box_h + 2.0 + _bar_buttons_h() + 2.0 * im.get_style().item_spacing[1]
 
 
 def draw_chat_input_bar(
@@ -490,7 +491,7 @@ def draw_chat_input_bar(
     im.dummy(0.0, 2.0)
 
     if is_generating:
-        if im.button("■ " + tr("Stop", domain="emtk"), (80.0, _BAR_BUTTONS_H), role="stop"):
+        if im.button("■ " + tr("Stop", domain="emtk"), (80.0, _bar_buttons_h()), role="stop"):
             if on_cancel:
                 on_cancel()
         im.set_item_tooltip(tr("Stop the current assistant response.", domain="emtk"))
@@ -498,7 +499,7 @@ def draw_chat_input_bar(
     if accepts:
         label = send_label or tr("Send", domain="emtk")
         im.begin_disabled(not can_send)
-        if im.button("▶ " + label + "##chat_send", (90.0, _BAR_BUTTONS_H), role="start"):
+        if im.button("▶ " + label + "##chat_send", (90.0, _bar_buttons_h()), role="start"):
             send()
         im.end_disabled()
         im.set_item_tooltip(
@@ -507,7 +508,7 @@ def draw_chat_input_bar(
             else tr("Write a message before sending.", domain="emtk")
         )
         im.same_line()
-    if im.button(tr("Clear", domain="emtk"), (70.0, _BAR_BUTTONS_H)):
+    if im.button(tr("Clear", domain="emtk"), (70.0, _bar_buttons_h())):
         if on_clear:
             on_clear()
     im.set_item_tooltip(tr("Clear the conversation history.", domain="emtk"))

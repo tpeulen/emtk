@@ -653,6 +653,9 @@ class DataTable:
     WHEEL_ROWS = 3
     #: Horizontal padding inside each cell.
     CELL_PAD_X = 3.0
+    #: The height of the filter box in line heights, and the room below it.
+    FILTER_SCALE = 1.4
+    FILTER_GAP = 1.0
     #: Indent per tree level, and the room of the disclosure triangle.
     TREE_INDENT = 12.0
     #: Room for a column's ``icon_key`` pictogram and its gap, in line heights.
@@ -1326,7 +1329,7 @@ class DataTable:
         """Height that shows the header, every row without scrolling and the note of a selected row,
         for a *line* height. It is the same whether a row is selected or not."""
         rows = max(len(self.order()), 1)
-        filter_h = line * 1.5 + 4.0 if self.show_filter else 0.0
+        filter_h = line * self.FILTER_SCALE + self.FILTER_GAP if self.show_filter else 0.0
         status_h = line * 1.2 if self.show_status else 0.0
         return (filter_h + line * 1.25 + rows * line * self.row_scale + self._note_height(line)
                 + status_h + 4.0)
@@ -1448,7 +1451,7 @@ class DataTable:
         """
         line = p.line_height()
         self._row_h = row_h = line * self.row_scale
-        filter_h = line * 1.5 + 4.0 if self.show_filter else 0.0
+        filter_h = line * self.FILTER_SCALE + self.FILTER_GAP if self.show_filter else 0.0
         header_h = line * 1.25
         note = ""
         index = self.selected_index()
@@ -1469,10 +1472,10 @@ class DataTable:
             pin = max(min(self.visible_top - y, body_h - row_h), 0.0)
         cursor = y + pin
         if self.show_filter:
-            box_h = line * 1.5
+            box_h = line * self.FILTER_SCALE
             self._filter_box = (x, cursor, w, box_h)
             self._draw_filter(p, x, cursor, w, box_h)
-            cursor += box_h + 4.0
+            cursor += box_h + self.FILTER_GAP
         else:
             self._filter_box = None
         self._visible = max(int(body_h // row_h), 1)

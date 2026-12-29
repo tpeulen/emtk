@@ -10,6 +10,13 @@ What a program that uses emtk gains or has to know, newest version first.
   greys, round corners, sections as cards, one blue, soft shadows, quiet tabs, text in Inter, which comes with emtk.
   An application takes the new look without a change. The look so far is there as `classic_dark` and `classic_light`;
   `$EMTK_THEME` names the theme to start in, and `theme.apply_theme(name)` switches at any time.
+- **The themes are compact.** A row of a form takes 18 pixels at scale 1 (Blender's: 20 to 22), the letters keep their
+  size, and a target is as high as its row: `touch_extra_padding` lets a field be hit up to the next one. Less room
+  goes to the padding of docks and windows, to rules and indents, and to the margins of plots.
+- Every measure of density is the theme's, in one table (`emtk.style.METRICS`; the manual lists them): `indent`,
+  `group_spacing`, `rule_padding`, `window_padding`, `dock_padding`, `dock_gap`, `scrollbar_size`, `menu_padding`,
+  `tooltip_padding`, `cell_padding`, `plot_padding`, `plot_label_padding`, `legend_padding`, `legend_inner_padding`
+  and `touch_extra_padding`. A style sheet sets them too (`--dock-padding: 8px`).
 - A theme (`emtk.theme.Theme`) has measures (corner radii, padding, spacing, shadow), faces and button colours beside
   its palette. `theme.register_theme(name, palette, base=..., metrics=...)` makes one from a few changes to another,
   and a style sheet gives what it names and takes the rest from `dark` or `light`. `palette, border = THEMES[name]`
@@ -31,6 +38,14 @@ What a program that uses emtk gains or has to know, newest version first.
 
 ### Changed
 
+- The content of a window (`im.begin`) keeps `window_padding` from its edge in the new themes; a table stood at the
+  very edge. For a window that a program fills itself: `im.push_style_var("window_padding", (0.0, 0.0))`.
+- `DockWindow.padding` is `None` unless a program sets it: the padding of the theme.
+- The titles of dock tabs are not cut. Tabs that do not fit stand closer, then go on in a second and third row, as those
+  of a tab bar do; in a panel too low for that the strip scrolls, with the shown tab in view. `style.tab_cap` and
+  `DockManager.MIN_TAB_W` are gone.
+- The bar between two docks is taken from two pixels beside it as well.
+- The label of a check box or radio button stands beside its box; it stood where the label of a full-height box would.
 - An `ImApp` applies the default theme when nobody has applied one. A program that draws with a painter and widgets
   only keeps the classic look until it calls `theme.apply_theme`.
 - The buttons of a question take the green, red and amber of the theme (`message_dialog.role_colours`).
@@ -57,6 +72,11 @@ What a program that uses emtk gains or has to know, newest version first.
 
 ### Repaired
 
+- The name under a node of the node editor was cut at 96 pixels times the zoom. It takes the room up to the next node
+  or name; `Style.node_label_max_width` is what it gets where there is none.
+- `EditorContext.fit_to_content` framed the graph as if there were no small map, and a node could lie behind it; the
+  names under the nodes at the edge stuck out of the editor.
+- The arrows of a scrolled tab strip had the tooltip of the fold button.
 - A GPU painter without a place for glyphs raised an error when a font was set for the interface. It keeps the baked
   face now for text nobody chose a face for.
 - A row of buttons that got exactly the width of its labels drew each as wide as the row, so the last were cut; which

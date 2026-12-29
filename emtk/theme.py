@@ -14,12 +14,12 @@ The shipped themes
 ------------------
 ``dark``, ``light``
     The look of an emtk application. Neutral greys that leave the colour to the data, fields
-    with round corners, sections as cards, one accent, text in Inter -- the manner of Blender's
-    interface.
+    with round corners, sections as cards, one accent, text in Inter, rows close together -- the
+    manner of Blender's interface.
 ``classic_dark``, ``classic_light``
     The look of Dear ImGui that emtk began with: square fields on near-black (or on white), a
-    monospaced face, tight rows. A program that draws with emtk's painters and applies no theme
-    has ``classic_dark``.
+    monospaced face. A program that draws with emtk's painters and applies no theme has
+    ``classic_dark``.
 
 An :class:`~emtk.app.ImApp` applies the default theme when nobody has applied one
 (:func:`apply_default`); ``$EMTK_THEME`` names another.
@@ -367,9 +367,25 @@ METRICS: dict = {
     "check_size": 0.8,
     "row_rounding": 3.0,
     "window_border_size": 1.0,
-    "frame_padding": (6.0, 2.5),
-    "item_spacing": (6.0, 3.0),
-    "item_inner_spacing": (5.0, 3.0),
+    # Compact: with Inter at the usual size a field is 17 high and its row 18, all of which is hit
+    # (a row of Blender's is 20 high, or 22 with the gap, for text of the same size).
+    "frame_padding": (5.0, 2.05),
+    "item_spacing": (4.0, 1.0),
+    "item_inner_spacing": (4.0, 1.0),
+    "touch_extra_padding": (0.0, 1.0),
+    "indent": 14.0,
+    "group_spacing": 3.0,
+    "rule_padding": 2.0,
+    "window_padding": (4.0, 3.0),
+    "dock_padding": 4.0,
+    "dock_gap": 3.0,
+    "menu_padding": 4.0,
+    "tooltip_padding": 5.0,
+    "cell_padding": (3.0, 1.0),
+    "plot_padding": (5.0, 4.0),
+    "plot_label_padding": (4.0, 3.0),
+    "legend_padding": (6.0, 6.0),
+    "legend_inner_padding": (4.0, 3.0),
     "window_shadow_size": 8.0,
     "soft_shadow": True,
     "slider_fill": True,
@@ -511,7 +527,7 @@ def _install(name: str, theme: Theme, styles=(), finish=None) -> str:
                 setattr(style, key, value)
     if finish is not None:
         finish()
-    _reset_implot()
+    _reset_implot(before)
     _current, _applied = name, True
     for callback in list(_listeners):
         callback(name)
@@ -530,20 +546,24 @@ def apply_default() -> str:
     return _current
 
 
-def _reset_implot() -> None:
-    """Put ImPlot back on its automatic colours, which follow the immediate-mode style."""
+def _reset_implot(before: dict) -> None:
+    """Put ImPlot back on its automatic colours, which follow the immediate-mode style, and on the
+    measures of the theme where it still has those of the theme *before*."""
     import sys  # noqa: PLC0415
 
-    implot = sys.modules.get("emtk.implot")
-    gp = getattr(implot, "gp", None) if implot is not None else None
-    if gp is not None and getattr(gp, "style", None) is not None:
-        implot.style_colors_auto(gp.style)
-    implot3d = sys.modules.get("emtk.implot3d")
-    if implot3d is not None:
-        try:
-            implot3d.style_colors_auto()
-        except Exception:  # noqa: BLE001 - no 3-D plot context yet: nothing to reset
-            pass
+    internal = sys.modules.get("emtk.implot_internal")
+    if internal is None:            # no plot was imported yet
+        return
+    implot, implot3d = sys.modules.get("emtk.implot"), sys.modules.get("emtk.implot3d")
+    for plots, context in ((implot, getattr(implot, "gp", None)),
+                           (implot3d, getattr(implot3d, "_G", None))):
+        style = getattr(context, "style", None)
+        if style is None:           # no plot of this kind was made yet
+            continue
+        plots.style_colors_auto(style)
+        for name, measure in internal.STYLE_MEASURES.items():
+            if getattr(style, name) == before[measure]:
+                setattr(style, name, _style.METRICS[measure])
 
 
 def register_theme(name: str, palette: dict[str, tuple] | Theme, frame_border: float | None = None,

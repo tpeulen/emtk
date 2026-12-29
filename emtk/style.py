@@ -413,6 +413,35 @@ METRICS: dict = {
     #: A folding section has a bar of its own colour (``PANEL_HEADER``) with an open arrow head,
     #: instead of a button with a ``v``.
     "panel_headers": False,
+    #: How far beyond its box a control is still hit, left and right, above and below; between two
+    #: controls the one before has it. With the spacing of the rows no line between two is dead.
+    "touch_extra_padding": (0.0, 0.0),
+    #: How far :func:`emtk.im.indent` and the lines below a tree node are set in; ``0``: as far as
+    #: a square field is wide with its padding.
+    "indent": 0.0,
+    #: What :func:`emtk.im.spacing` leaves between two groups of rows, besides the spacing of the rows.
+    "group_spacing": 0.0,
+    #: The room above and below a rule (:func:`emtk.im.separator`), besides the spacing of the rows.
+    "rule_padding": 0.0,
+    #: The room between the edge of a window (:func:`emtk.im.begin`) and its content.
+    "window_padding": (0.0, 0.0),
+    #: The room between the edge of a docked or floating window and its content, and the bar
+    #: between two docked areas.
+    "dock_padding": 6.0,
+    "dock_gap": 4.0,
+    #: The scroll bar of a region, of a list and of a table.
+    "scrollbar_size": 8.0,
+    #: The room inside a menu or a list that opens, and inside a tooltip.
+    "menu_padding": 6.0,
+    "tooltip_padding": 6.0,
+    #: The cells of a table: left and right of the text, above and below it.
+    "cell_padding": (3.0, 1.5),
+    #: The room round a plot, and between its axes, their numbers and their names.
+    "plot_padding": (10.0, 10.0),
+    "plot_label_padding": (5.0, 5.0),
+    #: The room between the frame of a plot and its legend, and inside the legend.
+    "legend_padding": (10.0, 10.0),
+    "legend_inner_padding": (5.0, 5.0),
 }
 
 
@@ -593,35 +622,6 @@ def disc(p, cx: float, cy: float, radius: float, colour: Colour) -> None:
         half = math.sqrt(max(radius * radius - middle * middle, 0.0))
         if half > 0.0:
             p.fill_rect(cx - half, top, 2.0 * half, step, colour)
-
-
-def tab_cap(widths, room: float, floor: float) -> float:
-    """The width above which tabs are shortened so that *widths* fit *room*.
-
-    Water-filling: the widest tabs give way first and the narrow ones stay whole. The cap never goes
-    under *floor*; a strip that still does not fit then scrolls (or runs on) instead.
-
-    Parameters
-    ----------
-    widths : sequence of float
-        The natural width of every tab.
-    room : float
-        The width of the strip.
-    floor : float
-        The narrowest a tab is squeezed to.
-
-    Returns
-    -------
-    float
-        The cap; no tab is wider than it.
-    """
-    widths = list(widths)
-    if len(widths) < 2 or sum(widths) <= room:
-        return max(widths, default=0.0)
-    cap = max(widths)
-    while cap > floor and sum(min(w, cap) for w in widths) > room:
-        cap -= 1.0
-    return max(cap, floor)
 
 
 #: A path at the end of a text: a root, a name, another separator (``C:\\data\\``, ``~/runs/``).

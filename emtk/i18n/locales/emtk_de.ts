@@ -179,6 +179,16 @@
             <translation>Diesen Bereich ein- oder ausklappen.</translation>
         </message>
         <message>
+            <location filename="emtk/docking.py" line="1" />
+            <source>Show the tabs further left.</source>
+            <translation>Weiter links liegende Reiter zeigen.</translation>
+        </message>
+        <message>
+            <location filename="emtk/docking.py" line="1" />
+            <source>Show the tabs further right.</source>
+            <translation>Weiter rechts liegende Reiter zeigen.</translation>
+        </message>
+        <message>
             <location filename="emtk/im_widgets.py" line="2742" />
             <location filename="emtk/im_widgets.py" line="2747" />
             <source>Color</source>

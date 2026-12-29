@@ -26,11 +26,11 @@ The themes of emtk
 
 ``dark`` and ``light``
     Neutral greys that leave the colour to the data, fields with round corners,
-    sections as cards, one blue for what is chosen, text in Inter. ``dark`` is
-    what an :class:`~emtk.app.ImApp` starts in.
+    sections as cards, one blue for what is chosen, text in Inter, rows close
+    together. ``dark`` is what an :class:`~emtk.app.ImApp` starts in.
 ``classic_dark`` and ``classic_light``
-    Square fields on near-black or white, a monospaced face and tight rows, as
-    Dear ImGui draws them.
+    Square fields on near-black or white and a monospaced face, as Dear ImGui
+    draws them.
 
 The environment variable ``EMTK_THEME`` names another theme to start in. It has
 no effect on an application that applies a theme itself.
@@ -44,6 +44,79 @@ no effect on an application that applies a theme itself.
 
     assert "dark_blue" in theme.available_stylesheets()
     theme.apply_stylesheet("dark_blue")
+
+How close things stand
+----------------------
+
+``dark``, ``light`` and their tints are compact: as much as possible of a form,
+a table or a plot is seen without scrolling. A field is 17 pixels high at scale
+1 and a row takes 18; the pointer hits a field up to the next one, so a target
+is as high as its row. Every measure has a name in
+:data:`emtk.style.METRICS`:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 32 14 54
+
+   * - Measure
+     - Value
+     - What it is
+   * - ``frame_padding``
+     - 5, 2.05
+     - Between the edge of a field or a button and its text. Its height is the
+       line of text and twice the second number; so is that of a tab, a fold
+       header and a title bar.
+   * - ``item_spacing``
+     - 4, 1
+     - Between two items of a row, and between two rows.
+   * - ``item_inner_spacing``
+     - 4, 1
+     - Between a field and its label.
+   * - ``touch_extra_padding``
+     - 0, 1
+     - How far beside a control the pointer still hits it.
+   * - ``indent``
+     - 14
+     - How far the lines below a tree node are set in.
+   * - ``group_spacing``
+     - 3
+     - What ``im.spacing()`` leaves between two groups of rows.
+   * - ``rule_padding``
+     - 2
+     - Above and below ``im.separator()``.
+   * - ``window_padding``, ``dock_padding``
+     - 4, 3 and 4
+     - Between the edge of a window, or of a dock, and its content.
+   * - ``dock_gap``
+     - 3
+     - The bar between two docks.
+   * - ``scrollbar_size``
+     - 8
+     - The width of a scroll bar.
+   * - ``menu_padding``, ``tooltip_padding``
+     - 4 and 5
+     - Inside a menu, inside a tooltip.
+   * - ``cell_padding``
+     - 3, 1
+     - Beside, and above and below the text of a table's cell.
+   * - ``plot_padding``, ``plot_label_padding``
+     - 5, 4 and 4, 3
+     - Round a plot; between its axes, their numbers and their names.
+   * - ``legend_padding``, ``legend_inner_padding``
+     - 6, 6 and 4, 3
+     - Round the legend of a plot, and inside it.
+
+To give an application more air, change a few of them:
+
+.. testcode::
+
+    from emtk import theme
+
+    theme.register_theme(
+        "roomy", {}, base="dark",
+        metrics={"frame_padding": (6.0, 4.0), "item_spacing": (6.0, 4.0), "dock_padding": 8.0},
+    )
+    theme.apply_theme("roomy")
 
 A theme of one's own
 --------------------
