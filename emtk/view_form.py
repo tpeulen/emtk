@@ -1960,10 +1960,9 @@ def _flow_columns(leaves: list, model: Any, n_col: int, avail: float,
     def lines(grids: list) -> int:
         return sum(math.ceil(len(run) / columns) for run, columns in grids)
 
-    grids = grids_of(True)
-    if any(choices) and any(columns > 1 for _, columns in grids):
-        return min(grids, grids_of(False), key=lines)
-    return grids
+    if any(choices):
+        return min(grids_of(True), grids_of(False), key=lines)
+    return grids_of(True)
 
 
 def _pitch(avail: float, columns: int) -> float:

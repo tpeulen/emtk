@@ -317,6 +317,16 @@ def test_a_choice_wider_than_a_column_keeps_its_line(round_look):
     assert app.rows(Driver(app, (320, 200))) == [["start", "stop"], ["model"]]
 
 
+def test_a_choice_that_only_its_own_caption_leaves_room_for_does_not_stop_the_columns(round_look):
+    """The choice fits a column beside its caption and not beside the longest one of the panel."""
+    sections = [_choice("mode", ["Fast EM (float32)", "Exact EM (float64)"]),
+                _number("start"), {**_number("stop"), "label": "Min photons / burst"}, _number("step")]
+    app = Form(sections, mode="Fast EM (float32)", step=1.0)
+    rows = [app.rows(Driver(app, (width, 200))) for width in range(300, 700, 20)]
+    assert [["mode"], ["start", "stop"], ["step"]] in rows
+    assert max(map(len, rows[4:])) <= 3, "from 380 pixels on no number has a line of its own"
+
+
 def test_a_choice_does_not_cost_the_numbers_beside_it_a_line(round_look):
     names = ("start", "stop", "step", "offset", "low", "high")
     sections = [*map(_number, names), _choice("model", ["none", "twenty-six characters long"])]
