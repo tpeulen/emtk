@@ -625,6 +625,8 @@ class Context:
         self._last_item_hovered: Optional[bool] = None      #: for an item without an id
         self._last_id: Any = None
         self._child: list[tuple[Layout, Rect]] = []
+        #: The items of this frame that are not wholly in sight, each with the regions it lies in.
+        self._out_of_sight: dict = {}
         self.hovered_id: Any = None
         self.active_id: Any = self.storage.get("__active_id__")
         self.frame_requested = False
@@ -721,6 +723,7 @@ class Context:
             self.io.begin_frame(now)
             self.io.mouse_cursor = 0
         self.io.backend_flags = painter_capabilities(self.p)
+        self._out_of_sight.clear()
         self.hovered_id_previous_frame = self.hovered_id
         self.active_id_previous_frame = self.active_id
         self._typed_into, self._edited, self._toggled = set(), set(), None
@@ -1068,6 +1071,10 @@ class Context:
         self._last_item = box
         self._last_id = item_id
         self._last_item_disabled = bool(self.item_flags & ItemFlags.DISABLED)
+        if self._child:
+            top, height = self.clip_rect[1], self.clip_rect[3]
+            if box[1] < top or box[1] + box[3] > top + height:
+                self._out_of_sight[box] = tuple(self._child)
         if item_id is None:
             # ImGui's ``ItemAdd(id=0)`` does not call ``ItemHoverable``: an item without an id
             # (text, a label, an image) never claims HoveredId. Claiming it with the box as key
@@ -1081,6 +1088,31 @@ class Context:
         if item_id == self.active_id:
             self._active_id_alive = True
         return self.item_hoverable(box, item_id)
+
+    def scroll_to_rect(self, box: Rect, centre: float = 0.5) -> bool:
+        """Scroll the child region that hides the item *box* of this frame; whether there is one.
+
+        *box* is what :meth:`get_item_rect` gave for the item. The next frame draws it at the
+        fraction *centre* of the region's height, as far as the region scrolls. Where regions lie
+        in each other, one call scrolls one of them, from the inside out: call it again in the next
+        frame, until it answers ``False``.
+        """
+        for entry in reversed(self._out_of_sight.get(tuple(box), ())):
+            if len(entry) < 7 or not entry[6]:
+                continue  # a box of its own (a window, a table cell), or one that does not scroll
+            region, state = entry[1], entry[2]
+            if region[1] <= box[1] and box[1] + box[3] <= region[1] + region[3]:
+                continue  # seen in this one; a region around it hides it
+            old = float(state.get("scroll_y", 0.0))
+            wanted = old + box[1] - region[1] - max(region[3] - box[3], 0.0) * centre
+            last = max(float(state.get("content_height", region[3])) - region[3], 0.0)
+            new = min(max(wanted, 0.0), last)
+            if abs(new - old) < 0.5:
+                continue  # it is higher than the region, or at its end
+            state["scroll_y"] = new
+            self.request_frame()
+            return True
+        return False
 
     def last_item(self) -> tuple:
         """The last item with what is known of it, for :meth:`set_last_item` after items drawn on top of it."""

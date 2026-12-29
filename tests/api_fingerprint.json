@@ -1533,6 +1533,7 @@
      "push_style_color": "def(self, which, colour)",
      "request_frame": "def(self)",
      "request_frame_at": "def(self, when)",
+     "scroll_to_rect": "def(self, box, centre=0.5)",
      "set_active_id": "def(self, item_id)",
      "set_keyboard_focus_here": "def(self, offset=0)",
      "set_last_item": "def(self, item)",
@@ -6645,6 +6646,6 @@
    }
   }
  },
- "sha256": "06cf76ea732249a4632792d1a2597335c556dd3f11eebb434957f47e5aaf6811",
+ "sha256": "5e3d711edbf4dc7c1c06d25b69157d42bcc4c4c8a03e11f63b1ae6d7ca1337b1",
  "version": "0.1.63"
 }

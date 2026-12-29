@@ -5156,6 +5156,14 @@ def set_scroll_y(value: float) -> None:
         window.scroll = (window.scroll[0], float(value))
 
 
+def scroll_to_rect(rect, centre: float = 0.5) -> bool:
+    """Scroll the region that hides an item of this frame, so that the next frame shows it at the fraction
+    *centre* of the region's height; whether anything was scrolled. *rect* is the item's
+    :func:`get_item_rect`. For a guide that points at a control below the visible part of a form.
+    """
+    return get_current_context().scroll_to_rect(rect, centre)
+
+
 def set_child_scroll_y(child_id: str, value: float) -> None:
     """Explicitly set scroll_y on a child container by ID."""
     ctx = get_current_context()
@@ -5780,7 +5788,8 @@ __all__ += [
     "color_convert_rgb_to_hsv", "color_convert_hsv_to_rgb",
     "color_convert_u32_to_float4", "color_convert_float4_to_u32",
     "color_picker3", "color_picker4", "get_scroll_x", "get_scroll_y",
-    "set_scroll_x", "set_scroll_y", "set_child_scroll_y", "get_scroll_max_x", "get_scroll_max_y",
+    "set_scroll_x", "set_scroll_y", "scroll_to_rect", "set_child_scroll_y",
+    "get_scroll_max_x", "get_scroll_max_y",
     "set_scroll_here_x", "set_scroll_here_y", "set_scroll_from_pos_x",
     "set_scroll_from_pos_y", "set_cursor_pos_x", "set_cursor_pos_y",
     "get_cursor_start_pos", "calc_item_width", "is_window_appearing",

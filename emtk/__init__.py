@@ -887,6 +887,7 @@ _NAME_TO_MODULE: dict[str, str] = {
     "separator": "im",
     "separator_text": "im",
     "set_allocator_functions": "im",
+    "scroll_to_rect": "im",
     "set_child_scroll_y": "im",
     "set_clipboard_text": "im",
     "set_column_offset": "im",

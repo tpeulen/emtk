@@ -439,8 +439,8 @@ def system_families(monospace: bool = False) -> tuple[str, ...]:
     Returns
     -------
     tuple of str
-        ``monospace`` first, then (unless *monospace*) ``prose``,
-        ``sans-serif`` and ``serif``, then every installed family, sorted.
+        ``theme``, ``monospace``, ``prose``, ``sans-serif`` and ``serif`` (only
+        ``monospace`` with *monospace*), then every installed family, sorted.
         Discovery scans the platform font folders once (macOS, Linux and
         Windows), caches the result per file, and costs nothing afterwards.
     """
@@ -448,7 +448,7 @@ def system_families(monospace: bool = False) -> tuple[str, ...]:
 
     found = available_fonts(monospaced=monospace)
     generics = (
-        ("monospace",) if monospace else ("monospace", "prose", "sans-serif", "serif")
+        ("monospace",) if monospace else ("theme", "monospace", "prose", "sans-serif", "serif")
     )
     return generics + tuple(name for name in found if name not in generics)
 

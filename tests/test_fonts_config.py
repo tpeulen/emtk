@@ -134,7 +134,7 @@ def test_a_missing_family_falls_back_instead_of_failing():
 def test_system_families_lists_generics_and_monospaced_faces():
     every = fonts.system_families()
     mono = fonts.system_families(monospace=True)
-    assert every[:4] == ("monospace", "prose", "sans-serif", "serif")
+    assert every[:5] == ("theme", "monospace", "prose", "sans-serif", "serif")
     assert mono[0] == "monospace" and "prose" not in mono
     assert set(mono) - {"monospace"} <= set(every)
     for name in mono[1:6]:
