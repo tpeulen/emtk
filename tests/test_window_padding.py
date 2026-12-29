@@ -68,4 +68,7 @@ def test_the_menu_bar_runs_from_edge_to_edge():
     assert bar and bar[0][:2] == (10.0, 20.0)
     title = next(t for t in painter.texts if t[5] == "File")
     assert title[0] == next(t for t in plain.texts if t[5] == "File")[0] + 8.0
-    assert b["after"][0] == a["after"][0] + 8.0 and b["after"][1] == a["after"][1] + 6.0
+    # The rule touches the bar; the content begins one gap below it, or as far as the window keeps its content.
+    gap = emtk.Style().item_spacing[1]
+    assert a["after"] == (10.0, 20.0 + bar[0][3] + 1.0 + gap)
+    assert b["after"] == (18.0, 20.0 + bar[0][3] + 1.0 + 6.0)

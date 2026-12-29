@@ -53,6 +53,8 @@ What a program that uses emtk gains or has to know, newest version first.
 - The settings list showed a text cursor in every text field, a broken frame, and numbers that touched their buttons.
   A press beside the buttons of a number lowered it, and a number above 100 without an upper limit was shown as 100.
 - A menu showed the id behind a label (`im.menu_item("Open##b")` was drawn as "Open##b").
+- An empty row stood below a menu bar (`im.end_menu_bar`), and its rule did not touch the bar.
+- *Tile*, *Cascade*, *Tabbed* and *Windows* of a workspace have the outline of a button in the light theme.
 
 ## 0.1.62
 

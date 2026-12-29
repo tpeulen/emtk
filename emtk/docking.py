@@ -2863,9 +2863,11 @@ class DockManager:
             right -= 2.0
             self._workspace_buttons[key] = button
             enabled = bool(children)
-            draw.add_rect_filled((button[0], button[1]),
-                                 (button[0] + button[2], button[1] + button[3]),
-                                 style.color(_core.Col.BUTTON), max(style.frame_rounding, 3.0))
+            corner = max(style.frame_rounding, 3.0)
+            boxes.fill(ctx.p, *button, style.color(_core.Col.BUTTON), corner)
+            if style.frame_border_size > 0.0:
+                boxes.outline(ctx.p, *button, style.color(_core.Col.BORDER), corner,
+                              style.frame_border_size)
             if arrow:
                 # The list opens below: a small down-pointing triangle after the caption.
                 cx, cy, r = button[0] + bw - pad_x - arrow / 2.0, y + th / 2.0, th * 0.16

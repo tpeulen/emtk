@@ -3504,16 +3504,15 @@ def end_menu_bar() -> None:
     ctx = _ctx()
     rect = getattr(ctx, "_menu_bar_rect", None)
     if rect is not None:
-        # Separator rule hard against the bar's bottom edge: it marks the bar
-        # without spending a blank line the way a bare new_line would.
-        bar_height = max(ctx.layout.cursor[1] - rect[1], _frame_height(ctx))
-        y = rect[1] + bar_height
+        # Separator rule hard against the bar's bottom edge, and the content one
+        # gap below it (the window's own padding for a bar at the top of a window).
+        y = rect[1] + _frame_height(ctx)
         pad_x, pad_y = getattr(ctx, "_menu_bar_pad", (0.0, 0.0))
-        right = ctx.layout.cursor[0] + ctx.layout.avail()[0] + pad_x
-        ctx.draw.add_line((rect[0], y), (right, y), _col(Col.BORDER), 1.0)
         ctx.layout.new_line()
-        if pad_y:
-            set_cursor_screen_pos((ctx.layout.cursor[0], ctx.layout.cursor[1] + pad_y))
+        left = ctx.layout.cursor[0]
+        right = left + ctx.layout.avail()[0] + pad_x
+        ctx.draw.add_line((rect[0], y), (right, y), _col(Col.BORDER), 1.0)
+        set_cursor_screen_pos((left, y + 1.0 + (pad_y or ctx.style.item_spacing[1])))
     ctx._menu_bar_first = True
     ctx.pop_id()
 
