@@ -505,6 +505,12 @@ def use_metrics(values: dict) -> dict:
 # --------------------------------------------------------------------------
 # The arithmetic
 # --------------------------------------------------------------------------
+def row_height(line: float, scale: float) -> float:
+    """The height of a row of a list, a table or a menu: *scale* lines of text, and more in a theme that
+    gives its cells more room above and below the text than the shipped ones do."""
+    return line * scale + 2.0 * max(0.0, METRICS["cell_padding"][1] - 1.5)
+
+
 def hit(
     x: float,
     y: float,

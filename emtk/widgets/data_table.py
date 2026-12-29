@@ -1331,7 +1331,7 @@ class DataTable:
         rows = max(len(self.order()), 1)
         filter_h = line * self.FILTER_SCALE + self.FILTER_GAP if self.show_filter else 0.0
         status_h = line * 1.2 if self.show_status else 0.0
-        return (filter_h + line * 1.25 + rows * line * self.row_scale + self._note_height(line)
+        return (filter_h + line * 1.25 + rows * _style.row_height(line, self.row_scale) + self._note_height(line)
                 + status_h + 4.0)
 
     def fit_columns(self) -> None:
@@ -1452,7 +1452,7 @@ class DataTable:
         rows that went under it, until the table's last row reaches them.
         """
         line = p.line_height()
-        self._row_h = row_h = line * self.row_scale
+        self._row_h = row_h = _style.row_height(line, self.row_scale)
         filter_h = line * self.FILTER_SCALE + self.FILTER_GAP if self.show_filter else 0.0
         header_h = line * 1.25
         note = ""

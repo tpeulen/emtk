@@ -1312,7 +1312,7 @@ class DataTable:
         """
         # A painter that reports a zero line height would otherwise turn the
         # row loops into an unbounded walk down a table of zero-height rows.
-        row_h = max(p.line_height() * self.row_scale, 1.0)
+        row_h = max(style.row_height(p.line_height(), self.row_scale), 1.0)
         header_h = row_h * 1.1 if self.show_headers else 0.0
         frozen_rows = max(0, min(self.freeze_rows, len(self.rows)))
         frozen_h = row_h * frozen_rows

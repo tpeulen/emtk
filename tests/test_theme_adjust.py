@@ -193,5 +193,30 @@ def test_a_card_is_higher_where_rows_need_more_room():
     assert card_size()[1] >= CARD_SIZE[1] + 20.0
 
 
+@pytest.mark.parametrize("name", sorted(theme.THEMES))
+def test_rows_of_tables_and_menus_get_more_room_only_when_it_is_asked_for(name):
+    theme.apply_theme(name)
+    assert st.row_height(13.0, 1.25) == 13.0 * 1.25
+    theme.set_adjustments(Adjustments(compact=False))
+    assert st.row_height(13.0, 1.25) == 13.0 * 1.25 + 3.0
+
+
+def test_a_table_shows_as_many_rows_as_it_says_it_is_high():
+    from emtk.testing import RecordingPainter
+    from emtk.widgets.data_table import DataTable, TableColumn
+
+    heights = []
+    for compact in (True, False):
+        theme.set_adjustments(Adjustments(compact=compact))
+        theme.apply_theme("dark")
+        table = DataTable([TableColumn("a")])
+        table.set_records([{"a": f"row {i}"} for i in range(9)])
+        painter = RecordingPainter()
+        heights.append(table.natural_height(painter.line_height()))
+        table.draw(painter, 0.0, 0.0, 200.0, heights[-1])
+        assert {f"row {i}" for i in range(9)} <= set(painter.strings), "every row is seen"
+    assert heights[1] == pytest.approx(heights[0] + 9 * 3.0)
+
+
 def test_equal_colours_are_equal_changes():
     assert Adjustments(accent="#2F8F5B") == Adjustments(accent=(47, 143, 91, 255))

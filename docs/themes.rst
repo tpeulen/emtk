@@ -101,7 +101,8 @@ another one is chosen. Every window takes a change at once:
    * - ``compact``
      - ``True``
      - ``False`` gives fields, rows, docks, menus, tables and plots more room: a field is 20 pixels
-       high instead of 17, a row takes 24 instead of 19 (:data:`emtk.theme.ROOMY`).
+       high instead of 17, a row takes 24 instead of 19 (:data:`emtk.theme.ROOMY`). Rows of tables, lists
+       and menus are 3 pixels higher (:func:`emtk.style.row_height`).
    * - ``corners``
      - ``None``
      - The radius of fields, buttons and tabs in pixels, 0 for square ones. Windows and docks have one

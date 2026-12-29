@@ -428,7 +428,7 @@ def _panel_metrics(
     tuple of float
         ``(width, height, row_h, title_h, shortcut_w)``.
     """
-    row_h = p.line_height() * ROW_SCALE
+    row_h = style.row_height(p.line_height(), ROW_SCALE)
     title_h = row_h if title else 0.0
     mark_w = p.line_height() * MARK_SCALE
     label_w = 0.0
@@ -530,7 +530,7 @@ def _paint_panel(
         The caption, or ``""``.
     """
     boxes.popup(p, x, y, w, h, style.BORDER, _opaque_popup_bg())
-    row_h = p.line_height() * ROW_SCALE
+    row_h = style.row_height(p.line_height(), ROW_SCALE)
     title_h = row_h if title else 0.0
     if title:
         p.text(x + _pad(), y + _pad(), max(w - 2.0 * _pad(), 1.0), row_h,
