@@ -24,8 +24,7 @@ copy of a packing rule, and the way that fails is not a crash but a panel
 that looks slightly wrong somewhere, months later.
 
 NumPy is imported on **use**, never at module scope, so importing this in a
-headless process is as cheap and as harmless as importing :mod:`.qt_host`
-there.
+headless process costs nothing.
 """
 from __future__ import annotations
 
@@ -190,30 +189,21 @@ def png_decode(data: bytes):
 
     Notes
     -----
-    Three decoders, and the choice is not about correctness -- they agree --
+    Two decoders, and the choice is not about correctness -- they agree --
     but about **2 seconds**. The pure-Python one in :mod:`.testing` unfilters
     the 640x2795 atlas a byte at a time, which is seven million interpreter
     iterations and a visible pause at start-up (half a minute in WebAssembly).
 
-    Pillow is tried first: a browser page has it (Pyodide ships it), and a
-    desktop process on this GPU path is one that chose *not* to have a
-    toolkit -- decoding through Qt imported all of PyQt into it just to read
-    one picture. Qt, through :mod:`.qt_painter` (which imports it inside its
-    functions), is the fallback where there is no Pillow, and the slow decoder
-    the last resort. This module names no toolkit and works without one.
+    Pillow is tried first (a browser page has it too: Pyodide ships it); the
+    slow decoder is for a machine without it.
     """
     try:
         return _pil_decode(data)
     except ImportError:
         pass
-    from .qt_painter import png_decode as qt_decode  # noqa: PLC0415
+    from .testing import png_decode as slow_decode  # noqa: PLC0415
 
-    try:
-        return qt_decode(data)
-    except ImportError:
-        from .testing import png_decode as slow_decode  # noqa: PLC0415
-
-        return slow_decode(data)
+    return slow_decode(data)
 
 
 def _pil_decode(data: bytes):

@@ -1,11 +1,10 @@
 """A window with no GUI toolkit to install: tkinter opens it, Pillow draws it.
 
-Why a third host
-----------------
-:mod:`.qt_host` and :mod:`.wgpu_host` both ask Qt for the window. For a
-small application that is most of what it ships: a frozen label-printer app
-was 94 MB, of which PyQt5 was half, for a window, a timer and a clipboard.
-``tkinter`` is part of the standard library and brings all three, and
+Why a second desktop host
+-------------------------
+:mod:`.native` needs a graphics card and the packages ``glfw`` and ``wgpu``.
+``tkinter`` is part of the standard library and brings a window, a timer and a
+clipboard, and
 :class:`~.pil_painter.PilPainter` draws a frame fast enough to present
 (a 1080x720 application frame in about five milliseconds). So this host is
 the whole toolkit for such an application: create it, give it the control,
@@ -19,14 +18,14 @@ font -- so the interface is the same pixels :class:`~.testing.PixelPainter`
 produces, on every platform, and a screenshot test of the control is a test
 of what the window shows.
 
-Keys are Qt's numbers
----------------------
-:mod:`emtk.keys` and :mod:`emtk.events` use Qt's values, and controls written
-against :mod:`.qt_host` test for them -- including Qt's *uppercase* ordinal
-for a letter key and Qt's macOS convention that Command reports as
+The numbers of keys
+-------------------
+:mod:`emtk.keys` and :mod:`emtk.events` name the values, and controls test for
+them -- including the *uppercase* ordinal for a letter key and the macOS
+convention that Command reports as
 ``CONTROL_MODIFIER`` (and Control as ``META_MODIFIER``). :func:`key_from_tk`
 and :func:`modifiers_from_tk` translate into exactly that, so a control moves
-between the two hosts unchanged.
+between the hosts unchanged.
 
 Imports
 -------
@@ -59,7 +58,7 @@ from .keys import (
     KEY_UP,
 )
 
-__all__ = ["TkHost", "key_from_tk", "modifiers_from_tk", "qt_application_exists"]
+__all__ = ["TkHost", "key_from_tk", "modifiers_from_tk", "tk_can_start"]
 
 #: Tk keysym -> Qt key code, for every key that acts rather than types.
 _TK_KEYS: dict[str, int] = {
@@ -188,24 +187,29 @@ def tk_wheel_unit(platform: str | None = None, tk_version: float | None = None) 
     return 1.0 if platform == "darwin" and tk_version < 9.0 else 120.0
 
 
-def qt_application_exists() -> bool:
-    """Whether this process already has a ``QApplication``.
-
-    On macOS, Tk and Qt each take the process's one ``NSApplication``; a Tk
-    root created after Qt has done so aborts the interpreter -- not an
-    exception, the process dies. So a process hosts one toolkit or the other,
-    and :class:`TkHost` asks this first.
-    """
-    for binding in ("PyQt5", "PyQt6", "PySide2", "PySide6"):
-        widgets = sys.modules.get(binding + ".QtWidgets")
-        if widgets is not None and widgets.QApplication.instance() is not None:
-            return True
-    return False
-
-
 def _typed(char: str) -> str:
     """The text a key typed: printable characters only (Tk sends control codes too)."""
     return "".join(c for c in (char or "") if c >= " " and c != "\x7f")
+
+
+def tk_can_start() -> bool:
+    """Whether a Tk window can open in this process.
+
+    A macOS process has one application object. Where another library made it
+    first (glfw, once it opened a window), creating a Tk root aborts Python.
+    """
+    if sys.platform != "darwin":
+        return True
+    import ctypes  # noqa: PLC0415
+
+    try:
+        appkit = ctypes.CDLL("/System/Library/Frameworks/AppKit.framework/AppKit")
+        application = ctypes.c_void_p.in_dll(appkit, "NSApp").value
+        name_of = ctypes.CDLL("/usr/lib/libobjc.A.dylib").object_getClassName
+    except (OSError, ValueError, AttributeError):
+        return True
+    name_of.restype, name_of.argtypes = ctypes.c_char_p, [ctypes.c_void_p]
+    return application is None or name_of(application).startswith(b"TK")
 
 
 class TkHost:
@@ -216,7 +220,7 @@ class TkHost:
     control : object
         Anything with ``draw(painter, x, y, w, h)``. ``press``, ``drag``,
         ``release``, ``hover``, ``key`` and ``scroll`` are used when present,
-        with :mod:`.qt_host`'s signatures.
+        with the signatures of :class:`emtk.control.Control`.
     title : str, optional
         Window title.
     size : tuple of int, optional
@@ -249,10 +253,9 @@ class TkHost:
                  background: tuple | None = None, interval_ms: int = 50,
                  on_close: Callable[[], None] | None = None, root=None,
                  font_pt: float | None = None) -> None:
-        if root is None and qt_application_exists():
-            raise RuntimeError(
-                "a QApplication already runs in this process; a Tk window beside it "
-                "aborts the interpreter on macOS. Host the control with emtk.qt_host instead.")
+        if root is None and not tk_can_start():
+            raise RuntimeError("another library already opened a window in this process, and Tk cannot "
+                               "open one beside it on macOS; use emtk.native.NativeHost")
         import tkinter as tk  # noqa: PLC0415
 
         self._tk = tk

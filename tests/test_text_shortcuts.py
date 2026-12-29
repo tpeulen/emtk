@@ -433,19 +433,6 @@ def test_glfw_routes_the_clipboard_through_glfw(monkeypatch):
         clipboard.set_hook(None)
 
 
-def test_qt_routes_the_clipboard_through_qclipboard(qt_app):
-    from emtk.qt_host import use_qt_clipboard
-
-    try:
-        assert use_qt_clipboard()
-        clipboard.copy("qt text")
-        assert qt_app.clipboard().text() == "qt text"
-        qt_app.clipboard().setText("from qt")
-        assert clipboard.paste() == "from qt"
-    finally:
-        clipboard.set_hook(None)
-
-
 def test_a_paste_hook_alone_is_kept():
     clipboard.set_hook(None, lambda: "only paste")
     try:

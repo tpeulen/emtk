@@ -460,10 +460,9 @@ def test_the_coverage_is_the_alpha_of_the_combined_atlas():
     np.testing.assert_array_equal(atlas_coverage(atlas), atlas_pixels(atlas)[..., 3])
 
 
-def test_the_decoder_needs_no_toolkit_and_agrees_with_the_one_that_does():
-    """Two decoders, one answer. The fast road is Qt's, through
-    ``qt_painter``; the slow one is :mod:`emtk.testing`'s, and it is what
-    runs on a machine with no toolkit at all. If they ever disagreed, the
+def test_the_two_decoders_agree():
+    """Two decoders, one answer. The fast one is Pillow's; the slow one is
+    :mod:`emtk.testing`'s, and it is what runs on a machine without Pillow. If they ever disagreed, the
     GPU path would draw differently depending on what happened to be
     installed."""
     from emtk.gpu_atlas import png_decode  # noqa: PLC0415

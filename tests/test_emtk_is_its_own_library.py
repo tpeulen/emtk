@@ -226,42 +226,23 @@ print("ok")
     assert out.stdout.strip() == "ok"
 
 
-def test_the_qt_modules_are_the_only_ones_that_may_name_a_toolkit():
-    """``qt_host``, ``qt_painter`` and ``wgpu_host`` are optional adapters:
-    they exist to be imported *by* a Qt program, and nothing in emtk imports
-    them. Any fourth module naming Qt would put the toolkit back on the
-    critical path.
-
-    ``wgpu_host`` is the one that has to be argued for, because it is the
-    module that asks Qt for the *least*: a **window**, and nothing else.
-    ``rendercanvas`` turns that into a surface, the drawing happens in
-    ``wgsl/ui.wgsl``, and the geometry comes from
-    :mod:`emtk.quad_painter` like any other consumer's. It names a toolkit
-    for the same reason the other two do -- somebody has to open the window
-    -- and, like them, it imports it inside the function that builds the
-    class rather than at module scope.
-
-    Note what is *not* on this list: :mod:`emtk.gpu_atlas` holds what a host
-    uploads -- the combined glyph atlas, the image atlas, the negative-u
-    encoding -- and names no toolkit at all. It reaches Qt's PNG decoder
-    through ``qt_painter`` when there is one and falls back to the
-    pure-Python decoder when there is not, so the GPU conventions stay
-    testable on a machine with no toolkit installed.
-    """
-    naming = set()
-    for path in sorted(EMTK.rglob("*.py")):
-        if "__pycache__" in path.parts:
-            continue
-        if any(mod.split(".")[0] in ("qtpy", "PyQt5", "PyQt6", "PySide2", "PySide6")
-               for mod in _imports(path)):
-            naming.add(path.name)
-    assert naming <= {"qt_host.py", "qt_painter.py", "wgpu_host.py"}, naming
+#: No part of emtk, its tests or its examples imports one of these, not even inside a function.
+QT = ("qtpy", "PyQt5", "PyQt6", "PySide2", "PySide6", "pyqtgraph")
 
 
-def test_the_suite_itself_runs_without_a_qt_binding():
-    """The suite is part of the claim. A test file that asks for a fixture
-    only a Qt plugin supplies makes every *other* test unrunnable without
-    Qt -- a collection error, not a skip.
+def test_nothing_imports_qt():
+    """emtk has no Qt window and no Qt painter, and gets none back."""
+    found = {}
+    for path in sorted([*EMTK.rglob("*.py"), *TESTS.glob("*.py"), *(ROOT / "examples").rglob("*.py")]):
+        names = sorted(name for name in _imports(path) if name.split(".")[0] in QT)
+        if names:
+            found[str(path.relative_to(ROOT))] = names
+    assert not found, found
+
+
+def test_the_suite_can_be_collected():
+    """A test file that asks for something only a plugin supplies makes every
+    *other* test unrunnable -- a collection error, not a skip.
     """
     out = subprocess.run(
         [sys.executable, "-m", "pytest", "--collect-only", "-q", str(TESTS)],
@@ -278,10 +259,6 @@ def test_the_suite_itself_runs_without_a_qt_binding():
 # --------------------------------------------------------------------------- #
 # The tests
 # --------------------------------------------------------------------------- #
-#: An optional backend a *test* may import, because testing the Qt painter
-#: needs Qt. The library itself may not -- `test_it_needs_no_toolkit` is what
-#: says so, and it launches a fresh interpreter to prove it.
-OPTIONAL_IN_TESTS = ("numpy", "qtpy", "PyQt5", "PyQt6", "PySide2", "PySide6")
 
 
 def test_the_suite_reaches_for_no_application():

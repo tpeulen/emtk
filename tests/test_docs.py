@@ -41,8 +41,7 @@ def _missing_docs_extra() -> str:
     Building the docs needs Sphinx and the theme ``conf.py`` names. Neither
     is a emtk dependency -- they are the ``docs`` extra -- so a checkout
     without them must *skip* these two tests rather than fail them. Failing
-    would make an optional extra look mandatory, which is the same trap the
-    Qt painter test used to set (see tests/conftest.py).
+    would make an optional extra look mandatory.
     """
     import importlib.util
     for mod, pip in (("sphinx", "sphinx"), ("sphinx_rtd_theme", "sphinx-rtd-theme")):
@@ -257,8 +256,8 @@ def test_the_readme_window_adapter_fires_a_click_once(tmp_path):
     It only *sets* the one-shot edges and leaves the clearing to
     ``end_frame``. Get that wrong -- clear them too early and the click never
     lands, too late and every repaint re-fires it -- and the reader's first
-    interactive program mis-counts. Driven here exactly as ``ControlHost``
-    drives a control, so no Qt binding is needed to check it.
+    interactive program mis-counts. Driven here as a host
+    drives a control.
     """
     blocks = _readme_python_blocks("Quick start")
     adapter = blocks[1]
@@ -291,7 +290,20 @@ def test_the_readme_window_adapter_fires_a_click_once(tmp_path):
     assert clicks == [1], f"a plain repaint re-fired the click: {clicks}"
 
 
-def test_the_readme_qt_snippet_is_syntactically_valid():
-    """The Qt block cannot be run here (no binding), so at least parse it."""
+def test_the_readme_window_snippet_opens_the_adapter(monkeypatch):
+    """The window block as written, on a canvas nobody sees."""
+    pytest.importorskip("rendercanvas")
+    from emtk import native
+
     blocks = _readme_python_blocks("Quick start")
-    compile(blocks[2], "README:qt", "exec")
+    namespace: dict = {"gui": lambda: emtk.text("Hello")}
+    exec(compile(blocks[1], "README:adapter", "exec"), namespace)  # noqa: S102
+    opened = []
+    monkeypatch.setenv("EMTK_CANVAS", "offscreen")
+    monkeypatch.setattr(native.NativeHost, "run", lambda host: opened.append(host))
+    try:
+        exec(compile(blocks[2], "README:window", "exec"), namespace)  # noqa: S102
+    except (ImportError, RuntimeError) as error:       # no graphics device on this machine
+        pytest.skip(str(error))
+    assert len(opened) == 1 and opened[0].surface.control.gui is namespace["gui"]
+    opened[0].close()

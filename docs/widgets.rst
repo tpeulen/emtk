@@ -230,15 +230,15 @@ parent (a ``fit_rows`` table in a long form)::
             im.selectable(name)
     im.end_filtered_list()
 
-The clipboard is :mod:`emtk.clipboard` (``copy`` / ``paste``): Qt hosts use
-``QClipboard``, the Tk host its root, a glfw window glfw's clipboard, other
+The clipboard is :mod:`emtk.clipboard` (``copy`` / ``paste``): the Tk host uses
+its root, a glfw window glfw's clipboard, other
 native windows ``pbcopy``/``pbpaste``, ``wl-copy``/``xclip`` or ``clip``/
 ``Get-Clipboard``. In a page ``boot.js`` lets the browser raise its
 ``copy``/``cut``/``paste`` events for Cmd/Ctrl+C/X/V and forwards them with
 their text (``WebPage.copy`` / ``WebPage.paste``), preventing the browser's
 default only when the app took the shortcut.
 ``copy_image(png)`` puts a picture on the clipboard (a plot to paste into a
-slide): Qt hosts through ``QClipboard.setImage``, otherwise AppleScript's
+slide): AppleScript's
 ``PNGf`` on macOS, ``System.Windows.Forms.Clipboard`` on Windows and
 ``wl-copy``/``xclip`` with ``image/png`` on Linux.
 
@@ -718,7 +718,7 @@ The pointer shape follows: a widget asks for one with
 ``im.set_mouse_cursor(MouseCursor.RESIZE_EW)`` (reset to the arrow every
 frame), and every host shows it after the frame -- ``canvas.set_cursor`` on the
 native host (a platform without the diagonal shapes gets the nearest one), the
-widget cursor in Qt and Tk, ``canvas.style.cursor`` on a page
+widget cursor in Tk, ``canvas.style.cursor`` on a page
 (``emtk.app.mouse_cursor`` gives the CSS name).
 
 File dialog

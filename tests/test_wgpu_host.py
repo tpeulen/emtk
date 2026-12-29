@@ -1,6 +1,6 @@
-"""The wgpu host: one draw call, both atlas halves, and images.
+"""The GPU renderer: one draw call, both atlas halves, and images.
 
-Three layers, and each runs where it can:
+Two layers, and each runs where it can:
 
 * the **shader** -- ``ui.wgsl`` itself -- is text, and is read here with no
   adapter and no toolkit at all. The conventions it decodes live in
@@ -9,16 +9,14 @@ Three layers, and each runs where it can:
   :func:`emtk.wgpu_host.default_device`. It does **not** need a window: it
   renders into an offscreen texture and hands the pixels back, which is why
   the interesting assertions here are about pixels rather than about calls
-  made;
-* the **widget** needs Qt and ``rendercanvas``, so its event forwarding is
-  tested without ever asking for a surface.
+  made.
 
 Everything skips rather than fails where the layer below is missing. An
 optional backend is allowed to be untested on a machine that cannot run it.
 
 The one thing this file is really for: **headless green is not the app
 working.** A clean render and a passing suite once coexisted with an
-interface that was entirely missing under Qt, and what found it was
+interface that was entirely missing in the window, and what found it was
 measuring drawn pixels and their bounding box. So the tests below measure
 ink, compare against the CPU rasteriser, and check that an accented string
 draws *more* of it than an unaccented one -- because an ink-only assertion
@@ -211,9 +209,7 @@ def test_the_interface_actually_appears(renderer):
 
 def test_it_matches_the_reference_rasteriser(renderer):
     """Against ``PixelPainter``, which reads the *same* atlas metrics, so
-    the layouts are identical and only the rasterisation differs. This is
-    the tight comparison; the one against the QPainter host below is
-    necessarily loose, because that host measures its text with Qt."""
+    the layouts are identical and only the rasterisation differs."""
     frame = _Frame(renderer)
     draw_frame(frame.painter)
     got = frame.grab()
@@ -229,44 +225,6 @@ def test_it_matches_the_reference_rasteriser(renderer):
     # antialiased glyph edges differ -- a box filter against a bilinear
     # sample -- and nothing else should
     assert float((np.abs(a - b) > 32).mean()) < 0.02
-
-
-def test_it_looks_like_the_qpainter_host(renderer, qt_app):
-    """Coarsely, and it can only be coarse.
-
-    The QPainter host measures its text with **Qt**; this one measures it
-    with the baked atlas, which is the whole reason the atlas exists. The
-    two therefore lay out to slightly different line heights and the images
-    do not line up pixel for pixel -- so the comparison is over 32-pixel
-    blocks, which is "the same picture" rather than "the same pixels".
-    """
-    from qtpy import QtGui  # noqa: PLC0415
-
-    from emtk.qt_painter import QtPainter, image_bytes  # noqa: PLC0415
-
-    frame = _Frame(renderer, font_scale=9.0 / load_atlas().font_pt)
-    draw_frame(frame.painter)
-    got = frame.grab()
-
-    image = QtGui.QImage(int(FRAME[2]), int(FRAME[3]),
-                         QtGui.QImage.Format_RGBA8888)
-    image.fill(QtGui.QColor(*BACKGROUND))
-    qt = QtGui.QPainter(image)
-    try:
-        draw_frame(QtPainter(qt, 9.0))
-    finally:
-        qt.end()
-    _w, _h, raw = image_bytes(image)
-    expected = np.frombuffer(raw, np.uint8).reshape(
-        int(FRAME[3]), int(FRAME[2]), 4)
-
-    def coarse(values, block: int = 32):
-        h, w = values.shape
-        return values[:h // block * block, :w // block * block].reshape(
-            h // block, block, w // block, block).mean(axis=(1, 3))
-
-    a, b = coarse(_luminance(got)), coarse(_luminance(expected))
-    assert float(np.corrcoef(a.ravel(), b.ravel())[0, 1]) > 0.85
 
 
 def test_a_two_times_device_scale_is_the_same_picture(renderer):
@@ -492,114 +450,6 @@ class _Recorder:
     def key(self, code, text, modifiers) -> bool:
         self.calls.append(("key", code, text))
         return True
-
-
-class _Wheel:
-    """A wheel event, ducked rather than constructed.
-
-    ``QWheelEvent``'s constructor differs between the Qt versions qtpy
-    spans; the handler reads ``angleDelta().y()`` and nothing else, so this
-    tests the contract rather than the binding.
-    """
-
-    def __init__(self, y: int) -> None:
-        self._y = y
-
-    def angleDelta(self):  # noqa: N802 - Qt's spelling
-        class _Point:
-            def __init__(self, y):
-                self._y = y
-
-            def y(self):
-                return self._y
-        return _Point(self._y)
-
-
-@pytest.fixture()
-def host(qt_app):
-    """A wgpu host widget, never shown, so no surface is ever asked for."""
-    pytest.importorskip("wgpu", reason="the GPU host needs the wgpu binding")
-    pytest.importorskip(
-        "rendercanvas", reason="the GPU host gets its surface from rendercanvas")
-
-    from emtk.wgpu_host import WgpuControlHost  # noqa: PLC0415
-
-    control = _Recorder()
-    widget = WgpuControlHost(control)
-    widget.resize(200, 100)
-    return widget, control
-
-
-def test_a_press_a_drag_and_a_release_reach_the_control(host):
-    from qtpy import QtCore, QtGui  # noqa: PLC0415
-
-    widget, control = host
-    point = QtCore.QPointF(12.0, 34.0)
-    press = QtGui.QMouseEvent(
-        QtCore.QEvent.MouseButtonPress, point, QtCore.Qt.LeftButton,
-        QtCore.Qt.LeftButton, QtCore.Qt.NoModifier)
-    widget.mousePressEvent(press)
-    move = QtGui.QMouseEvent(
-        QtCore.QEvent.MouseMove, QtCore.QPointF(20.0, 40.0),
-        QtCore.Qt.NoButton, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier)
-    widget.mouseMoveEvent(move)
-    widget.mouseReleaseEvent(move)
-
-    assert [call[0] for call in control.calls] == ["press", "drag", "release"]
-    assert control.calls[0][1:] == (12.0, 34.0, 1)
-    assert control.calls[1][1:] == (20.0, 40.0)
-
-
-def test_a_move_with_no_button_down_is_a_hover(host):
-    from qtpy import QtCore, QtGui  # noqa: PLC0415
-
-    widget, control = host
-    widget.mouseMoveEvent(QtGui.QMouseEvent(
-        QtCore.QEvent.MouseMove, QtCore.QPointF(5.0, 6.0),
-        QtCore.Qt.NoButton, QtCore.Qt.NoButton, QtCore.Qt.NoModifier))
-    assert control.calls == [("hover", 5.0, 6.0)]
-
-
-def test_a_wheel_notch_is_three_rows_sign_flipped(host):
-    """``scroll`` takes **one** argument, in rows. A wheel pushed away is a
-    positive delta and scrolls the content up, which is a negative offset --
-    the opposite sign to the raw wheel, and the mistake that makes every
-    list scroll backwards."""
-    widget, control = host
-    widget.wheelEvent(_Wheel(120))
-    widget.wheelEvent(_Wheel(-120))
-    assert control.calls == [("scroll", -3), ("scroll", 3)]
-
-
-def test_a_key_the_control_consumed_is_not_passed_on(host):
-    from qtpy import QtCore, QtGui  # noqa: PLC0415
-
-    widget, control = host
-    widget.keyPressEvent(QtGui.QKeyEvent(
-        QtCore.QEvent.KeyPress, int(QtCore.Qt.Key_A),
-        QtCore.Qt.NoModifier, "a"))
-    assert control.calls == [("key", int(QtCore.Qt.Key_A), "a")]
-
-
-def test_the_change_signal_and_the_callback_both_fire(host):
-    from qtpy import QtCore, QtGui  # noqa: PLC0415
-
-    widget, control = host
-    seen = []
-    widget.on_change = seen.append
-    widget.changed.connect(lambda: seen.append("signal"))
-    widget.mousePressEvent(QtGui.QMouseEvent(
-        QtCore.QEvent.MouseButtonPress, QtCore.QPointF(1.0, 1.0),
-        QtCore.Qt.LeftButton, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier))
-    assert seen == [control, "signal"]
-
-
-def test_the_host_shares_its_renderers_image_atlas(host):
-    """The painter resolves an image handle through the *renderer's* atlas,
-    and a host that quietly kept a second one would draw every image as a
-    flat tinted box -- the painter's fallback, which is not an error."""
-    widget, _control = host
-    assert widget.images is widget.renderer.images
 
 
 def test_a_nearest_texture_draws_sharp_blocks(renderer):

@@ -5,8 +5,8 @@ Two levels, and a factory
 emtk already has one contract every host speaks -- the **control**:
 ``draw(painter, x, y, w, h)`` plus whichever of ``press``, ``drag``,
 ``hover``, ``release``, ``key`` and ``scroll`` it answers
-(:class:`~.control.Control`, :mod:`.qt_host`, :mod:`.tk_host`,
-:mod:`.wgpu_host`). An application that only draws an interface is a control
+(:class:`~.control.Control`, :mod:`.native`, :mod:`.web`,
+:mod:`.tk_host`). An application that only draws an interface is a control
 and nothing else, and it runs under every host unchanged.
 
 The GPU hosts -- :mod:`emtk.web` in a page and :mod:`emtk.native` on a
@@ -34,8 +34,8 @@ Immediate mode
 :class:`ImApp` turns a ``gui()`` callback written against :mod:`emtk.im` --
 Dear ImGui's ``Begin ... End`` style -- into a control, feeding the host's
 events into an :class:`~.im_core.IO` and running one frame per draw. It is
-also a control under the classic hosts, so a ``gui()`` runs in a Tk or Qt
-window as well.
+also a control under the Tk host, so a ``gui()`` runs in a Tk window as
+well.
 
 Nothing here imports a GPU binding or a toolkit at module scope.
 """
@@ -67,8 +67,7 @@ __all__ = [
 ]
 
 #: Rows a wheel notch scrolls a classic control by -- the convention
-#: :mod:`.qt_host` and :mod:`.tk_host` already use (``scroll(-3)`` per notch
-#: away from the user).
+#: :mod:`.tk_host` uses too (``scroll(-3)`` per notch away from the user).
 WHEEL_ROWS = 3
 
 
@@ -78,8 +77,7 @@ def window_title(app) -> str | None:
     An app says so with a ``window_title`` attribute or property (a string);
     a host reads it after each frame and retitles the window when it changed
     -- "ndX -- m000.bur" once a file is open. Hosts: :mod:`.native`
-    (``canvas.set_title``), :mod:`.tk_host` (``root.title``), :mod:`.qt_host`
-    (the top-level widget's title) and :mod:`.web` (``document.title``).
+    (``canvas.set_title``), :mod:`.tk_host` (``root.title``) and :mod:`.web` (``document.title``).
     """
     title = getattr(app, "window_title", None)
     if callable(title):
@@ -88,7 +86,7 @@ def window_title(app) -> str | None:
 
 
 #: :data:`emtk.flags.MouseCursor` values as CSS cursor names -- what a page's canvas and
-#: ``rendercanvas`` take, and what the Qt and Tk hosts map onto their own shapes.
+#: ``rendercanvas`` take, and what the Tk host maps onto its own shapes.
 CURSOR_CSS = {
     -1: "none", 0: "default", 1: "text", 2: "move", 3: "ns-resize", 4: "ew-resize",
     5: "nesw-resize", 6: "nwse-resize", 7: "pointer", 8: "not-allowed",
@@ -129,8 +127,7 @@ def next_frame_in(app) -> float | None:
     which :meth:`~emtk.im_core.Context.end_frame` fills in.
 
     Hosts: :mod:`.native` (the canvas loop's ``call_later``), :mod:`.web`
-    (``setTimeout`` in ``boot.js``), :mod:`.tk_host` (``after``) and
-    :mod:`.qt_host` (a single-shot ``QTimer``).
+    (``setTimeout`` in ``boot.js``) and :mod:`.tk_host` (``after``).
     """
     hook = getattr(app, "next_frame_in", None)
     try:
@@ -547,7 +544,7 @@ class ControlSurface(Surface):
         return True
 
     def on_files_dropped(self, paths) -> bool:
-        # As the Qt host does: the rich hook, else the surface verb an ImApp answers for,
+        # The rich hook, else the surface verb an ImApp answers for,
         # else the ``on_paths_dropped`` spelling many apps use (no flag returned).
         paths = [str(p) for p in paths]
         handler = self._hook("files_dropped")
@@ -689,7 +686,7 @@ class ImApp:
         so its host keeps repainting while the child animates.
 
         Unlike translating the host's painter (which only works where the
-        painter *has* a transform — the Qt one does, the GPU one does not),
+        painter *has* a transform; the GPU one has none),
         this stays inside the painter contract: any :class:`~.painter.Painter`
         can host a child.
 
@@ -769,7 +766,7 @@ class ImApp:
         self.io.mouse_wheel += float(steps)
         self._modifiers(int(modifiers))
 
-    # -- the classic control contract (qt_host, tk_host, wgpu_host) ------ #
+    # -- the classic control contract (tk_host) ------ #
     def press(self, px, py, x=0.0, y=0.0, w=0.0, h=0.0, modifiers=0, clicks=1):
         """:meth:`pointer_press` of the left button. The box has no effect."""
         self.pointer_press(px, py, LEFT_BUTTON, modifiers, clicks)

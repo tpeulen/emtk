@@ -6,26 +6,18 @@ protocol. ``emtk.painter.REQUIRED_OPERATIONS`` lists what it must do;
 ``OPTIONAL_OPERATIONS`` may be left out, and ``ACCELERATIONS`` are faster
 spellings of what the helpers already decompose.
 
-Qt painter
-------------
+Native window
+-------------
 
-``emtk.qt_painter.QtPainter`` draws through a ``QPainter``. It is the
-reference implementation: the images it produces were byte-identical to the
-direct ``QPainter`` calls the chrome used before the painter interface
-existed, and a test asserted it.
+``emtk.native.NativeHost`` opens a desktop window through ``rendercanvas`` and
+``glfw`` and draws on the graphics card (see *GPU renderer* below)::
 
-Importing this module does not pull Qt into the process at import time.
-The class is built inside the constructor, so a headless test never pays
-the import cost.
+    from emtk.native import NativeHost
 
-Qt host
----------
+    NativeHost(App(gui), title="tool", size=(800, 600)).run()
 
-``emtk.qt_host.ControlHost`` is a ``QWidget`` that knows nothing about
-any particular control. It paints whatever it was given through
-:class:`~emtk.qt_painter.QtPainter` and forwards presses, drags, wheels
-and keys. One widget and not one per control, because each would
-re-derive the same four event translations.
+It knows nothing about any particular control: it paints whatever it was given
+and forwards presses, drags, wheels, keys, dropped files and typed text.
 
 Pillow painter and Tk host
 ----------------------------
@@ -39,22 +31,18 @@ than a second. Tests hold it to ``PixelPainter`` pixel for pixel where the
 arithmetic is the same.
 
 ``emtk.tk_host.TkHost`` presents those frames in a ``tkinter`` window --
-standard library, so a frozen application carries Tcl/Tk (a few megabytes)
-instead of a Qt binding. Tk owns the window, the event loop and the
+standard library, so a frozen application carries Tcl/Tk (a few megabytes).
+Tk owns the window, the event loop and the
 clipboard and draws nothing itself. Keys and modifiers are translated into
-the Qt values :mod:`emtk.keys` uses, including Qt's macOS convention that
+the values :mod:`emtk.keys` uses, including the macOS convention that
 Command reports as Control -- the convention every emtk host follows (glfw
 and the browser swap Command and Control on a Mac to match), so a control
-written against the Qt host moves across unchanged::
+written for another host moves across unchanged::
 
     from emtk.tk_host import TkHost
 
     host = TkHost(App(gui), title="tool", size=(800, 600))
     host.run()
-
-One process hosts one toolkit: on macOS a Tk root created beside a
-``QApplication`` aborts the interpreter, so ``TkHost`` refuses with a
-``RuntimeError`` instead.
 
 GPU quad painter
 ------------------
@@ -64,11 +52,11 @@ that a GPU shader turns into the whole interface in a single draw call.
 Each quad is six vertices (two triangles, no index buffer) carrying
 position, UV, colour and clip rectangle.
 
-Why this exists is measured: the ``QPainter`` path cost 9.6 ms of a
-21 ms frame with a quarter-million beads on screen.
+Why this exists is measured: rasterising the interface on the CPU cost
+9.6 ms of a 21 ms frame with a quarter-million beads on screen.
 
-wgpu host
------------
+GPU renderer
+------------
 
 emtk is **WGSL-native**, and this is the GPU path the toolkit is built
 around. ``emtk/wgsl/ui.wgsl`` is the shader -- one file, in the toolkit,
@@ -77,18 +65,7 @@ interface inside its own render pass loads the *same* file rather than
 keeping a second copy of it. Two copies of one pipeline's shader are two
 things to keep in step, and they do not stay in step.
 
-``emtk.wgpu_host.WgpuControlHost`` is a Qt widget that draws a control
-through :class:`~emtk.quad_painter.QuadPainter`. Qt's job is a window;
-``rendercanvas`` turns that into a surface, and nothing is rasterised on
-the CPU. It forwards presses, drags, wheels and keys exactly as the Qt host
-does, and swaps in at a call site by changing the name::
-
-    from emtk.wgpu_host import WgpuControlHost
-
-    widget = WgpuControlHost(editor, on_change=save)
-
-``emtk.wgpu_host.WgpuRenderer`` is the half that needs **no window and no
-toolkit**. Give it a texture view and it draws into it; give it nothing and
+``emtk.wgpu_host.WgpuRenderer`` needs **no window and no toolkit**. Give it a texture view and it draws into it; give it nothing and
 ``grab()`` renders offscreen and hands back a NumPy array::
 
     from emtk.wgpu_host import WgpuRenderer

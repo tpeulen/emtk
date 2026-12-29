@@ -7,13 +7,15 @@ no Tk or no display.
 """
 from __future__ import annotations
 
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
 
 from emtk import keys
 from emtk.events import ALT_MODIFIER, CONTROL_MODIFIER, META_MODIFIER, SHIFT_MODIFIER
-from emtk.tk_host import key_from_tk, modifiers_from_tk, qt_application_exists
+from emtk.tk_host import TkHost, key_from_tk, modifiers_from_tk, tk_can_start
 
 
 @pytest.mark.parametrize("keysym, char, code", [
@@ -93,16 +95,13 @@ class Recorder:
 def host():
     pytest.importorskip("PIL.ImageTk", reason="the Tk host presents through Pillow's ImageTk")
     tk = pytest.importorskip("tkinter")
-    if qt_application_exists():
-        # on macOS a Tk root beside Qt aborts the whole session, not just this test
-        pytest.skip("a QApplication already owns this process; Tk cannot share it "
-                    "(run tests/test_tk_host.py on its own)")
+    if not tk_can_start():
+        pytest.skip("an earlier test opened a glfw window; run this file on its own")
     try:
         root = tk.Tk()
     except tk.TclError as e:
         pytest.skip("no display for Tk: %s" % e)
     root.withdraw()
-    from emtk.tk_host import TkHost
 
     closed = []
     h = TkHost(Recorder(), size=(160, 40), root=root, on_close=lambda: closed.append(True))
@@ -156,6 +155,24 @@ def test_clipboard_round_trips(host):
     assert host.clipboard_get() == "P21 sample 7"
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="only macOS has one application object a process")
+def test_a_tk_window_beside_a_glfw_window_is_refused_and_does_not_abort():
+    """In a process of its own: a failure ends the interpreter."""
+    pytest.importorskip("glfw")
+    code = ("import glfw\n"
+            "from emtk.tk_host import TkHost, tk_can_start\n"
+            "assert tk_can_start()\n"
+            "assert glfw.init()\n"
+            "assert not tk_can_start()\n"
+            "try:\n"
+            "    TkHost(object())\n"
+            "except RuntimeError as error:\n"
+            "    print(error)\n")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert "NativeHost" in out.stdout
+
+
 def test_close_runs_on_close_once(host):
     host.close()
     host.close()
@@ -172,8 +189,8 @@ def test_an_idle_app_gets_one_paint_when_its_tooltip_is_due():
     """``next_frame_in`` becomes one ``after`` -- replaced, never stacked."""
     pytest.importorskip("PIL.ImageTk", reason="the Tk host presents through Pillow's ImageTk")
     tk = pytest.importorskip("tkinter")
-    if qt_application_exists():
-        pytest.skip("a QApplication already owns this process; Tk cannot share it")
+    if not tk_can_start():
+        pytest.skip("an earlier test opened a glfw window; run this file on its own")
     try:
         root = tk.Tk()
     except tk.TclError as e:
@@ -181,7 +198,6 @@ def test_an_idle_app_gets_one_paint_when_its_tooltip_is_due():
     root.withdraw()
     from emtk import im
     from emtk.app import ImApp
-    from emtk.tk_host import TkHost
 
     def gui():
         im.button("Hover me")

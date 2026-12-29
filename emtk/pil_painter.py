@@ -6,7 +6,7 @@ Why this exists
 toolkit at all -- every glyph from the baked atlas, every rectangle into a
 byte buffer. It is also pure Python per pixel, which is right for a golden
 image and wrong for a window: a 1080x720 application frame costs over a
-second. A host that owns no GPU and no Qt still needs *frames*.
+second. A host that owns no GPU still needs *frames*.
 
 Pillow already is the per-pixel loop, in C. This painter keeps
 ``PixelPainter``'s semantics -- the same atlas glyphs, the same clip rule,

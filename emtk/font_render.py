@@ -291,7 +291,7 @@ def _fallback_family() -> str:
 
 
 def font_spec(value=None, size: float | None = 0.0) -> FontSpec:
-    """Validate string/dict/None font input; sizes are points, as in QtPainter.
+    """Validate string/dict/None font input; sizes are points.
 
     Input without a family is the interface's: its face, and its weight unless *value* has one.
     """

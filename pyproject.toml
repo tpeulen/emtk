@@ -53,10 +53,6 @@ emtk = ["*.json", "*.md", "atlas/*.json", "atlas/*.png", "wgsl/*.wgsl",
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# emtk has no dependencies, and its tests must be runnable without a toolkit
-# installed. pytest-qt is not one of emtk's plugins -- but if it happens to be
-# in the environment without a Qt binding beside it, it refuses to let pytest
-# start at all, and emtk's whole suite becomes unrunnable for a reason that
-# has nothing to do with emtk. The one test that needs Qt uses the `qt_app`
-# fixture in tests/conftest.py, which skips when Qt is absent.
+# pytest-qt is not one of emtk's plugins, but where it is installed without a
+# Qt binding it does not let pytest start at all.
 addopts = "-p no:pytest-qt"

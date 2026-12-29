@@ -453,7 +453,7 @@ def test_a_store_saves_every_change_and_loads_it_next_run(tmp_path, where):
 
 
 # --------------------------------------------------------------------------- #
-# Hosts: a real GPU frame at ratio 2, and QPainter
+# Hosts: a real GPU frame at ratio 2
 # --------------------------------------------------------------------------- #
 def test_a_drop_at_ratio_2_lands_where_the_region_is_drawn():
     pytest.importorskip("wgpu")
@@ -492,24 +492,6 @@ def test_a_drop_at_ratio_2_lands_where_the_region_is_drawn():
     host.draw_frame()
     assert docks.region_of("notes") == "bottom"
     assert docks.window("notes").frame == docks.region_boxes["bottom"]
-
-
-def test_the_windows_draw_through_qpainter(qt_app):
-    from qtpy import QtGui
-
-    from emtk.qt_painter import QtPainter
-
-    docks, log = make()
-    app = ImApp(lambda: docks.draw(BOX))
-    image = QtGui.QImage(1000, 700, QtGui.QImage.Format_RGBA8888)
-    image.fill(QtGui.QColor(0, 0, 0))
-    qt = QtGui.QPainter(image)
-    try:
-        app.draw(QtPainter(qt, 9.0), *BOX)
-    finally:
-        qt.end()
-    assert {key for key, _box in log} >= {"form", "plot", "notes", "log"}
-    assert docks.window("plot").frame == docks.region_boxes["center"]
 
 
 def test_the_windows_draw_through_pillow_as_the_tk_frame_does():

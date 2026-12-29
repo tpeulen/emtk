@@ -10,7 +10,6 @@ gaps. These pin down what replaced it and that it draws the same pixels.
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from emtk.testing import RecordingPainter
 from emtk.widgets.axis import Axis
@@ -81,81 +80,3 @@ def test_a_gap_breaks_the_line_into_runs():
     painter = Batch()
     plot.draw(painter)
     assert painter.batches == [[20, 29]]
-
-
-@pytest.fixture
-def qt_image(qt_app):
-    from qtpy import QtGui
-
-    def make(ratio=1.0, w=300, h=120):
-        image = QtGui.QImage(int(w * ratio), int(h * ratio), QtGui.QImage.Format_RGB32)
-        image.setDevicePixelRatio(ratio)
-        image.fill(QtGui.QColor(0, 0, 0))
-        return image
-
-    return make
-
-
-def test_the_polygon_is_filled_from_the_array_exactly(qt_app):
-    from emtk.qt_painter import _polygon
-
-    points = np.random.default_rng(1).random((257, 2)) * 100
-    polygon = _polygon(points)
-    assert polygon.size() == 257
-    got = np.array([(polygon.at(i).x(), polygon.at(i).y()) for i in range(257)])
-    assert np.array_equal(got, points)
-
-
-@pytest.mark.parametrize("ratio", [1.0, 2.0])
-def test_the_hairline_sweep_covers_what_the_wide_pen_covers(qt_image, ratio):
-    from qtpy import QtCore, QtGui
-
-    from emtk.qt_painter import QtPainter, _polygon, image_bytes
-
-    x = np.linspace(10, 290, 400)
-    points = np.column_stack((x, 60 + 40 * np.sin(x / 15)))
-
-    swept = qt_image(ratio)
-    qp = QtGui.QPainter(swept)
-    QtPainter(qp).polylines([points], 1.5, (255, 255, 255))
-    qp.end()
-
-    wide = qt_image(ratio)
-    qp = QtGui.QPainter(wide)
-    pen = QtGui.QPen(QtGui.QColor(255, 255, 255), 2.5)
-    pen.setCapStyle(QtCore.Qt.FlatCap)
-    pen.setJoinStyle(QtCore.Qt.BevelJoin)
-    qp.setPen(pen)
-    qp.drawPolyline(_polygon(points))
-    qp.end()
-
-    def mask(image):
-        width, height, raw = image_bytes(image)
-        arr = np.frombuffer(raw, np.uint8).reshape(height, width, 4)
-        return arr[:, :, 0] > 128
-
-    a, b = mask(swept), mask(wide)
-    # every pixel of either is within one logical pixel of the other
-    from numpy.lib.stride_tricks import sliding_window_view as win
-
-    def grow(m):
-        # within one *logical* pixel: as many device pixels as the ratio
-        for _ in range(int(np.ceil(ratio))):
-            m = win(np.pad(m, 1), (3, 3)).any(axis=(2, 3))
-        return m
-
-    assert not (a & ~grow(b)).any(), "the sweep paints where the wide pen does not"
-    assert not (b & ~grow(a)).any(), "the sweep misses what the wide pen paints"
-
-
-def test_a_translucent_stroke_keeps_the_wide_pen(qt_image):
-    from qtpy import QtGui
-
-    from emtk.qt_painter import QtPainter
-
-    image = qt_image()
-    qp = QtGui.QPainter(image)
-    painter = QtPainter(qp)
-    assert painter._hairline_offsets(2.5, QtGui.QColor(255, 255, 255, 100)) is None
-    assert painter._hairline_offsets(2.5, QtGui.QColor(255, 255, 255)) is not None
-    qp.end()

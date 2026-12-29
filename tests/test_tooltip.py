@@ -503,22 +503,6 @@ def test_boot_js_sets_one_timer_from_wake_in():
     assert "clearTimeout(wake)" in source
 
 
-def test_the_qt_host_arms_one_single_shot_timer(qt_app):
-    from emtk.qt_host import ControlHost
-
-    state = {}
-    app = ImApp(_button_gui(state))
-    host = ControlHost(app)
-    host.resize(240, 100)
-    host.grab()
-    x, y, w, h = state["rect"]
-    app.pointer_move(x + w / 2.0, y + h / 2.0)
-    host.grab()
-    timer = getattr(host, "_wake", None)
-    assert timer is not None and timer.isActive() and timer.isSingleShot()
-    assert 0 < timer.interval() <= 500
-
-
 def test_a_disabled_item_still_says_why_in_its_tooltip():
     """ImGui sets the hovered id of a disabled item and its tooltips allow
     disabled items (``ImGuiHoveredFlags_AllowWhenDisabled``): a greyed-out

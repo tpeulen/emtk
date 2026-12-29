@@ -66,11 +66,6 @@ def test_every_painter_method_with_coordinates_is_translated():
     from emtk.vector_painter import VectorPainter
 
     classes = [PilPainter, QuadPainter, PixelPainter, RecordingPainter, VectorPainter]
-    try:
-        from emtk.qt_painter import QtPainter
-        classes.append(QtPainter)
-    except ImportError:
-        pass
     source = inspect.getsource(OffsetPainter)
     missing = sorted({f"{cls.__name__}.{name}" for cls in classes
                       for name, _ in inspect.getmembers(cls, inspect.isfunction)

@@ -1,23 +1,13 @@
-"""A wgpu host: Qt opens the window, the GPU draws the interface.
+"""The interface on the GPU: one renderer, one draw call.
 
-What this replaces
-------------------
-:mod:`.qt_host` puts a control in a ``QWidget`` and paints it with
-:class:`~.qt_painter.QtPainter` -- which means every rectangle and every
-glyph of the interface is rasterised on the **CPU**, every frame. Measured on
-a GPU viewer carrying a quarter-million beads, that path cost **9.6 ms of a
-21 ms frame**: enough that a timer was added to let the panel go deliberately
-stale rather than repaint when it changed.
-
-The other painter already exists and already works.
-:class:`~.quad_painter.QuadPainter` emits *vertices* instead of rasterising;
-a frame of interface is a few hundred rectangles and a few thousand glyphs,
-which as vertices is kilobytes and no rasterisation at all. What was missing
-was the consumer *inside emtk*, so that any Qt window gets it. That is this
-module.
-
-The QPainter host stays. It is the reference this output is compared
-against, and it is the fallback where there is no adapter.
+What it is for
+--------------
+:class:`~.quad_painter.QuadPainter` emits *vertices* instead of rasterising: a
+frame of interface is a few hundred rectangles and a few thousand glyphs, which
+as vertices is kilobytes. :class:`WgpuRenderer` turns them into pixels. Every
+window of emtk draws through it: :mod:`emtk.native` on the desktop,
+:mod:`emtk.web` in a page, and an application that renders its own scene and
+wants emtk's interface on top.
 
 Why WGSL and not GLSL
 ---------------------
@@ -25,8 +15,7 @@ emtk is **WGSL-native**. ``wgsl/ui.wgsl`` is the toolkit's shader, and it is
 the *same file* a wgpu application embedding emtk loads -- a second shading
 language would mean two shaders to keep in step for one pipeline, and they
 would not stay in step: the failure is not a crash but a panel that looks
-subtly wrong in one of the two programs, months later. Qt's job here shrinks to owning a window and
-handing wgpu a surface to present to.
+subtly wrong in one of the two programs, months later.
 
 One draw call, and why that is the whole design
 -----------------------------------------------
@@ -71,11 +60,8 @@ an offscreen one it makes itself. That is what makes the GPU path testable
 without a display: an adapter is all it takes, and the result is a NumPy
 array to assert on.
 
-Only :func:`WgpuControlHost` needs Qt, and it needs it for a *window*:
-``rendercanvas`` turns that window into a surface, which is the whole of the
-toolkit's involvement. Every heavy import here happens on first **use**, so
-``import emtk.wgpu_host`` in a headless process is as cheap and as harmless
-as importing :mod:`.qt_host` there.
+Every heavy import here happens on first **use**, so ``import emtk.wgpu_host``
+in a headless process costs nothing.
 
 Bind groups
 -----------
@@ -90,7 +76,6 @@ from __future__ import annotations
 import logging
 import sys
 import threading
-from collections.abc import Callable
 
 from .gpu_atlas import (
     ATTRIBUTES,
@@ -102,7 +87,6 @@ from .gpu_atlas import (
     image_texel,
     image_u,
 )
-from .events import flag_value
 from .wgsl import UI_SHADER, load_wgsl
 
 #: The frosted-backdrop shader (:meth:`WgpuRenderer._render_frosted`).
@@ -110,14 +94,11 @@ BACKDROP_SHADER = "backdrop.wgsl"
 
 __all__ = [
     "WgpuRenderer",
-    "WgpuControlHost",
     "ImageAtlas",
-    "wgpu_host_class",
     "ui_bind_group_layout_entries",
     "ui_bind_group_entries",
     "ui_samplers",
     "coverage_shader",
-    "make_wgpu_control_host",
     "default_device",
     "NoGraphicsDevice",
     "is_lost",
@@ -167,8 +148,7 @@ def _wgpu():
     desktop, the browser's ``navigator.gpu`` in a page -- so this renderer
     draws in both without knowing which. Importing the seam imports no
     binding; asking it for an adapter without ``wgpu`` installed raises
-    ``ImportError`` there, the same failure :func:`.qt_host.host_class`
-    gives without Qt.
+    ``ImportError`` there.
     """
     from .gpu import api  # noqa: PLC0415
 
@@ -1132,370 +1112,3 @@ def _clear_value(background) -> tuple:
     if len(values) == 3:
         values += (1.0,)
     return values
-
-
-# --------------------------------------------------------------------------- #
-# The widget
-# --------------------------------------------------------------------------- #
-#: The built class, cached. Rebuilding it per widget would give every host
-#: its own type, which breaks ``isinstance``.
-_HOST_CLASS = None
-
-
-def _render_widget():
-    """``rendercanvas``'s Qt widget, imported on use.
-
-    Raises
-    ------
-    ImportError
-        If Qt or ``rendercanvas`` is missing.
-
-    Notes
-    -----
-    Qt is imported **first, deliberately**: ``rendercanvas.qt`` refuses to
-    load until a binding has been chosen, and the error it raises then says
-    so in a sentence that reads like a bug in emtk. Importing ``qtpy``
-    first is what picks the binding the rest of emtk is already using.
-    """
-    from qtpy import QtCore, QtWidgets  # noqa: F401,PLC0415
-
-    from rendercanvas.qt import QRenderWidget  # noqa: PLC0415
-
-    return QtCore, QRenderWidget
-
-
-def wgpu_host_class():
-    """Return the widget class that hosts a control on the GPU.
-
-    Returns
-    -------
-    type
-        A ``QWidget`` subclass -- ``rendercanvas``'s, which owns the surface.
-
-    Raises
-    ------
-    ImportError
-        If Qt or ``rendercanvas`` is not installed.
-    """
-    global _HOST_CLASS
-    if _HOST_CLASS is not None:
-        return _HOST_CLASS
-
-    QtCore, QRenderWidget = _render_widget()
-
-    class _WgpuControlHost(QRenderWidget):
-        """A Qt widget that draws one control through wgpu.
-
-        The same contract as :class:`.qt_host.ControlHost` -- it knows
-        nothing about any particular control, draws whatever it was given
-        and forwards presses, drags, wheels and keys -- with the CPU
-        rasteriser taken out of the middle.
-
-        Parameters
-        ----------
-        control : object
-            Must have ``draw(painter, x, y, w, h)``; ``press``, ``drag``,
-            ``release``, ``hover``, ``key`` and ``scroll`` are used when
-            present, so a control with none of them still hosts fine.
-        font_pt : float, optional
-            Point size of the interface font; by default the user's setting
-            (:func:`emtk.type_scale.ui_font_pt`), followed from frame to frame.
-        background : tuple, optional
-            Cleared to before the control draws, as 0-255 RGB. By default the
-            theme's ``HOST_BG`` (:mod:`emtk.theme`), read every frame.
-        on_change : callable, optional
-            Called with the control after any event it consumed.
-        images : ImageAtlas, optional
-            Shared with the renderer, and installed as the painter's
-            ``image_uv_resolver``.
-        renderer : WgpuRenderer, optional
-            Share one between several hosts and they share the glyph
-            texture, which is ten megabytes.
-        parent : QWidget, optional
-
-        Notes
-        -----
-        The event translation below is deliberately the *same code* as
-        :class:`.qt_host.ControlHost`'s rather than shared with it. The
-        QPainter host is the reference this one's output is compared
-        against, and a refactor that moved it would move both sides of the
-        comparison at once. When the GPU path is the default, the two should
-        become one mixin -- and not before.
-
-        The widget draws **on demand**, not on a timer: ``rendercanvas``
-        would otherwise repaint at its own rate whether or not anything
-        moved, which for an interface is the cost this module exists to
-        remove.
-        """
-
-        #: Emitted after an event the control consumed. The same signal
-        #: :class:`.qt_host.ControlHost` has, so a call site that connected
-        #: to one connects to the other unchanged.
-        changed = QtCore.Signal()
-
-        def __init__(
-            self,
-            control,
-            font_pt: float | None = None,
-            background: tuple | None = None,
-            on_change: Callable[[object], None] | None = None,
-            images=None,
-            renderer=None,
-            parent=None,
-            **kwargs,
-        ) -> None:
-            super().__init__(parent=parent, **kwargs)
-            self.control = control
-            from .qt_host import use_qt_clipboard  # noqa: PLC0415
-
-            use_qt_clipboard()        # copy *and* paste through QClipboard
-            #: ``None`` follows the user's setting (:mod:`emtk.type_scale`).
-            self.font_pt = None if font_pt is None else float(font_pt)
-            self._background = None if background is None else tuple(background)
-            self.on_change = on_change
-            if renderer is None:
-                renderer = WgpuRenderer(images=images)
-            elif images is not None:
-                renderer.images = images
-            self.renderer = renderer
-            self.images = renderer.images
-            self._painter = None
-            self._painter_scale = None
-            self._context = None
-            self._pressed = False
-            self.setFocusPolicy(QtCore.Qt.StrongFocus)
-            self.setMouseTracking(True)
-            self.setMinimumHeight(80)
-            self.set_update_mode("ondemand")
-            self.request_draw(self._draw_frame)
-
-        # -- painting ---------------------------------------------------- #
-        @property
-        def draw_calls(self) -> int:
-            """How many draw calls the last frame took. One."""
-            return self.renderer.draw_calls
-
-        def _configure(self):
-            """The presentation context, configured once.
-
-            Returns
-            -------
-            wgpu.GPUCanvasContext
-
-            Notes
-            -----
-            The format is the **surface's** preferred one, not emtk's: a
-            window usually wants a ``*-srgb`` variant, and configuring it
-            with something else is either a validation error or a picture
-            with the wrong gamma. :meth:`WgpuRenderer.pipeline` keeps one
-            pipeline per format for exactly this reason.
-            """
-            if self._context is None:
-                context = self.get_context("wgpu")
-                device = self.renderer.device
-                self._format = context.get_preferred_format(device.adapter)
-                context.configure(device=device, format=self._format)
-                self._context = context
-            return self._context
-
-        def _make_painter(self, scale: float):
-            """A painter for this widget at *scale* device pixels per pixel.
-
-            One painter, cleared per frame rather than rebuilt: its
-            constructor resolves a dozen atlas metrics that do not change.
-            """
-            painter = self.renderer.painter(font_pt=self.font_pt, scale=scale)
-            self._painter_scale = scale
-            self._painter_font_pt = self._resolved_font_pt()
-            return painter
-
-        def _resolved_font_pt(self) -> float:
-            from .type_scale import ui_font_pt  # noqa: PLC0415
-
-            return ui_font_pt() if self.font_pt is None else float(self.font_pt)
-
-        def _draw_frame(self) -> None:
-            """Build the frame's vertices and draw them. One call."""
-            try:
-                self._draw_into_window()
-                self._losses = 0
-            except Exception as error:
-                self._losses = getattr(self, "_losses", 0) + 1
-                if self._losses > MAX_LOSSES or not (self.renderer._own_device and device_is_lost(error)):
-                    raise
-                logger.warning("the graphics device was lost; drawing on with a new one")
-                self.renderer._forget(replace_device(self.renderer._device))
-                self._context = self._painter = None
-                self.request_draw()
-
-        def _draw_into_window(self) -> None:
-            context = self._configure()
-            width, height = self.get_physical_size()
-            if width <= 0 or height <= 0:
-                return
-
-            # Rebuilt when the device scale changes, which is what dragging
-            # the window to a display with a different one does. A stale
-            # scale does not look like a scaling bug: the interface draws at
-            # half size in the corner while `hit_test` still answers for
-            # where it should be, so every click misses by the ratio and the
-            # interface looks inert rather than misplaced.
-            scale = float(self.get_pixel_ratio())
-            from .fonts import generation  # noqa: PLC0415
-
-            if (self._painter is None or self._painter_scale != scale
-                    or getattr(self, "_painter_font_pt", None) != self._resolved_font_pt()
-                    or getattr(self, "_painter_generation", None) != generation()):
-                self._painter = self._make_painter(scale)
-                self._painter_generation = generation()
-            painter = self._painter
-            painter.clear()
-            logical_w, logical_h = width / scale, height / scale
-            from .frame_errors import draw_control  # noqa: PLC0415
-
-            draw_control(self.control, painter, 0.0, 0.0, logical_w, logical_h)
-            self.renderer.render(
-                painter, width, height,
-                context.get_current_texture().create_view(),
-                background=self.background,
-                format=self._format,
-            )
-
-        @property
-        def background(self) -> tuple:
-            """The clear colour: the one given, else the theme's ``HOST_BG``."""
-            if self._background is not None:
-                return self._background
-            from . import style as _style  # noqa: PLC0415
-
-            return tuple(_style.HOST_BG)
-
-        @background.setter
-        def background(self, value) -> None:
-            self._background = None if value is None else tuple(value)
-
-        def _box(self) -> tuple[float, float, float, float]:
-            """The box the control is drawn in: the whole widget."""
-            return (0.0, 0.0, float(self.width()), float(self.height()))
-
-        def _notify(self) -> None:
-            """Repaint and tell whoever is listening."""
-            self.request_draw()
-            if self.on_change is not None:
-                self.on_change(self.control)
-            self.changed.emit()
-
-        @staticmethod
-        def _point(event) -> tuple[float, float]:
-            """A mouse event's position, across the Qt versions qtpy spans."""
-            position = getattr(event, "position", None)
-            if callable(position):
-                point = position()
-                return (float(point.x()), float(point.y()))
-            return (float(event.x()), float(event.y()))
-
-        # -- input ------------------------------------------------------- #
-        def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt's spelling
-            """Forward a press, with the modifier mask Qt already agrees on."""
-            press = getattr(self.control, "press", None)
-            if callable(press):
-                px, py = self._point(event)
-                press(px, py, *self._box(), flag_value(event.modifiers()), 1)
-                self._pressed = True
-                self._notify()
-
-        def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
-            """Forward a double click as ``clicks=2``; Qt counts them."""
-            press = getattr(self.control, "press", None)
-            if callable(press):
-                px, py = self._point(event)
-                press(px, py, *self._box(), flag_value(event.modifiers()), 2)
-                self._notify()
-
-        def mouseMoveEvent(self, event) -> None:  # noqa: N802
-            """Forward a drag while a button is down, a hover otherwise."""
-            px, py = self._point(event)
-            if self._pressed:
-                drag = getattr(self.control, "drag", None)
-                if callable(drag):
-                    drag(px, py, *self._box())
-                    self.request_draw()
-                return
-            hover = getattr(self.control, "hover", None)
-            if callable(hover):
-                hover(px, py, *self._box())
-                self.request_draw()
-
-        def mouseReleaseEvent(self, event) -> None:  # noqa: N802
-            """Forward the button coming up."""
-            self._pressed = False
-            release = getattr(self.control, "release", None)
-            if callable(release):
-                release()
-            self.request_draw()
-
-        def wheelEvent(self, event) -> None:  # noqa: N802
-            """Forward a wheel notch as three rows, the usual Qt convention.
-
-            ``scroll`` takes **one** argument, in rows, sign-flipped from
-            the wheel: a wheel pushed away is a positive delta and scrolls
-            the content *up*, which is a negative row offset.
-            """
-            scroll = getattr(self.control, "scroll", None)
-            if not callable(scroll):
-                return
-            delta = (
-                event.angleDelta().y()
-                if hasattr(event, "angleDelta")
-                else event.delta()
-            )
-            # Whole notches in proportion (a trackpad sends many small angle deltas).
-            accumulator = getattr(self, "_wheel_accumulator", None)
-            if accumulator is None:
-                from .events import WheelAccumulator  # noqa: PLC0415
-
-                accumulator = self._wheel_accumulator = WheelAccumulator(120.0)
-            steps = accumulator.feed(delta)
-            if not steps:
-                return
-            scroll(-3 * steps)
-            self.request_draw()
-
-        def keyPressEvent(self, event) -> None:  # noqa: N802
-            """Forward a key press; unhandled keys go on to Qt."""
-            key = getattr(self.control, "key", None)
-            if callable(key) and key(
-                flag_value(event.key()), event.text(), flag_value(event.modifiers())
-            ):
-                self._notify()
-                return
-            super().keyPressEvent(event)
-
-    _HOST_CLASS = _WgpuControlHost
-    return _HOST_CLASS
-
-
-def WgpuControlHost(control, **kwargs):  # noqa: N802 - it stands in for a class
-    """Build a GPU host widget around *control*.
-
-    Spelled like a class because it replaces one, and shaped like
-    :func:`.qt_host.ControlHost` so a call site swaps one for the other by
-    changing the name.
-
-    Parameters
-    ----------
-    control : object
-        Anything with the package's ``draw``/``press``/``key`` contract.
-    **kwargs
-        ``font_pt``, ``background``, ``on_change``, ``images``, ``renderer``,
-        ``parent``.
-
-    Returns
-    -------
-    QWidget
-    """
-    return wgpu_host_class()(control, **kwargs)
-
-
-#: The more explicit spelling, matching :func:`.qt_host.make_control_host`.
-make_wgpu_control_host = WgpuControlHost

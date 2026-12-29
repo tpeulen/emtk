@@ -546,32 +546,6 @@ def test_rotated_text_on_the_pixel_painter_is_turned():
     assert max(ys) - min(ys) > max(lit) - min(lit)
 
 
-def test_qt_painter_matches_the_pixel_painter_on_the_new_operations(qt_app):
-    qtgui = pytest.importorskip("qtpy.QtGui", exc_type=ImportError)
-    from qtpy import QtCore
-
-    from emtk.qt_painter import QtPainter
-    from emtk.texture import Texture
-
-    image = qtgui.QImage(60, 60, qtgui.QImage.Format_ARGB32)
-    image.fill(QtCore.Qt.black)
-    qp = qtgui.QPainter(image)
-    tex = Texture(2, 1, bytes([255, 0, 0, 255, 0, 255, 0, 255]))
-    try:
-        p = QtPainter(qp)
-        p.gradient_triangle((0, 0), (60, 0), (0, 60), (255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255))
-        p.image_triangle((30, 30), (60, 30), (60, 60), tex, (0, 0), (1, 0), (1, 1))
-    finally:
-        qp.end()
-    ref = PixelPainter(60, 60)
-    ref.gradient_triangle((0, 0), (60, 0), (0, 60), (255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255))
-    ref.image_triangle((30, 30), (60, 30), (60, 60), tex, (0, 0), (1, 0), (1, 1))
-    for x, y in ((10, 10), (25, 5), (5, 25), (55, 35), (40, 35)):
-        c = image.pixelColor(x, y)
-        o = (y * 60 + x) * 4
-        assert (c.red(), c.green(), c.blue()) == pytest.approx(tuple(ref.px[o:o + 3]), abs=24), (x, y)
-
-
 # --------------------------------------------------------------------------- #
 # the demo
 # --------------------------------------------------------------------------- #

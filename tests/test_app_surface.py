@@ -1,7 +1,7 @@
 """The app contract the GPU hosts drive: controls lifted to surfaces, ImApp.
 
 :class:`emtk.app.ControlSurface` must hand a control exactly what the classic
-hosts (:mod:`emtk.qt_host`, :mod:`emtk.tk_host`) hand it, so a control moves
+hosts (:mod:`emtk.native`, :mod:`emtk.tk_host`) hand it, so a control moves
 between a Tk window, a desktop GPU window and a browser tab unchanged.
 """
 from __future__ import annotations
@@ -178,7 +178,7 @@ def test_imapp_runs_the_gui_and_feeds_it_a_click():
 
 
 def test_imapp_is_also_a_classic_control():
-    """So a ``gui()`` runs under TkHost and the Qt hosts as well."""
+    """So a ``gui()`` runs under TkHost as well."""
     app = ImApp(lambda: None)
     app.press(5, 6, 0, 0, 10, 10, 0, 2)
     assert app.io.mouse_down[0] and app.io.mouse_double_clicked[0]

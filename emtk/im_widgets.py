@@ -699,8 +699,8 @@ def _measure_key(p) -> tuple:
     while p is not None and seen < 8:
         seen += 1
         state = getattr(p, "__dict__", {})
-        # Every painter keeps its font state in ``_font*`` attributes (the Qt painter also in
-        # ``_custom_font_size``); a scaling adapter in ``k``.
+        # Every painter keeps its font state in ``_font*`` attributes ;
+        # a scaling adapter in ``k``.
         font = tuple(sorted((name, repr(value)) for name, value in state.items()
                             if name.startswith(("_font", "_custom_font"))))
         key.append((type(p).__name__, font, getattr(p, "k", None)))
@@ -2730,10 +2730,10 @@ def _current_modifiers(io) -> int:
             | (ALT_MODIFIER if io.key_alt else 0) | (META_MODIFIER if io.key_super else 0))
 
 
-#: What Enter arrives as. A host that forwards Qt's key codes delivers
+#: What Enter arrives as. A host that forwards key codes delivers
 #: ``KEY_RETURN`` / ``KEY_ENTER`` (0x01000004/5), one that forwards characters
-#: delivers 13; checking only 13 meant ``ENTER_RETURNS_TRUE`` never fired under
-#: ``qt_host``, so a field could be typed into and never committed.
+#: delivers 13; checking only 13 meant ``ENTER_RETURNS_TRUE`` never fired there,
+#: so a field could be typed into and never committed.
 _ENTER_KEYS = (13, 0x01000004, 0x01000005)
 
 
@@ -6698,7 +6698,7 @@ def host_control(label: str, control: Any, size: tuple[float, float] | None = No
 
     The control is anything with emtk's control contract (:class:`emtk.control.Control`
     spells it out): it draws into a box and is handed the input that concerns it,
-    the same calls :func:`emtk.qt_host.ControlHost` makes, so a control written for
+    the same calls a host makes, so a control written for
     a window of its own runs unchanged inside a dock window, a child, a table cell.
 
     * A press inside the box captures the pointer: the drags that follow, and the
