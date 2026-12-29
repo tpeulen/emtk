@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import math
 
+import pytest
+
 import emtk
 from emtk import im, nodes
 from emtk.testing import PixelPainter, RecordingPainter
@@ -252,6 +254,81 @@ def test_fit_to_content_frames_every_node():
         x0, y0, x1, y1 = ctx._nodes[node_id].rect
         assert BOX[0] <= x0 and x1 <= BOX[0] + BOX[2] + 1.0
         assert BOX[1] <= y0 and y1 <= BOX[1] + BOX[3] + 1.0
+
+
+def _marks(ctx, places, minimap=False):
+    """Discs with their names at *places*: ``{node id: (name, position)}``."""
+    with nodes.editor_context(ctx, box=BOX):
+        if minimap:
+            nodes.mini_map(ctx, 0.25, nodes.MiniMapLocation.BOTTOM_RIGHT)
+        for node_id, (name, _place) in places.items():
+            nodes.begin_node(node_id, shape=nodes.NodeShape.DISC, label=name)
+            nodes.end_node()
+
+
+def _drawn_marks(places, **kwargs):
+    ctx = nodes.EditorContext()
+    for node_id, (_name, place) in places.items():
+        nodes.set_node_grid_space_pos(ctx, node_id, place)
+    io, storage = im.IO(), {}
+    for _ in range(2):
+        painter = _frame(lambda: _marks(ctx, places, **kwargs), io=io, storage=storage)
+    return ctx, painter, lambda: _frame(lambda: _marks(ctx, places, **kwargs), io=io, storage=storage)
+
+
+LONG_NAME = "2: Lifetime - donor only, four measurements"
+
+
+def test_a_long_name_is_whole_while_there_is_room_beside_it():
+    ctx, painter, _again = _drawn_marks({1: (LONG_NAME, (200.0, 40.0)), 2: ("tau", (200.0, 200.0))})
+    assert painter.text_width(LONG_NAME) > ctx.style.node_label_max_width
+    assert LONG_NAME in [t[5] for t in painter.texts]
+
+
+def test_two_long_names_side_by_side_end_before_each_other():
+    _ctx, painter, _again = _drawn_marks({1: (LONG_NAME, (200.0, 40.0)), 2: (LONG_NAME, (330.0, 40.0))})
+    names = sorted((t for t in painter.texts if t[5].startswith("2: ")), key=lambda t: t[0])
+    assert len(names) == 2 and all(t[5].endswith("\u2026") for t in names)
+    assert names[0][0] + painter.text_width(names[0][5]) < names[1][0]
+
+
+def test_a_long_name_takes_what_a_short_one_beside_it_leaves():
+    _ctx, painter, _again = _drawn_marks({1: (LONG_NAME, (180.0, 40.0)), 2: ("bg", (355.0, 40.0))})
+    long, short = (next(t for t in painter.texts if t[5].startswith(start)) for start in ("2: ", "bg"))
+    assert long[5] == LONG_NAME
+    assert long[0] + painter.text_width(long[5]) < short[0]
+
+
+def _name_boxes(ctx, painter, places):
+    line = painter.line_height()
+    for name, _place in places.values():
+        x, y = next(t[:2] for t in painter.texts if t[5] == name)
+        yield (x, y, x + painter.text_width(name), y + line)
+    for node_id in places:
+        yield ctx._nodes[node_id].rect
+
+
+@pytest.mark.parametrize("corner", [(900.0, 700.0), (900.0, 200.0), (200.0, 700.0)])
+def test_fit_to_content_leaves_nothing_behind_the_minimap(corner):
+    places = {1: ("first of them all", (0.0, 0.0)), 2: ("last of them all", corner)}
+    ctx, _painter, again = _drawn_marks(places, minimap=True)
+    ctx.fit_to_content(BOX)
+    painter = again()
+    bx, by, bw, bh = BOX
+    mx, my, mw, mh = nodes._mini_map_box(ctx, BOX)
+    for x0, y0, x1, y1 in _name_boxes(ctx, painter, places):
+        assert bx <= x0 and x1 <= bx + bw and by <= y0 and y1 <= by + bh
+        assert x1 <= mx or x0 >= mx + mw or y1 <= my or y0 >= my + mh
+
+
+def test_fit_to_content_uses_the_whole_editor_when_the_minimap_hides_nothing():
+    places = {1: ("a", (0.0, 0.0)), 2: ("b", (900.0, 0.0)), 3: ("c", (0.0, 500.0))}
+    zooms = []
+    for minimap in (False, True):
+        ctx, _painter, _again = _drawn_marks(places, minimap=minimap)
+        ctx.fit_to_content(BOX)
+        zooms.append(ctx.canvas.zoom)
+    assert zooms[0] == zooms[1]
 
 
 def test_zoom_scales_the_node_not_just_the_gaps():

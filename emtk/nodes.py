@@ -441,8 +441,9 @@ class Style:
         #: drawn behind it.
         self.node_label_gap: float = 7.0
         self.node_label_padding: tuple = (4.0, 1.0)
-        #: Labels longer than this are elided, so one long parameter name
-        #: cannot blanket its neighbours.
+        #: The width a long label always gets, before zoom. It takes more while the
+        #: marks and labels beside it leave room; past that it ends in an ellipsis,
+        #: so one long parameter name cannot blanket its neighbours.
         self.node_label_max_width: float = 96.0
         #: Length and half-width of a link's arrowhead, in pixels before zoom.
         self.link_arrow_size: tuple = (9.0, 4.5)
@@ -641,6 +642,8 @@ class _Node:
         self.radius: float = 0.0
         #: The text under a disc. Boxes label themselves with a title bar.
         self.label: str = ""
+        #: ``(label, zoom, width, height)``: the label's size as last measured.
+        self.label_measure: tuple = ("", 0.0, 0.0, 0.0)
         #: Pin ids belonging to this node, rebuilt every frame in draw order.
         self.pins: list = []
         #: Set while the node was submitted this frame. A node that stops being
@@ -757,11 +760,11 @@ class EditorContext:
         #: Grid-space bounds of everything submitted last frame, for the
         #: minimap and for "fit to content".
         self._content_bounds: typing.Optional[tuple] = None
-        #: Grid-space box of the node *origins* alone, and the largest node in
-        #: pixels. Fitting needs the two separately -- see
-        #: :meth:`fit_to_content`.
+        #: Grid-space box of the node *origins* alone. Fitting needs them apart
+        #: from the nodes' sizes -- see :meth:`fit_to_content`.
         self._origin_bounds: typing.Optional[tuple] = None
-        self._max_node_pixels: tuple = (0.0, 0.0)
+        #: The ids of the nodes submitted last frame: those that come later in this one.
+        self._drawn_before: set = set()
         #: The editor's screen-space rect this frame, ``(x, y, w, h)``.
         self._box: tuple = (0.0, 0.0, 0.0, 0.0)
         #: The drawlist the editor is painting into, held from
@@ -831,76 +834,86 @@ class EditorContext:
 
         Notes
         -----
+        The names under the marks count as part of their nodes, and nothing is
+        left behind the minimap (:func:`mini_map`): when a node would lie there,
+        the graph takes the room beside the map, or above it.
+
         Does nothing when no node has been submitted yet: the bounds come from
         the *last* frame, so calling this before the first frame has been drawn
         would fit to an empty box and zoom to the clamp. That is the failure
         that renders a graph as a four-pixel speck, so it is refused rather
         than approximated.
 
-        The equation depends on whether node *contents* follow the zoom
-        (:attr:`scale_content`). When they do, a node's pixel size at zoom
-        ``z`` is its base size times ``z``, and the graph's screen extent is
-
-        .. code-block:: text
-
-            extent = z x (origin_span + base_node_size)
-
-        -- everything scales, so the fit is the ordinary one: divide the
-        available box by the whole grid-space extent. When they do not, the
-        node size is a constant term,
-
-        .. code-block:: text
-
-            extent = z x origin_span + node_size
-
-        and solving *that* is what makes the fit land; dividing the available
-        width by the whole extent, as a fit normally would, treats the
-        constant term as if it shrank too and chooses a zoom that leaves the
-        outermost nodes hanging off the edge.
+        The origins of the nodes move apart with the zoom. Their boxes grow with it
+        when the contents do (:attr:`scale_content`), and the names under the marks
+        keep their size. So the zoom is searched for: dividing the room by the
+        extent at this zoom would treat what keeps its size as if it shrank too,
+        and leave the outermost nodes hanging off the edge.
         """
-        bounds = self._origin_bounds
-        if bounds is None:
+        if self._origin_bounds is None:
             return
-        x0, y0, x1, y1 = bounds
-        node_w, node_h = self._max_node_pixels
-        span_x, span_y = x1 - x0, y1 - y0
+        framing = self._framing(box, margin)
+        covered = None if self._minimap is None else _mini_map_box(self, box)
+        if covered is not None and self._meets(covered, box, framing):
+            # A node would lie behind the minimap: frame the graph beside the map or above
+            # (below) it, whichever shows it larger.
+            bx, by, bw, bh = box
+            cx, cy, cw, ch = covered
+            at_left, at_top = cx + cw / 2 < bx + bw / 2, cy + ch / 2 < by + bh / 2
+            beside = (cx + cw, by, bx + bw - cx - cw, bh) if at_left else (bx, by, cx - bx, bh)
+            over = (bx, cy + ch, bw, by + bh - cy - ch) if at_top else (bx, by, bw, cy - by)
+            framing = max((self._framing(rest, margin, box) for rest in (beside, over)),
+                          key=lambda one: one[0])
+        self.canvas.zoom, self.canvas.panning = framing
+
+    def _reaches(self, zoom: float) -> typing.Iterator[tuple]:
+        """Each node with its name as ``(x0, y0, x1, y1)`` in pixels at *zoom*, without panning."""
+        scale = zoom / (self.canvas.zoom or 1.0) if self.scale_content else 1.0
+        pad_x, pad_y = self.style.node_label_padding
+        for node in self._nodes.values():
+            if not node.alive:
+                continue
+            x, y = node.origin[0] * zoom, node.origin[1] * zoom
+            w = (node.rect[2] - node.rect[0]) * scale
+            h = (node.rect[3] - node.rect[1]) * scale
+            over = 0.0
+            if node.shape in MARK_SHAPES and node.label:
+                _label, _zoom, text_w, text_h = node.label_measure
+                over = max(text_w * 0.5 + pad_x - w * 0.5, 0.0)
+                h += self.style.node_label_gap * zoom + text_h + pad_y
+            yield x - over, y, x + w + over, y + h
+
+    def _framing(self, box: tuple, margin: float, editor: typing.Optional[tuple] = None) -> tuple:
+        """The ``(zoom, panning)`` that shows every node in *box*, a part of the *editor* box."""
+        room = max(box[2] - 2 * margin, 1.0), max(box[3] - 2 * margin, 1.0)
+
+        def extent(zoom: float) -> tuple:
+            lefts, tops, rights, bottoms = zip(*self._reaches(zoom))
+            return min(lefts), min(tops), max(rights), max(bottoms)
+
+        def fits(zoom: float) -> bool:
+            x0, y0, x1, y1 = extent(zoom)
+            return x1 - x0 <= room[0] and y1 - y0 <= room[1]
 
         lo, hi = Canvas.ZOOM_RANGE
-        zoom = hi
-        if self.scale_content:
-            # The rects in _max_node_pixels were measured at the zoom the last
-            # frame drew at, so dividing them back out gives the base size.
-            # A frame re-measures every submitted node, so a zoom change
-            # between the measure and this call self-corrects one frame later.
-            applied = self.canvas.zoom or 1.0
-            base_w, base_h = node_w / applied, node_h / applied
-            avail_w = max(box[2] - 2 * margin, 1.0)
-            avail_h = max(box[3] - 2 * margin, 1.0)
-            if span_x + base_w > 1e-6:
-                zoom = min(zoom, avail_w / (span_x + base_w))
-            if span_y + base_h > 1e-6:
-                zoom = min(zoom, avail_h / (span_y + base_h))
-            zoom = min(hi, max(lo, zoom))
-            self.canvas.zoom = zoom
-            extent_x = (span_x + base_w) * zoom
-            extent_y = (span_y + base_h) * zoom
-        else:
-            avail_w = max(box[2] - 2 * margin - node_w, 1.0)
-            avail_h = max(box[3] - 2 * margin - node_h, 1.0)
-            if span_x > 1e-6:
-                zoom = min(zoom, avail_w / span_x)
-            if span_y > 1e-6:
-                zoom = min(zoom, avail_h / span_y)
-            zoom = min(hi, max(lo, zoom))
-            self.canvas.zoom = zoom
-            extent_x = span_x * zoom + node_w
-            extent_y = span_y * zoom + node_h
-
+        if fits(hi):
+            lo = hi
+        elif fits(lo):
+            for _ in range(40):
+                middle = 0.5 * (lo + hi)
+                lo, hi = (middle, hi) if fits(middle) else (lo, middle)
+        x0, y0, x1, y1 = extent(lo)
+        corner = box if editor is None else editor
         # Centre what will actually be on screen.
-        self.canvas.panning = (
-            (box[2] - extent_x) * 0.5 - x0 * zoom,
-            (box[3] - extent_y) * 0.5 - y0 * zoom,
-        )
+        return lo, (box[0] - corner[0] + (box[2] - x1 - x0) * 0.5,
+                    box[1] - corner[1] + (box[3] - y1 - y0) * 0.5)
+
+    def _meets(self, rect: tuple, box: tuple, framing: tuple) -> bool:
+        """Whether a node or its name would touch *rect* in the editor *box* after *framing*."""
+        zoom, (pan_x, pan_y) = framing
+        left, top = rect[0] - box[0] - pan_x, rect[1] - box[1] - pan_y
+        return any(x1 > left and x0 < left + rect[2] and y1 > top and y0 < top + rect[3]
+                   for x0, y0, x1, y1 in self._reaches(zoom))
 
 
 # --------------------------------------------------------------------------
@@ -1259,6 +1272,7 @@ def begin_node_editor(ctx: EditorContext, box: typing.Optional[tuple] = None) ->
     ctx._active_attribute = None
     ctx._minimap = None
     ctx._stuck_to = set()
+    ctx._drawn_before = {node.id for node in ctx._nodes.values() if node.alive}
     for node in ctx._nodes.values():
         node.alive = False
         node.pins = []
@@ -1441,21 +1455,19 @@ def _update_content_bounds(ctx: EditorContext) -> None:
     out to wherever it used to be. The pool keeps its position anyway, so
     showing it again restores it.
     """
-    boxes, origins, sizes = [], [], []
+    boxes, origins = [], []
     zoom = ctx.canvas.zoom or 1.0
     for node in ctx._nodes.values():
         if not node.alive:
             continue
         x0, y0, x1, y1 = node.rect
         origins.append(node.origin)
-        sizes.append((x1 - x0, y1 - y0))
         boxes.append((node.origin[0], node.origin[1],
                       node.origin[0] + (x1 - x0) / zoom,
                       node.origin[1] + (y1 - y0) / zoom))
     if not boxes:
         ctx._content_bounds = None
         ctx._origin_bounds = None
-        ctx._max_node_pixels = (0.0, 0.0)
         return
     ctx._content_bounds = (
         min(b[0] for b in boxes),
@@ -1474,7 +1486,6 @@ def _update_content_bounds(ctx: EditorContext) -> None:
         max(o[0] for o in origins),
         max(o[1] for o in origins),
     )
-    ctx._max_node_pixels = (max(s[0] for s in sizes), max(s[1] for s in sizes))
 
 
 # --------------------------------------------------------------------------
@@ -1661,8 +1672,8 @@ def _draw_node_body(ctx: EditorContext, node: _Node) -> None:
     # can be just outside the viewport while the label is still visible.
     bounds = node.rect
     if node.shape in MARK_SHAPES and node.label:
-        half_label = max(style.node_label_max_width * ctx.canvas.zoom,
-                         draw.calc_text_size("\u2026")[0]) * 0.5 + style.node_label_padding[0]
+        half_label = (max(_label_width(ctx, draw, node), draw.calc_text_size("\u2026")[0]) * 0.5
+                      + style.node_label_padding[0])
         centre_x = (x0 + x1) * 0.5
         bottom = (y1 + style.node_label_gap * ctx.canvas.zoom
                   + draw.calc_text_size("X")[1] + style.node_label_padding[1])
@@ -1904,13 +1915,14 @@ def _draw_node_label(ctx: EditorContext, draw, node: _Node,
     -----
     Below rather than inside: a parameter name is routinely longer than a
     thirteen-pixel disc is wide, and text scaled to fit inside one is
-    unreadable at any zoom. Elided past a limit so one long name cannot
-    blanket its neighbours, and backed by a plate so that where two do
-    overlap the top one stays readable instead of both becoming a smear.
+    unreadable at any zoom. Elided where the next mark or label begins
+    (:func:`_label_room`) so one long name cannot blanket its neighbours, and
+    backed by a plate so that where two do overlap the top one stays readable
+    instead of both becoming a smear.
     """
     style = ctx.style
     zoom = ctx.canvas.zoom
-    text = _elide(draw, node.label, style.node_label_max_width * zoom)
+    text = _elide(draw, node.label, _label_room(ctx, draw, node, centre, radius))
     width = draw.calc_text_size(text)[0]
     height = draw.calc_text_size("X")[1]
     pad_x, pad_y = style.node_label_padding
@@ -1922,6 +1934,53 @@ def _draw_node_label(ctx: EditorContext, draw, node: _Node,
         style.colors[Col.NODE_LABEL_PLATE], 2.0,
     )
     draw.add_text((x, y), style.colors[Col.NODE_LABEL], text)
+
+
+def _label_width(ctx: EditorContext, draw, node: _Node) -> float:
+    """The width of a node's whole label at this zoom, measured once per label and zoom."""
+    known = node.label_measure
+    if known[:2] != (node.label, ctx.canvas.zoom):
+        known = (node.label, ctx.canvas.zoom, *draw.calc_text_size(node.label))
+        node.label_measure = known
+    return known[2]
+
+
+def _label_room(ctx: EditorContext, draw, node: _Node, centre: tuple, radius: float) -> float:
+    """The width a node's label may take: up to the marks and labels beside it.
+
+    Never less than :attr:`Style.node_label_max_width`. Two long labels side by side share the
+    room between their marks; a short one leaves what it does not need.
+    """
+    style, zoom = ctx.style, ctx.canvas.zoom
+    least = style.node_label_max_width * zoom
+    wanted = _label_width(ctx, draw, node)
+    if wanted <= least:
+        return least
+    pad_x, pad_y = style.node_label_padding
+    gap = style.node_label_gap * zoom
+    line = draw.calc_text_size("X")[1]
+    top = centre[1] + radius + gap - pad_y
+    bottom = top + line + 2.0 * pad_y
+    half = wanted * 0.5 + pad_x
+    origin = ctx.canvas.to_screen(node.origin)
+    for other in ctx._nodes.values():
+        if other is node or not (other.alive or other.id in ctx._drawn_before):
+            continue
+        # Placed from the origins, not from the rects: a node that is drawn later in this frame
+        # has the rect of the last one.
+        at = ctx.canvas.to_screen(other.origin)
+        width, height = other.rect[2] - other.rect[0], other.rect[3] - other.rect[1]
+        x0 = node.rect[0] + at[0] - origin[0]
+        y0 = node.rect[1] + at[1] - origin[1]
+        between = abs(x0 + width * 0.5 - centre[0])
+        if y0 < bottom and y0 + height > top:
+            half = min(half, between - width * 0.5 - 1.0)
+        if other.shape in MARK_SHAPES and other.label:
+            their_top = y0 + height + gap - pad_y
+            if their_top < bottom and their_top + line + 2.0 * pad_y > top:
+                theirs = _label_width(ctx, draw, other) * 0.5 + pad_x
+                half = min(half, between - min(theirs, between * 0.5) - 1.0)
+    return max(least, (half - pad_x) * 2.0)
 
 
 def _elide(draw, text: str, limit: float) -> str:
@@ -3550,6 +3609,18 @@ def mini_map(
     ctx._minimap = (float(size_fraction), location)
 
 
+def _mini_map_box(ctx: EditorContext, box: tuple) -> tuple:
+    """The box ``(x, y, w, h)`` of the requested minimap in the editor's *box*."""
+    size_fraction, location = ctx._minimap
+    width = max(box[2] * size_fraction, 40.0)
+    height = max(box[3] * size_fraction, 40.0)
+    off_x, off_y = ctx.style.mini_map_offset
+    left = location in (MiniMapLocation.TOP_LEFT, MiniMapLocation.BOTTOM_LEFT)
+    top = location in (MiniMapLocation.TOP_LEFT, MiniMapLocation.TOP_RIGHT)
+    return (box[0] + (off_x if left else box[2] - width - off_x),
+            box[1] + (off_y if top else box[3] - height - off_y), width, height)
+
+
 def _draw_mini_map(ctx: EditorContext) -> None:
     """Paint the requested minimap, after the channels have merged.
 
@@ -3560,23 +3631,11 @@ def _draw_mini_map(ctx: EditorContext) -> None:
     """
     if ctx._minimap is None:
         return
-    size_fraction, location = ctx._minimap
     bounds = ctx._content_bounds
     box = ctx._box
     draw = ctx._draw
     style = ctx.style
-
-    width = max(box[2] * size_fraction, 40.0)
-    height = max(box[3] * size_fraction, 40.0)
-    off_x, off_y = style.mini_map_offset
-    if location in (MiniMapLocation.TOP_LEFT, MiniMapLocation.BOTTOM_LEFT):
-        x = box[0] + off_x
-    else:
-        x = box[0] + box[2] - width - off_x
-    if location in (MiniMapLocation.TOP_LEFT, MiniMapLocation.TOP_RIGHT):
-        y = box[1] + off_y
-    else:
-        y = box[1] + box[3] - height - off_y
+    x, y, width, height = _mini_map_box(ctx, box)
 
     draw.add_rect_filled((x, y), (x + width, y + height),
                          style.colors[Col.MINI_MAP_BACKGROUND], 4.0)
