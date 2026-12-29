@@ -860,7 +860,8 @@
   },
   "emtk.font_cmap": {
    "codepoints": "def(path, index=0)",
-   "face_count": "def(path)"
+   "face_count": "def(path)",
+   "open_font": "def(path, size, index=0)"
   },
   "emtk.font_render": {
    "BUNDLED_FONTS": "value",
@@ -6643,6 +6644,6 @@
    }
   }
  },
- "sha256": "95bbfc00efc03057d3303d07fff4a88773a604a021a05dbcd56d828c7a87937c",
+ "sha256": "07b5618dd8ecf40b7bb3de1ddeb8234412555c665260c22696a97179917e216e",
  "version": "0.1.63"
 }

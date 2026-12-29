@@ -135,11 +135,11 @@ def _font(path: str, sizes):
 
     font = None
     if pathlib.Path(path).exists():
-        from PIL import ImageFont  # noqa: PLC0415
+        from .font_cmap import open_font  # noqa: PLC0415
 
         for size in sizes:
             try:
-                font = ImageFont.truetype(path, size)
+                font = open_font(path, size)
                 break
             except Exception:  # noqa: BLE001 - a bitmap font refuses every non-strike size
                 continue

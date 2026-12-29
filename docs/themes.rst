@@ -88,8 +88,9 @@ colour and measure by its name, to copy and change:
     sheet = to_stylesheet("dark")
     assert "--window-bg: #303030;" in sheet and "--frame-rounding: 4px;" in sheet
 
-What a sheet does not name comes from ``dark``, or from ``light`` when the name
-contains "light" or a light theme is in effect.
+What a sheet does not name comes from ``dark`` or ``light``, whichever fits its
+window colour. A sheet without one is laid over the theme its name says, or
+over one like the theme in effect.
 
 Body text should have a contrast of 4.5:1 with every surface it stands on
 (WCAG AA); :func:`emtk.style.contrast_ratio` computes it:

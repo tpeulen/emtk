@@ -709,6 +709,17 @@ def to_stylesheet(theme: str | _theme.Theme) -> str:
     return ":root {\n" + "\n".join(lines) + "\n}\n"
 
 
+def _base_of(text: str, name: str) -> str:
+    """The theme a sheet is laid over: as light or dark as its window, else as its name says,
+    else as the theme in effect."""
+    window = parse_stylesheet(text, base_theme="dark")[0]["WINDOW_BG"]
+    if tuple(window[:3]) != tuple(_theme.DARK["WINDOW_BG"][:3]):
+        return "dark" if _style.is_dark(window) else "light"
+    if "dark" in name.lower():
+        return "dark"
+    return "light" if "light" in name.lower() or _theme.is_light() else "dark"
+
+
 def apply_stylesheet(
     source_or_path: str | pathlib.Path,
     name: str = "custom",
@@ -746,7 +757,7 @@ def apply_stylesheet(
     else:
         text = str(source_or_path)
 
-    base = "light" if ("light" in name.lower() or _theme.is_light()) else "dark"
+    base = _base_of(text, name)
     palette, metrics, style_obj = parse_stylesheet(text, base_theme=base)
 
     theme = replace(

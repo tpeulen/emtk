@@ -64,8 +64,8 @@ def make(name: str) -> theme.Theme:
 def text(name: str) -> str:
     title = name.replace("_", " ").capitalize()
     return (f"/* {title}: every colour and measure of the look by its name (emtk.theme).\n"
-            "   In a copy, a line that is deleted is taken from dark, or from light when the name of the\n"
-            "   sheet contains it. Written by tools/make_styles.py. */\n" + to_stylesheet(make(name)))
+            "   In a copy, delete the lines you do not change: they are taken from dark, or from light\n"
+            "   for a light window. Written by tools/make_styles.py. */\n" + to_stylesheet(make(name)))
 
 
 def main() -> int:

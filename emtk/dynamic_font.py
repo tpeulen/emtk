@@ -38,7 +38,7 @@ from collections import OrderedDict
 
 import numpy as np
 
-from .font_cmap import codepoints, face_count
+from .font_cmap import codepoints, face_count, open_font
 
 __all__ = ["FONT_CANDIDATES", "GlyphCache"]
 
@@ -336,7 +336,7 @@ class GlyphCache:
     def _load(self, path: str):
         """Load one font at the cell's size, remembering it."""
         try:
-            from PIL import ImageFont  # noqa: PLC0415
+            import PIL.ImageFont  # noqa: F401, PLC0415
         except ImportError:
             self._unavailable = True
             logger.debug("no PIL: runtime glyphs are unavailable")
@@ -346,12 +346,12 @@ class GlyphCache:
         # runtime glyph the same size as a baked one.
         size = max(int(round(self.em)) if self.em else int(self.cell_h * 0.72), 6)
         try:
-            font = ImageFont.truetype(path, size)
+            font = open_font(path, size)
         except Exception:
             # Fallback for bitmap/sbix fonts (e.g. Apple Color Emoji) requiring fixed strike sizes
             try:
                 strike = min([20, 32, 40, 48, 64, 96, 160], key=lambda s: abs(s - size))
-                font = ImageFont.truetype(path, strike)
+                font = open_font(path, strike)
             except Exception:
                 return None
         self._loaded[path] = font
@@ -424,7 +424,7 @@ class GlyphCache:
         With *outlines* off, a glyph without colour of its own is ``None``.
         """
         try:
-            from PIL import Image, ImageDraw, ImageFont  # noqa: PLC0415
+            from PIL import Image, ImageDraw  # noqa: PLC0415
 
             # The strike nearest the cell can lack a glyph the font has at
             # another one -- 🧾 draws blank at 40 px and whole at 160 -- so the
@@ -439,7 +439,7 @@ class GlyphCache:
                              key=lambda size: abs(size - font.size))
             for strike in strikes:
                 try:
-                    face = font if strike == font.size else ImageFont.truetype(
+                    face = font if strike == font.size else open_font(
                         str(getattr(font, "path", "")), strike
                     )
                 except Exception:  # noqa: BLE001 - a size the font refuses

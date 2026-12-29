@@ -1,6 +1,6 @@
 /* Light: every colour and measure of the look by its name (emtk.theme).
-   In a copy, a line that is deleted is taken from dark, or from light when the name of the
-   sheet contains it. Written by tools/make_styles.py. */
+   In a copy, delete the lines you do not change: they are taken from dark, or from light
+   for a light window. Written by tools/make_styles.py. */
 :root {
     --area-gap: #c9c9c9;
     --border: #c2c2c2;

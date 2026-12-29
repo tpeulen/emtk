@@ -16,7 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .font import DEFAULT_FONT_PT, PX_PER_PT
-from .font_cmap import codepoints
+from .font_cmap import codepoints, open_font
 from .grapheme import display
 
 logger = logging.getLogger(__name__)
@@ -64,12 +64,12 @@ def _face_cache_path() -> Path:
     return cache_dir() / "font_faces.json"
 
 
-def _scan_file(path: Path, image_font) -> list[list]:
+def _scan_file(path: Path) -> list[list]:
     """Open every face in one font file: ``[index, family, style, bold, italic, mono]`` rows."""
     rows: list[list] = []
     for index in range(64 if path.suffix.lower() == ".ttc" else 1):
         try:
-            font = image_font.truetype(str(path), 16, index=index)
+            font = open_font(path, 16, index)
             family, style = font.getname()
             # Names alone are insufficient: only faces FreeType actually
             # opens and measures are offered to the caller.
@@ -119,7 +119,7 @@ def _store_face_cache(path: Path, files: dict) -> None:
 @lru_cache(maxsize=1)
 def _faces() -> dict[str, tuple[Face, ...]]:
     try:
-        from PIL import ImageFont
+        import PIL.ImageFont  # noqa: F401
     except ImportError:
         return {}
     directories = [
@@ -157,7 +157,7 @@ def _faces() -> dict[str, tuple[Face, ...]]:
         signature = [stat.st_mtime_ns, stat.st_size]
         entry = cached.get(str(path))
         if not (isinstance(entry, dict) and entry.get("sig") == signature):
-            entry = {"sig": signature, "faces": _scan_file(path, ImageFont)}
+            entry = {"sig": signature, "faces": _scan_file(path)}
             changed = True
         files[str(path)] = entry
         for index, family, style, bold, italic, mono in entry["faces"]:
@@ -545,9 +545,7 @@ def _loaded(face: Face, pixels: float):
     if face.path == ":baked-atlas:":
         return _BakedAtlasFace(pixels)
 
-    from PIL import ImageFont
-
-    return ImageFont.truetype(face.path, pixels, index=face.index)
+    return open_font(face.path, pixels, face.index)
 
 
 def _font(spec: FontSpec, scale: float, bold: bool = False):

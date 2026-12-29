@@ -1,6 +1,6 @@
 /* Dark blue: every colour and measure of the look by its name (emtk.theme).
-   In a copy, a line that is deleted is taken from dark, or from light when the name of the
-   sheet contains it. Written by tools/make_styles.py. */
+   In a copy, delete the lines you do not change: they are taken from dark, or from light
+   for a light window. Written by tools/make_styles.py. */
 :root {
     --area-gap: #16191f;
     --border: #404b5a;
@@ -113,9 +113,9 @@
     --tab-underline: true;
     --panel-headers: true;
 
-    --primary: #3465a4;
+    --primary: #3362a1;
     --primary-hovered: #3c74be;
-    --primary-active: #2b5287;
+    --primary-active: #284e80;
 
     --success: #33683f;
     --success-hovered: #418050;

@@ -11,7 +11,7 @@ import struct
 import sys
 from array import array
 
-__all__ = ["codepoints", "face_count"]
+__all__ = ["codepoints", "face_count", "open_font"]
 
 #: ``(platform, encoding)`` of the Unicode subtables, the widest first.
 _UNICODE = ((3, 10), (0, 6), (0, 4), (3, 1), (0, 3), (0, 2), (0, 1), (0, 0))
@@ -107,6 +107,18 @@ def face_count(path) -> int:
     """How many faces the file holds: 1, or a ``.ttc`` collection's number."""
     with open(path, "rb") as stream:
         return len(_faces(stream))
+
+
+def open_font(path: str, size: float, index: int = 0):
+    """The font file *path* in *size* pixels, for PIL to draw with.
+
+    Always with PIL's basic layout. The other one, Raqm, exists where the computer has its libraries
+    and sets the same characters a little differently; a window would look different from one computer
+    to the next. emtk places the characters itself and needs no layout of a line.
+    """
+    from PIL import ImageFont  # noqa: PLC0415
+
+    return ImageFont.truetype(str(path), size, index=index, layout_engine=ImageFont.Layout.BASIC)
 
 
 def codepoints(path, index: int = 0) -> frozenset[int]:

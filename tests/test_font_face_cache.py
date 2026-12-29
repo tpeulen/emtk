@@ -44,7 +44,7 @@ def test_changed_file_is_rescanned(cache_dir, monkeypatch):
     font_render._faces.cache_clear()
     scanned = []
     real = font_render._scan_file
-    monkeypatch.setattr(font_render, "_scan_file", lambda p, f: scanned.append(str(p)) or real(p, f))
+    monkeypatch.setattr(font_render, "_scan_file", lambda p: scanned.append(str(p)) or real(p))
     assert font_render._faces() == first
     assert scanned == [stale]
 

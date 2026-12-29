@@ -258,6 +258,16 @@ def test_text_reads_in_every_shipped_sheet(name):
             assert ratio >= 4.5, f"{role} {state} {ratio:.2f}"
 
 
+def test_a_sheet_is_laid_over_the_theme_its_window_asks_for():
+    theme.apply_theme("light")
+    apply_stylesheet(":root { --window-bg: #101820; }", name="night")
+    assert emtk.style.TEXT == theme.DARK["TEXT"], "dark, although the theme before was light"
+    apply_stylesheet(":root { --window-bg: #f8f4e8; }", name="paper")
+    assert emtk.style.TEXT == theme.LIGHT["TEXT"]
+    apply_stylesheet(":root { --button: #335577; }", name="my_dark_buttons")
+    assert emtk.style.WINDOW_BG == theme.DARK["WINDOW_BG"]
+
+
 def test_a_sheet_names_the_colour_of_the_main_button():
     apply_stylesheet(":root { --primary: #205080; --grab-rounding: 1px; }", name="main_button")
     primary = emtk.style.BUTTON_ROLES["primary"].resolve(emtk.style.WINDOW_BG)
