@@ -490,28 +490,22 @@ def draw_chat_input_bar(
     im.dummy(0.0, 2.0)
 
     if is_generating:
-        im.push_style_color(Col.BUTTON, (180, 50, 50, 255))
-        im.push_style_color(Col.BUTTON_HOVERED, (210, 70, 70, 255))
-        if im.button("■ " + tr("Stop", domain="emtk"), (80.0, _BAR_BUTTONS_H)):
+        if im.button("■ " + tr("Stop", domain="emtk"), (80.0, _BAR_BUTTONS_H), role="stop"):
             if on_cancel:
                 on_cancel()
         im.set_item_tooltip(tr("Stop the current assistant response.", domain="emtk"))
-        im.pop_style_color(2)
         im.same_line()
     if accepts:
         label = send_label or tr("Send", domain="emtk")
-        im.push_style_color(Col.BUTTON, (46, 140, 67, 255) if can_send else (60, 65, 75, 255))
-        im.push_style_color(
-            Col.BUTTON_HOVERED, (56, 160, 77, 255) if can_send else (60, 65, 75, 255)
-        )
-        if im.button("▶ " + label + "##chat_send", (90.0, _BAR_BUTTONS_H)) and can_send:
+        im.begin_disabled(not can_send)
+        if im.button("▶ " + label + "##chat_send", (90.0, _BAR_BUTTONS_H), role="start"):
             send()
+        im.end_disabled()
         im.set_item_tooltip(
             (send_tooltip or tr("Send this message to the assistant.", domain="emtk"))
             if can_send
             else tr("Write a message before sending.", domain="emtk")
         )
-        im.pop_style_color(2)
         im.same_line()
     if im.button(tr("Clear", domain="emtk"), (70.0, _BAR_BUTTONS_H)):
         if on_clear:

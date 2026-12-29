@@ -229,16 +229,12 @@ class EmTkHelpWindow:
             cats = ["All"] + [h for h, _ in self.sections]
             for c in cats:
                 is_sel = c == self.active_category
-                if is_sel:
-                    im.push_style_color(Col.BUTTON, (40, 90, 180, 255))
                 shown = tr("All", domain="emtk") if c == "All" else _tr(c, self.domain)
-                if im.button(f" {shown} ##filter_{c}"):
+                if im.button(f" {shown} ##filter_{c}", role="primary" if is_sel else None):
                     self.active_category = c
                 im.set_item_tooltip(tr("Show all help sections.", domain="emtk") if c == "All"
                                     else tr("Show the {section} help section.",
                                             domain="emtk").format(section=shown))
-                if is_sel:
-                    im.pop_style_color()
                 im.same_line()
             im.new_line()
             im.separator()

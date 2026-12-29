@@ -157,6 +157,29 @@ def test_enter_while_generating_waits_unless_the_host_accepts_it():
     assert busy.sent == ["steer this"]
 
 
+def test_the_buttons_take_the_colours_of_the_theme_and_send_is_greyed_without_a_message():
+    """A fixed dark grey behind the greyed Send was unreadable in the light theme."""
+    from emtk import style
+
+    seen = {}
+    previous = style.set_role_policy(lambda label, role: seen.update({label: role}) or role)
+    try:
+        app = Box(generating=True, busy_send=True)
+        drv = Driver(app, (320, 300))
+        drv.frame(2)
+        assert seen["▶ Queue"] == "start" and seen["■ Stop"] == "stop"
+        x, y, w, h = next(t[:4] for t in drv.painter.texts if t[5] == "▶ Queue")
+        drv.click((x + w / 2, y + h / 2))
+        assert app.sent == []
+        drv.click("input")
+        drv.type("steer this")
+        x, y, w, h = next(t[:4] for t in drv.painter.texts if t[5] == "▶ Queue")
+        drv.click((x + w / 2, y + h / 2))
+        assert app.sent == ["steer this"]
+    finally:
+        style.set_role_policy(previous)
+
+
 def test_up_and_down_walk_the_history_and_keep_the_draft():
     app = Box()
     drv = Driver(app, (320, 300))
