@@ -12,12 +12,13 @@ What a program that uses emtk gains or has to know, newest version first.
   `$EMTK_THEME` names the theme to start in, and `theme.apply_theme(name)` switches at any time.
 - **The themes are quiet.** Areas, tables and bars are told apart by their tone and have no outline; one hair line is
   left under the header of a table and beside the title of a section. Captions are a little dimmer than their values.
-  Only the shown tab of a dock has its accent line, in a muted tone, and the ribbon shows the full colour under the
-  pointer. Scroll bars are thin until the pointer is near, and the bar between two panes appears under it. The measures
+  A panel with an accent keeps its colour in every theme: the shown tab, a floating title bar and the stripe under the
+  tabs in full, the other tabs, the section headers and the buttons in a tint. Scroll bars are thin until the pointer is near, and the bar between two panes appears under it. The measures
   are `area_border`, `table_lines`, `accent_line`, `scrollbar_rest` and `section_spacing`, the colours `LABEL`,
   `CHECK_BORDER`, `ROW_HOVERED` and `SPLITTER`.
 - The buttons `danger` and `warning` are neutral with a coloured label and filled under the pointer, while held and
   with the keyboard focus, so that a group has one filled button (`ButtonRole.quiet`; `--danger-quiet` in a sheet).
+- A field of a form that is left with Tab commits what was typed, as after a click elsewhere.
 - Shadows of windows and pop-ups fade out pixel by pixel, and the card of a running calculation is as compact as the
   other pop-ups.
 - The rows of a table are marked over its whole width, and rows that cannot be changed are set in the regular weight.

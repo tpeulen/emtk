@@ -1132,7 +1132,8 @@ def _role_colours(ctx, role, live: bool = False):
         dim = (*fill[:3], int(255 * ctx.style.disabled_alpha))
         return dim, dim, dim, _col(Col.TEXT), None
     if colours.quiet is not None and not live:
-        neutral = ctx.style.color(Col.BUTTON)
+        # the theme's own neutral: the coloured label reads worse on a panel's tint (emtk.accents)
+        neutral = _style.BUTTON
         return neutral, neutral, neutral, colours.quiet, colours.quiet
     return colours.fill, colours.hovered, colours.active, colours.text, colours.text
 
@@ -2230,12 +2231,16 @@ def _panel_header(ctx, box, item_id, title: str, is_open: bool, hovered: bool, h
     x, y, w, h = box
     fill = _col_of(ctx, _style.PANEL_HEADER_ACTIVE if held else
                    _style.PANEL_HEADER_HOVERED if hovered else _style.PANEL_HEADER)
+    # in a panel with an accent (emtk.accents) the bar wears its tint
+    zone = ctx.style.colors.get(Col.HEADER_ACTIVE if held else Col.HEADER_HOVERED if hovered else Col.HEADER)
+    if zone is not None:
+        fill = _col_of(ctx, zone)
     flat = fill[3] == 0
     if not flat:
         boxes.fill(ctx.draw.p, x, y, w, h, fill, ctx.style.frame_rounding)
     _nav_ring(ctx, box, item_id, ctx.style.color(Col.WINDOW_BG) if flat else fill)
     # without a bar of its own the arrow stands on the line the captions and fields begin at
-    pad_x, room = 0.0 if _style.PANEL_HEADER[3:] == (0,) else ctx.style.frame_padding[0], _chevron_room(ctx)
+    pad_x, room = 0.0 if zone is None and _style.PANEL_HEADER[3:] == (0,) else ctx.style.frame_padding[0], _chevron_room(ctx)
     _chevron(ctx, x + pad_x + room * 0.4, y + h * 0.5, room * 0.27, is_open)
     shown = _elided(ctx, title, w - 2.0 * pad_x - room)
     ctx.draw.add_text((x + pad_x + room, y + (h - ctx.p.line_height()) * 0.5), _col(Col.TEXT), shown)

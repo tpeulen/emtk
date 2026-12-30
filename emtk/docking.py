@@ -3551,7 +3551,9 @@ class DockManager:
             strength = _style.METRICS["accent_tint"]
             if strength <= 0.0:
                 return base, text if active or hovered else _style.DIM
-            background = accent.mute(base, accent.muted * strength * (1.0 if active or hovered else 0.6))
+            if active:      # the zone's colour in full: it says what the panel is for
+                return accent.fill, accent.text
+            background = accent.mute(base, min(accent.muted * (2.0 if hovered else 1.6), 1.0))
             return background, accent.muted_text(background, text)
         if accent is None:
             role = (_core.Col.TAB_SELECTED if active

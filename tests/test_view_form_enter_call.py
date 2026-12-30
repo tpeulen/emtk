@@ -129,3 +129,13 @@ def test_an_ordinary_field_waits_for_enter():
     driver.type("ab")
     driver.draw(2)
     assert model.query == "" and model.seen == []
+
+
+def test_tab_out_of_a_field_commits_without_the_action():
+    driver, model = _driver()
+    driver.click("password")
+    driver.type("s3cret")
+    assert model.password == ""
+    driver.press(keys.KEY_TAB)
+    driver.draw(2)
+    assert model.password == "s3cret" and model.actions == []

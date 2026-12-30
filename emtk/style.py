@@ -417,8 +417,8 @@ METRICS: dict = {
     #: A plot lies on its window, and its dark (or white) part is the area of the data, instead of
     #: a frame of its own round an area in the window's colour.
     "plot_on_window": False,
-    #: How far the accent of a docked window (:mod:`emtk.accents`) colours its tab, its headings and
-    #: its buttons: 0 leaves them alone, and only a line on the tab has the colour.
+    #: How far the accent of a docked window (:mod:`emtk.accents`) colours its headings and its
+    #: buttons: 0 leaves them and the tab alone, and only a line on the tab has the colour.
     "accent_tint": 1.0,
     #: How strong that line is, and the line under a group of a ribbon: 1 is the full colour, less mixes
     #: it into the ground; below 1 only the tab that is shown has one.

@@ -831,10 +831,13 @@ def _draw_value(section: dict, model: Any, state: FormState, width: float) -> No
             # A live field (a search box) commits every edit, not only on Enter.
             _commit_value_buffer(section, model, state, shown_value, bounds)
     io = _core.get_io()
-    clicked_away = io.mouse_clicked[0] and not _w.is_item_hovered()
+    ctx = _core.get_current_context()
+    # clicked elsewhere, or gone to the next field with Tab
+    left = ((io.mouse_clicked[0] and not _w.is_item_hovered())
+            or ctx.state(("focus",)).get("id") != ctx.get_id(f"##{name}"))
     if io.key == KEY_ESCAPE:
         state.buffers.pop(name, None)
-    elif name in state.buffers and (entered or clicked_away):
+    elif name in state.buffers and (entered or left):
         _commit_value_buffer(section, model, state, shown_value, bounds)
     if entered and not read_only and section.get("enter_call"):
         # Enter in the field is the form's "go" (a login box, a search box): run the action

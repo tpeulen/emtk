@@ -115,8 +115,8 @@
     --soft-shadow: true;
     --slider-fill: true;
     --plot-on-window: true;
-    --accent-tint: 0;
-    --accent-line: 0.6;
+    --accent-tint: 0.5;
+    --accent-line: 1;
     --tab-underline: true;
     --panel-headers: true;
     --area-border: 0px;

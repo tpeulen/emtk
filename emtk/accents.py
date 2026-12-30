@@ -15,8 +15,8 @@ which kind; this module and the controls that take an ``accent`` do the drawing:
 * :func:`headers`, :func:`caption`, :func:`mark_item` -- a tree or list of tools: a header
   tinted, a caption written in the colour, a bar beside an item.
 
-How strong the tints are is the theme's choice (``accent_tint``): the themes ``dark`` and
-``light`` have none, and show the accent as a line on the tab only.
+How strong the tints are is the theme's choice (``accent_tint``). At 0 there are none, and the
+accent is a line on the tab only.
 
 Every tint keeps the theme's text readable: it backs off until the text has a WCAG contrast
 of 4.5, or at least the contrast the theme's own colour had

@@ -184,18 +184,15 @@ def _accent_fills(painter, tab, height: float) -> list:
             and x - 0.5 <= f[0] and f[0] + f[2] <= x + w + 0.5]
 
 
-def test_only_the_tab_that_is_shown_has_a_line_in_a_muted_tone(round_look):
+def test_every_tab_has_the_line_of_its_zone_in_the_full_colour(round_look):
     app = Workbench()
     painter = Driver(app, (400, 300)).frame(3)
     tabs = dict(app.docks._tab_rects["left"])
     shown = app.docks.active_tab("left")
     hidden = next(key for key in tabs if key != shown)
-    line = _accent_fills(painter, tabs[shown], 2.0)
-    assert len(line) == 1 and not _accent_fills(painter, tabs[hidden], 2.0)
-    full = app.docks.windows[shown].accent.fill
-    assert tuple(line[0][4][:3]) != full[:3], "not the full colour"
-    window = style.composite(style.WINDOW_BG, (0, 0, 0, 255))
-    assert 1.5 < style.contrast_ratio(line[0][4], window) < style.contrast_ratio(full, window)
+    assert _accent_fills(painter, tabs[hidden], 2.0), "a line on the tab behind"
+    full = tuple(app.docks.windows[shown].accent.fill[:3])
+    assert any(tuple(f[4][:3]) == full for f in _accent_fills(painter, tabs[shown], 2.0))
 
 
 def test_classic_tabs_that_are_not_shown_keep_their_line():

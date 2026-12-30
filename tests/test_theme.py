@@ -265,6 +265,8 @@ def test_the_accent_of_a_dock_colours_what_is_inside_only_as_far_as_the_theme_sa
     theme.apply_theme("dark")
     with im.frame(MetricPainter(), (0, 0, 200, 100)):
         style = im.get_style()
+        assert accents.header_colours(style, accent)        # the shipped themes show the zones
+        use_metrics({"accent_tint": 0.0})
         assert accents.region_colours(style, accent) == {} == accents.header_colours(style, accent)
         use_metrics({"accent_tint": 0.5})
         half = accents.header_colours(style, accent)
@@ -272,6 +274,23 @@ def test_the_accent_of_a_dock_colours_what_is_inside_only_as_far_as_the_theme_sa
         full = accents.header_colours(style, accent)
     grey = im.Col.BUTTON
     assert half[grey][0] > full[grey][0] and half.keys() == full.keys()
+
+
+@pytest.mark.parametrize("name", ["dark", "light", "classic_dark", "classic_light"])
+def test_a_dock_shows_the_colour_of_its_zone_in_every_theme(name):
+    from emtk import im
+    from emtk.docking import DockManager
+    from emtk.style import Accent, contrast_ratio
+    from emtk.testing import MetricPainter
+
+    teal, plum = (Accent(fill=c, text="#FFFFFF") for c in ("#00727C", "#7A3E78"))
+    theme.apply_theme(name)
+    with im.frame(MetricPainter(), (0, 0, 200, 100)):
+        style = im.get_style()
+        assert DockManager._tab_colours(style, teal, True, False) == (teal.fill, teal.text)
+        behind = [DockManager._tab_colours(style, zone, False, False) for zone in (teal, plum, None)]
+    assert len({fill for fill, _ink in behind}) == 3
+    assert all(contrast_ratio(fill, ink) >= 4.5 for fill, ink in behind[:2])
 
 
 def test_a_node_graph_takes_the_colours_of_every_theme():
