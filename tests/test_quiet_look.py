@@ -195,6 +195,19 @@ def test_every_tab_has_the_line_of_its_zone_in_the_full_colour(round_look):
     assert any(tuple(f[4][:3]) == full for f in _accent_fills(painter, tabs[shown], 2.0))
 
 
+def test_the_close_mark_of_a_tab_reads_as_well_as_its_title(look):
+    app = Workbench()
+    painter = Driver(app, (400, 300)).frame(3)
+    inks = {}
+    for key, tab in dict(app.docks._tab_rects["left"]).items():
+        x, y, w, h = tab
+        drawn = {t[5]: tuple(t[6][:3]) for t in painter.texts
+                 if x <= t[0] <= x + w and y - 1.0 <= t[1] <= y + h}
+        inks[key] = drawn
+    shown = app.docks.active_tab("left")
+    assert inks[shown]["×"] == inks[shown][app.docks.windows[shown].title]
+
+
 def test_classic_tabs_that_are_not_shown_keep_their_line():
     app = Workbench()
     painter = Driver(app, (400, 300)).frame(3)

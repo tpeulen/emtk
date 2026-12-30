@@ -2932,7 +2932,7 @@ class DockManager:
                           shown_title)
             if has_close:
                 cb_rect = (tab[0] + tab[2] - close_size, y + row * th, close_size, th)
-                if self._button(ctx, cb_rect, self._id("close_tab", key), "×"):
+                if self._button(ctx, cb_rect, self._id("close_tab", key), "×", ink=ink):
                     win.visible = False
                     self._changed()
             cursor += tw + 2.0
@@ -3235,13 +3235,13 @@ class DockManager:
         if win.closable:
             close_rect = (x + w - th, y, th, th)
             right = close_rect[0]
-            if self._button(ctx, close_rect, self._id("close", win.key), "×"):
+            if self._button(ctx, close_rect, self._id("close", win.key), "×", ink=title_text):
                 win.visible = False
                 self._changed()
         if self.in_workspace(win.key) and self.confine:
             minimize_rect = (right - th, y, th, th)
             right = minimize_rect[0]
-            if self._button(ctx, minimize_rect, self._id("minimize", win.key), "_",
+            if self._button(ctx, minimize_rect, self._id("minimize", win.key), "_", ink=title_text,
                             tooltip=tr("Minimize this window to the workspace's strip.",
                                        domain="emtk")):
                 self.minimize(win.key)
@@ -3567,8 +3567,11 @@ class DockManager:
         return background, accent.muted_text(background, text)
 
     def _button(self, ctx, rect: Rect, item, label: Optional[str], tooltip: str = "",
-                enabled: bool = True) -> bool:
-        """A title-bar button: highlighted under the pointer, pressed on release."""
+                enabled: bool = True, ink=None) -> bool:
+        """A title-bar button: highlighted under the pointer, pressed on release.
+
+        *ink* is the text colour of the bar it is on; under the pointer the button has its own
+        background and the theme's text."""
         with _core._mouse_only(ctx):    # nothing would show that Return now closes the panel
             hovered, held, pressed = ctx.button_behavior(rect, item)
         if hovered:
@@ -3590,8 +3593,9 @@ class DockManager:
             tw = ctx.p.text_width(label)
             th = ctx.p.line_height()
             ctx.draw.add_text((x + (w - tw) / 2.0, y + (h - th) / 2.0),
-                              ctx.style.color(_core.Col.TEXT if enabled
-                                              else _core.Col.TEXT_DISABLED), label)
+                              ink if ink is not None and enabled and not (hovered or held)
+                              else ctx.style.color(_core.Col.TEXT if enabled
+                                                   else _core.Col.TEXT_DISABLED), label)
         return bool(pressed)
 
     @staticmethod
